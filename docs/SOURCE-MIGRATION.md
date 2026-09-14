@@ -20,8 +20,17 @@
 
 1. 旧patchから再構成したphoneMEと直接管理ソースの差分を確認する
 2. 文書・静的検査と、amd64上のLinux/i386クリーンビルド・ヘッドレス実行を行う
-3. Windows/MSVC、ARM64 Linux/armhf、対象実機は同じ候補コミットを独立checkoutで検証する
+3. Windows/MSVCとARM64 Linux/armhfは、それぞれの検証手順で同じ候補コミットを
+   独立checkoutして検証する
 4. 未検証範囲、既存cloneの移行方法、復帰手順をPRへ記載する
+
+環境別の手順と提出する証跡:
+
+- [Windows/MSVCで検証する](VALIDATE-MIGRATION-WINDOWS.md)
+- [ARM64 Linux/armhfで検証する](VALIDATE-MIGRATION-ARM64.md)
+
+対象実機の結果は、候補SHA、日付、基板、画面モード、音声設定、メモリ構成、使用したMIDletを
+添えて [対応状況](STATUS.md) の所有規則に従って記録します。
 
 ## 切替と復帰（未実施）
 

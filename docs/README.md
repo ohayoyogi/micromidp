@@ -8,6 +8,7 @@
 |---|---|
 | Windowsでサンプルを操作する | [Windowsで試す](WINDOWS.md) |
 | Linuxでビルドする | [Linuxスタック](LINUX.md)、[libretro検証フロントエンド](../targets/libretro/README.md) |
+| ソース移行候補を別環境で検証する | [Windows/MSVC](VALIDATE-MIGRATION-WINDOWS.md)、[ARM64 Linux/armhf](VALIDATE-MIGRATION-ARM64.md) |
 | マイコンを組んで動かす | [基板の選択・配線](SETUP.md)、[ファームウェアビルド](BUILDING.md) |
 | PS Vita向けにビルドする | [libretroコア](../targets/libretro/README.md) |
 | Javaアプリを開発する | [MIDlet開発環境](MIDLET-DEVELOPMENT.md)、[ゲーム開発](MIDLET-GAME-DEVELOPMENT.md) |
