@@ -1,0 +1,42 @@
+/*
+ * The slave-mode driving loop, as seen from outside.
+ *
+ * MIDP in the javacall configuration does not own the main loop: it runs one time slice
+ * per call and returns. Someone has to call it. Which "someone" that is differs per
+ * target -- a bare main() here, retro_run in the libretro core -- so the two pieces are
+ * split: lifecycle.c owns the flag MIDP sets, and the driver owns the loop.
+ *
+ * The protocol, in full:
+ *
+ *   javanotify_vm_timeslice()   runs one slice. Returns milliseconds until the next one
+ *                               is needed; -1 = nothing pending, wake on an event;
+ *                               -2 = the VM has finished and must not be called again.
+ *
+ *   javacall_schedule_vm_timeslice()   called BY MIDP, from any thread, to say that Java
+ *                               threads became runnable and the -1 should be cut short.
+ *
+ * Calling javanotify_vm_timeslice again after it has returned -2 runs the VM after it has
+ * torn itself down. vkvm_run_vm_loop() is the one place that has to get that right.
+ */
+
+#ifndef VKVM_LIFECYCLE_H
+#define VKVM_LIFECYCLE_H
+
+/** Non-zero if MIDP has asked for a slice since the flag was last cleared. */
+int vkvm_timeslice_requested(void);
+
+/** Clear the request. The driver does this just before running a slice. */
+void vkvm_clear_timeslice_request(void);
+
+/**
+ * Drive the VM until it finishes.
+ *
+ * For a bare run. A frontend that already has a frame loop -- libretro -- should not use
+ * this; it should run one slice per frame itself, which is the whole reason slave mode
+ * is a good fit.
+ *
+ * @return 0 when the VM finished normally
+ */
+int vkvm_run_vm_loop(void);
+
+#endif /* VKVM_LIFECYCLE_H */

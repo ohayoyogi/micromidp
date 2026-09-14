@@ -1,0 +1,26 @@
+#
+# The checks that need no toolchain.
+#
+# Deliberately not a build: building this project needs JDK 8, a 32-bit code generator
+# that runs on the host, and two vendor SDKs, and a CI that takes half an hour is a CI
+# nobody waits for. These take seconds and catch the two failures that actually recurred
+# -- a fix landing on one target and not the other, and a document naming a file that had
+# been renamed.
+#
+name: checks
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  consistency:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 文書が指すファイルは実在するか
+        run: bash scripts/check-docs.sh
+      - name: ターゲット間の非対称
+        # Reports rather than fails: some asymmetry is correct and permanent. It is in the
+        # log so that a pull request that widens the gap shows it.
+        run: bash scripts/check-targets.sh

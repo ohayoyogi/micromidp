@@ -1,0 +1,13 @@
+# VCC-GND YD-ESP32-23: ESP32-S3-WROOM-1 N16R8 -- 16MB flash, 8MB OCTAL PSRAM.
+#
+# OCT, not QUAD. An earlier version of this file guessed quad from a listing that said
+# "2MB PSRAM"; the board is an R8 and R8 means octal. The board's own documentation was
+# right all along -- its "8-line SPI flash/PSRAM communication, GPIO35/36/37 reserved"
+# is exactly what an octal part needs, and those three pins really are unavailable.
+#
+# Getting this backwards does not misbehave, it reports zero bytes of PSRAM: quad timing
+# on an octal part brings up nothing, and app_main stops and names this line.
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_SPEED_80M=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="boards/yd-esp32-23.partitions.csv"

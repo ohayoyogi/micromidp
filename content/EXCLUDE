@@ -1,0 +1,14 @@
+# Jars that are built but NOT installed on the board.
+#
+# One per line, the jar name. The source stays and still compiles -- so it cannot rot --
+# but it is left out of apps.txt, which is what the board installs at first boot.
+#
+# WHY THIS EXISTS: every jar is a separate VM session at install time, several seconds
+# each, and that cost is paid on every reflash. During a hardware bisection the flash-and-
+# look loop is the whole working day, so a diagnostic MIDlet nobody is currently reading
+# is not free.
+#
+# Take one out of this file when you need it again.
+
+text.jar    a text-input diagnostic; only interesting when working on input
+size.jar    reports screen and font metrics; only interesting when working on layout

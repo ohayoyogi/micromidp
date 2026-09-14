@@ -1,0 +1,64 @@
+#!/bin/sh
+#
+# mergelib <target.a> <source.a> ...
+#
+# Append every member of each source archive to the target archive.
+#
+# phoneME's MIDP build calls `mergelib` to fold libcldc_vm.a and the six pcsl libraries
+# into libjvm.a. It is a Sun-internal tool that was never released, so every open build
+# of the javacall configuration stops at "Error 127" -- the last step, with all the real
+# work already done. This is a replacement; the operation is just ar.
+#
+# Two things it has to get right:
+#
+#   name collisions   Several archives contain members with the same basename
+#                     (Main.o, os.o, ...). ar keeps both, but extracting them into one
+#                     directory would silently lose all but the last, so each source
+#                     archive is unpacked into its own directory.
+#
+#   the index         `ar q` does not rebuild the symbol index; a static link against the
+#                     result then fails to resolve anything. ranlib at the end.
+#
+# Used by the javacall build (B-28). Put it on PATH under the name `mergelib`.
+set -eu
+
+if [ $# -lt 2 ]; then
+    echo "usage: mergelib <target.a> <source.a> ..." >&2
+    exit 2
+fi
+
+TARGET=$1
+shift
+
+case $TARGET in /*) ;; *) TARGET=$PWD/$TARGET ;; esac
+if [ ! -f "$TARGET" ]; then
+    echo "mergelib: target archive does not exist: $TARGET" >&2
+    exit 1
+fi
+
+# The cross toolchain's ar, not the host's -- the archives hold ARM objects. The MIDP
+# build exports AR; fall back to the plain name for a native build.
+AR=${AR:-ar}
+RANLIB=${RANLIB:-$(printf '%s' "$AR" | sed 's/ar$/ranlib/')}
+
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+
+n=0
+for SRC in "$@"; do
+    case $SRC in /*) ;; *) SRC=$PWD/$SRC ;; esac
+    if [ ! -f "$SRC" ]; then
+        echo "mergelib: no such archive: $SRC" >&2
+        exit 1
+    fi
+    n=$((n + 1))
+    D=$WORK/$n
+    mkdir -p "$D"
+    (cd "$D" && $AR x "$SRC")
+    # Nothing to do for an empty archive, and `ar q` with no members is an error.
+    if [ -n "$(ls -A "$D")" ]; then
+        (cd "$D" && $AR q "$TARGET" ./*)
+    fi
+done
+
+$RANLIB "$TARGET"

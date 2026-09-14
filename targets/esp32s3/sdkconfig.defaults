@@ -1,0 +1,28 @@
+# Board-independent. Flash size, PSRAM mode and the partition table differ per board and
+# live in boards/<name>.sdkconfig, which the build appends to this one -- see
+# scripts/build-phoneme-esp32s3.sh.
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_USE_MALLOC=y
+# Anything this size or larger comes from PSRAM. The VM asks for its whole heap in one
+# call, so the threshold only has to be below that; leaving small allocations in internal
+# SRAM keeps the interpreter's own working set fast.
+CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=16384
+CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y
+
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+CONFIG_FREERTOS_HZ=1000
+
+# The VM runs on this task and recurses through the interpreter. 4KB, the default, is not
+# enough to reach the first bytecode.
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=32768
+
+CONFIG_PARTITION_TABLE_CUSTOM=y
+
+CONFIG_COMPILER_OPTIMIZATION_PERF=y
+CONFIG_ESP_TASK_WDT_EN=n
+
+# MIDP's skin files have long names -- "/lib/datefield.image_icon_time.png" is 34
+# characters and SPIFFS's default limit is 32, including the path. The image builder
+# refuses at build time rather than at runtime, which is the good outcome, but the fix is
+# here rather than by renaming Sun's assets.
+CONFIG_SPIFFS_OBJ_NAME_LEN=64

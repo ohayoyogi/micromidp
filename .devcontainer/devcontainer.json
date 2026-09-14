@@ -1,0 +1,28 @@
+{
+  "name": "micromidp MIDlet development",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "context": "..",
+    "args": {
+      "MIDLET_IMAGE": "${localEnv:MICROMIDP_MIDLET_IMAGE:micromidp/midlet:latest}"
+    }
+  },
+  "workspaceFolder": "/workspaces/micromidp",
+  "remoteUser": "ubuntu",
+  "updateRemoteUserUID": true,
+  "customizations": {
+    "vscode": {
+      "settings": {
+        "files.exclude": {
+          "**/out": true
+        },
+        "java.import.gradle.enabled": false,
+        "java.import.maven.enabled": false
+      }
+    }
+  },
+  "remoteEnv": {
+    "OUT": "${containerWorkspaceFolder}/out"
+  },
+  "postCreateCommand": "java -version && OUT=/tmp/micromidp-smoke midletc DevContainerSmoke examples/hello-midlet/src && rm -rf /tmp/micromidp-smoke"
+}

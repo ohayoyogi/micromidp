@@ -1,0 +1,17 @@
+Sun's own MIDP demo, copied unmodified from vendor/phoneME.
+
+WHY THIS ONE
+
+It is the only period MIDlet this project can ship. It is Sun's, GPLv2, and already in the
+phoneME tree, so it carries the same licence as everything else here and needs no
+permission from anybody.
+
+It also happens to fit this hardware exactly, which nothing written for a phone has any
+business doing:
+
+  - it draws its own frame rate on screen, which is the number this project measures
+  - up and down add and remove balls, so the demo scales its own load while you watch
+  - its commands are Exit / Stop-Go / Help, which live on the two soft keys we have
+  - it needs no digits, no text entry and no network
+
+Source: midp/src/demos/common/classes/com/sun/midp/demos/manyballs/

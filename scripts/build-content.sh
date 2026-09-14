@@ -1,0 +1,246 @@
+#!/usr/bin/env bash
+#
+# Compile and preverify the demo MIDlet against the phoneME build's own class library.
+#
+# CLDC HI only accepts preverified classes: an unpreverified jar installs without
+# complaint and then fails at launch with an alert that gives no reason at all (the log
+# call that would explain it sits behind the alert). The check at the end of this script
+# is for exactly that failure mode -- catching it here is much cheaper than on the board.
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PM="${1:-$HERE}"
+JDK8="${JDK8:?set JDK8 to a JDK 8 install}"
+
+CLDC_BUILD="${CLDC_BUILD:-/tmp/build-cldc-rp2350}"
+MIDP_BUILD="${MIDP_BUILD:-/tmp/build-midp-rp2350}"
+#
+# The CLDC class library, from whichever target was built last.
+#
+# Its directory is named after the target (javacall_rp2350, javacall_esp32s3), but the
+# classes inside are the same Java either way -- preverification is about StackMap
+# attributes and the class library's API, neither of which is architecture-specific. So
+# any of them will do, and taking the first found means this script does not have to be
+# told which target is in play.
+#
+CLDC_ZIP="${CLDC_ZIP:-$(ls -1 "$CLDC_BUILD"/javacall_*/dist/lib/cldc_classes.zip 2>/dev/null | head -1)}"
+MIDP_ZIP="$MIDP_BUILD/classes.zip"
+PREVERIFY="$PM/preverifier/build/linux/preverify"
+
+for f in "$CLDC_ZIP" "$MIDP_ZIP" "$PREVERIFY"; do
+    if [ ! -f "$f" ]; then
+        echo "missing $f -- run scripts/build-phoneme-<target>.sh first" >&2
+        exit 1
+    fi
+done
+
+OUT="$HERE/out"
+mkdir -p "$OUT"
+
+#
+# Every MIDlet in content/, not one named here.
+#
+# The manifest it writes beside them is what the board reads to know what to install --
+# see targets/*/main. A directory listing would do the same job on a filesystem with real
+# directories, and SPIFFS does not have them; a file naming what is there works everywhere
+# and is explicit about what was meant to ship.
+#
+MANIFEST="$OUT/apps.txt"
+: > "$MANIFEST"
+
+#
+# Built, but not installed. See content/EXCLUDE for why.
+#
+excluded() {
+    [ -f "$HERE/content/EXCLUDE" ] || return 1
+    grep -vE '^[[:space:]]*(#|$)' "$HERE/content/EXCLUDE" |
+        awk -v j="$1" '$1 == j { found = 1 } END { exit !found }'
+}
+
+check_preverified() {
+    python3 - "$1" <<'CHECK'
+import sys, os, zipfile
+z = zipfile.ZipFile(sys.argv[1])
+cls = [n for n in z.namelist() if n.endswith('.class')]
+have = [n for n in cls if b'StackMap' in z.read(n)]
+# At least one, not all: preverify only adds a StackMap where a method needs one, so a jar
+# that is fine can still have classes with none. "none of them" is the real failure, and
+# it is the one that installs cleanly and then dies with an alert that says nothing.
+print("  %-16s %7d B  %2d classes, %d with StackMap" %
+      (os.path.basename(sys.argv[1]), os.path.getsize(sys.argv[1]), len(cls), len(have)))
+sys.exit(0 if have else 1)
+CHECK
+}
+
+build_one() {
+    local src="$1" class name jar work
+    class="$(basename "$src" .java)"
+    name="${class%MIDlet}"
+    jar="$(echo "$name" | tr 'A-Z' 'a-z').jar"
+    work=$(mktemp -d)
+    mkdir -p "$work/c" "$work/pv" "$work/m/META-INF"
+
+    # -source 1.3 -target 1.1 is what CLDC accepts, and only JDK 8's javac still emits it.
+    # The bootclasspath is phoneME's own class library, not a copy from elsewhere -- it is
+    # what the board actually runs, so compiling against it is the accurate check.
+    "$JDK8/bin/javac" -encoding UTF-8 -source 1.3 -target 1.1 \
+        -bootclasspath "$CLDC_ZIP:$MIDP_ZIP" \
+        -d "$work/c" "$src" 2>&1 | grep -viE "bootstrap|warning" || true
+
+    "$PREVERIFY" -classpath "$CLDC_ZIP:$MIDP_ZIP" -d "$work/pv" "$work/c"
+
+    cat > "$work/m/META-INF/MANIFEST.MF" <<MF
+Manifest-Version: 1.0
+MIDlet-Name: $name
+MIDlet-Version: 1.0.0
+MIDlet-Vendor: micromidp
+MicroEdition-Profile: MIDP-2.0
+MicroEdition-Configuration: CLDC-1.1
+MIDlet-1: $name,,$class
+MF
+    ( cd "$work/pv" && "$JDK8/bin/jar" cfm "$OUT/$jar" "$work/m/META-INF/MANIFEST.MF" . )
+    rm -rf "$work"
+
+    if excluded "$jar"; then
+        echo "    (built, not installed -- see content/EXCLUDE)"
+    else
+        echo "$jar" >> "$MANIFEST"
+    fi
+    check_preverified "$OUT/$jar"
+}
+
+#
+# A directory is a MIDlet made of more than one source file, which a single .java cannot
+# be: Sun's demos come in packages. The directory holds the sources and a file named
+# MIDLET containing the fully-qualified class to start.
+#
+build_dir() {
+    local dir="$1" class name jar work sources
+    class="$(head -1 "$dir/MIDLET" | tr -d ' \r\n')"
+    #
+    # NAME, if present, is what the application manager shows. Without it the directory
+    # name is used, which reads badly for anything hyphenated: "planet-jump" in a list of
+    # applications is a path, not a title.
+    #
+    if [ -f "$dir/NAME" ]; then
+        name="$(head -1 "$dir/NAME" | tr -d ' \r\n')"
+    else
+        name="$(basename "$dir")"
+    fi
+    jar="$(echo "$name" | tr 'A-Z' 'a-z').jar"
+    work=$(mktemp -d)
+    mkdir -p "$work/c" "$work/pv" "$work/m/META-INF"
+
+    #
+    # A src/ tree, or flat files beside the MIDLET.
+    #
+    # Anything with more than a handful of classes wants packages and therefore
+    # directories, and games/planet-jump is laid out that way. Flat stays supported:
+    # content/manyballs is Sun's demo, which is four files with a package declaration and
+    # no directories to match, and rearranging someone else's source to suit a build script
+    # is not an improvement.
+    #
+    if [ -d "$dir/src" ]; then
+        sources=$(find "$dir/src" -name '*.java')
+    else
+        sources=$(ls "$dir"/*.java)
+    fi
+    # shellcheck disable=SC2086
+    "$JDK8/bin/javac" -encoding UTF-8 -source 1.3 -target 1.1 \
+        -bootclasspath "$CLDC_ZIP:$MIDP_ZIP" \
+        -d "$work/c" $sources 2>&1 | grep -viE "bootstrap|warning" || true
+
+    "$PREVERIFY" -classpath "$CLDC_ZIP:$MIDP_ZIP" -d "$work/pv" "$work/c"
+
+    cat > "$work/m/META-INF/MANIFEST.MF" <<MF
+Manifest-Version: 1.0
+MIDlet-Name: $name
+MIDlet-Version: 1.0.0
+MIDlet-Vendor: micromidp
+MicroEdition-Profile: MIDP-2.0
+MicroEdition-Configuration: CLDC-1.1
+MIDlet-1: $name,,$class
+MF
+    #
+    # Everything that is not source goes into the jar as a resource.
+    #
+    # A MIDlet that needs a .mid or a .png has nowhere else to put it: MIDP reads content
+    # out of the suite's jar with getResourceAsStream, and there is no filesystem to read
+    # instead. MIDLET and README are the directory's own bookkeeping and stay out.
+    #
+    #
+    # Generate whatever this directory generates, first.
+    #
+    # A make-*.py beside the sources produces a resource -- demo.mid is the case that
+    # exists -- and running it here means the RESULT IS NOT TRACKED. That matters twice
+    # over: build output in the repository is a mistake this project has made twice
+    # already (scripts/lib/check-artifacts.py has the history), and a committed .mid is a
+    # binary whose origin nobody can see, which is a licensing question rather than a
+    # tidiness one. Generated at build time, the generator IS the provenance.
+    #
+    for gen in "$dir"/make-*.py; do
+        [ -f "$gen" ] || continue
+        echo "    generating: $(basename "$gen")"
+        python3 "$gen" || { echo "$(basename "$gen") failed" >&2; exit 1; }
+    done
+
+    for res in "$dir"/*; do
+        case "$(basename "$res")" in
+            # Sources, the directory's bookkeeping, and anything that GENERATES a
+            # resource rather than being one. The generator for a bundled .mid was
+            # shipped inside the jar once; harmless, but it is not content.
+            *.java|*.py|*.sh|Makefile|MIDLET|NAME|README|README.md) continue ;;
+            src|tests|dist) continue ;;
+        esac
+        [ -f "$res" ] || continue
+        cp "$res" "$work/pv/"
+        echo "    resource: $(basename "$res") ($(wc -c < "$res") bytes)"
+    done
+
+    ( cd "$work/pv" && "$JDK8/bin/jar" cfm "$OUT/$jar" "$work/m/META-INF/MANIFEST.MF" . )
+    rm -rf "$work"
+
+    if excluded "$jar"; then
+        echo "    (built, not installed -- see content/EXCLUDE)"
+    else
+        echo "$jar" >> "$MANIFEST"
+    fi
+    check_preverified "$OUT/$jar"
+}
+
+for src in "$HERE"/content/*.java; do
+    build_one "$src"
+done
+for dir in "$HERE"/content/*/; do
+    [ -f "$dir/MIDLET" ] || continue
+    build_dir "${dir%/}"
+done
+
+#
+# Games, built from their own source trees rather than copied into content/.
+#
+# They are developed and tested on their own -- games/planet-jump has a test.sh that runs
+# its logic on a desktop JVM -- and a second copy under content/ would be the kind of
+# duplicate that goes stale. A MIDLET file is what says "this one belongs on the board".
+#
+for dir in "$HERE"/games/*/; do
+    [ -f "$dir/MIDLET" ] || continue
+    build_dir "${dir%/}"
+done
+
+#
+# Jars that were not built here. See content/prebuilt/README.
+#
+# Checked exactly like the others: an unpreverified jar installs and then fails at launch
+# with an alert that does not say why, so the cheap place to notice is here.
+#
+for jar in "$HERE"/content/prebuilt/*.jar; do
+    [ -f "$jar" ] || continue
+    cp "$jar" "$OUT/$(basename "$jar")"
+    echo "$(basename "$jar")" >> "$MANIFEST"
+    check_preverified "$OUT/$(basename "$jar")"
+done
+
+echo
+echo "manifest:"
+sed 's/^/  /' "$MANIFEST"

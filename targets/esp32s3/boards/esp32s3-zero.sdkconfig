@@ -1,0 +1,8 @@
+# Waveshare ESP32-S3-Zero: ESP32-S3FH4R2, 4MB flash, 2MB QUAD PSRAM.
+#
+# Octal timing does not bring up a quad part -- PSRAM reports zero bytes free and
+# app_main stops naming this line.
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_SPIRAM_MODE_QUAD=y
+CONFIG_SPIRAM_SPEED_80M=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="boards/esp32s3-zero.partitions.csv"

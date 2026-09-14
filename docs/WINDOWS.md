@@ -1,0 +1,78 @@
+# Windowsでサンプルを動かす
+
+phoneMEのWin32フロントエンドをビルドし、Hello MIDletを表示してキー入力を試します。
+追加のマイコンは不要です。以下はリポジトリのルートでPowerShell 7から実行します。
+
+## 必要なもの
+
+- Git、PowerShell 7（`pwsh`）
+- Visual StudioのMSVC x86/x64 C++ツールとWindows SDK
+- Cygwin：Bash、GNU Make、find、sed、awk、grep、diff、tarなどのPOSIXツール
+- JDK 8（64-bit版も使用可能）
+
+確認済みのバージョンと構成の詳細は [Windowsビルドの記録](WINDOWS-REFERENCE.md) にあります。
+VMと補助ツールは32-bit x86としてビルドします。
+
+## 1. ソースを取得する
+
+```powershell
+git clone https://github.com/ohayoyogi/micromidp.git
+cd micromidp
+```
+
+既に取得している場合は、そのリポジトリのルートへ移動します。
+
+## 2. 環境を確認し、ビルドする
+
+JDKとCygwinのパスを、自分のインストール先に合わせて変更してください。
+
+```powershell
+$jdkDir = 'C:\Apps\Java\jdk8u504-b01'
+$cygwinDir = 'C:\cygwin64'
+pwsh -File .\scripts\build-phoneme-windows.ps1 -Action CheckEnv -JdkDir $jdkDir -CygwinRoot $cygwinDir
+pwsh -File .\scripts\build-phoneme-windows.ps1 -Action Build -JdkDir $jdkDir -CygwinRoot $cygwinDir
+```
+
+各コマンドが成功してから次へ進んでください。phoneME ソースと microMIDP の変更は
+このリポジトリに含まれます。ビルドするとランタイムとサンプルが
+`build/windows/i386/` に生成されます。
+
+## 3. サンプルをインストールして起動する
+
+```powershell
+pwsh -File .\scripts\run-phoneme-windows.ps1 -Action Install
+pwsh -File .\scripts\run-phoneme-windows.ps1 -Action List
+```
+
+一覧のHello MIDletのsuite IDを指定して起動します。次はIDが2の場合です。
+
+```powershell
+pwsh -File .\scripts\run-phoneme-windows.ps1 -Action Run -SuiteId 2
+```
+
+サンプルだけを初めてインストールした環境では、`-Action Run` だけでも起動できます。
+このランチャーのInstall/Runは付属のHello MIDlet用です。
+
+## 成功時の画面と操作
+
+電話機型のウィンドウに `Hello, MIDP!` と `Key: none` が表示されます。
+画面上の電話機の **5** を押すと `Key: 5` に変わり、**0** を押すと終了します。
+起動・描画・入力・終了の確認記録は [対応状況](STATUS.md) を参照してください。
+
+## 画面サイズとキー
+
+画面は縦240×320、F3で横320×240になります。176×220向けのレイアウトはlibretro検証フロントエンドと実機で確認してください。矢印キーは方向、Enterは決定、F1/F2はソフトキーです。数字キーも利用できます。完全な割り当てとマルチタップの確認範囲は [入力仕様](WINDOWS-REFERENCE.md#主要-7-キーと-12-キー) を参照してください。
+
+## うまくいかない場合
+
+| 症状 | 確認すること |
+|---|---|
+| `Required file was not found` | JDK/Cygwinのパスとインストール内容。CheckEnvから再確認 |
+| Visual Studioが見つからない | MSVC x86/x64 C++ツールとWindows SDKの追加 |
+| `Required build output was not found` | Buildが正常終了したか |
+| 起動するsuiteが違う・起動しない | ListのHello MIDletのIDをRunに指定 |
+| 実機と文字の配置が違う | WindowsはGDIフォントを使用。[PCと実機の違い](DESKTOP.md) を確認 |
+
+ログは `build/windows/i386/logs/` にあります。
+再ビルドは同じBuildコマンドで行えます。`-Clean` はビルド出力、
+`Install -Fresh` は既定の実行用保存領域を削除して作り直すため、通常の手順では不要です。

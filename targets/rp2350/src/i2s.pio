@@ -1,0 +1,111 @@
+;
+; I2S out, in eight instructions. The RP2350 has no I2S peripheral, so this is it.
+;
+; WHY PIO AND NOT PWM
+;
+; The amplifier this port is built around is a MAX98357A, which is a class-D amplifier with
+; an I2S INPUT -- three digital wires, no DAC and no analogue stage to get wrong. There is
+; no I2S block on this chip to drive it with. PWM would have meant a different amplifier and
+; an RC filter, and a second sound path to keep working; PIO means the RP2350 and the
+; ESP32-S3 drive the same part from the same samples, and the only thing that differs is
+; which peripheral clocks them out.
+;
+; Bit-banging is not an alternative here for the same reason it was not for the WS2812: the
+; output is a continuous stream with a hard deadline, and the core it would run on is the one
+; handing timeslices to a VM that stops for garbage collection.
+;
+; THE FORMAT
+;
+; Philips I2S, master. LRCLK low is the left channel; data changes on the falling edge of
+; BCLK and is sampled by the receiver on the rising edge; the word select moves ONE BCLK
+; BEFORE the first bit of its channel, which is why the last instruction of each channel
+; below carries the NEXT channel's LRCLK in its side-set rather than its own.
+;
+; Two instructions per BCLK period -- one driving the bit with the clock low, one raising the
+; clock -- so the state machine runs at 4 x bits_per_slot x sample_rate.
+;
+; WHY THE BIT COUNT IS IN A REGISTER
+;
+; Y holds bits_per_slot - 2 and is loaded once by the C side. The obvious version writes
+; `set x, 14` and is then a 16-bit-slot program forever; keeping the count in Y makes the
+; same eight instructions serve both slot widths this project cares about, with IDENTICAL
+; timing structure:
+;
+;   16-bit slots   Y = 14. One FIFO word per frame: (left << 16) | right.
+;   32-bit slots   Y = 30. One FIFO word per SLOT, the sample in the top half and zeros
+;                  below it -- the padding an I2S receiver expects, produced by shifting
+;                  rather than by a second loop that would have to be cycle-matched.
+;
+; The ESP32-S3 port runs 32-bit slots, and that is the arrangement this project has actually
+; heard come out of a MAX98357A, so it is the default here too. See audio.c.
+;
+.program i2s_out
+.side_set 2
+
+; side-set bit 0 = BCLK, bit 1 = LRCLK. So 0b01 is "left channel, clock high".
+
+.wrap_target
+; The labels are lslot/rslot and not left/right: "left" and "right" are pioasm's own
+; words for the shift directions, and it rejects them here with a syntax error that points
+; at the label rather than at the reason.
+lslot:
+    out pins, 1      side 0b00      ; a bit of the left slot, clock low
+    jmp x-- lslot    side 0b01      ; clock high: the receiver takes it
+    out pins, 1      side 0b10      ; the LAST bit -- and LRCLK moves here, not after it
+    mov x, y         side 0b11
+rslot:
+    out pins, 1      side 0b10
+    jmp x-- rslot    side 0b11
+    out pins, 1      side 0b00      ; the last bit of the right slot, LRCLK back to left
+    mov x, y         side 0b01
+.wrap
+
+% c-sdk {
+#include "hardware/clocks.h"
+
+/*
+ * bits is the width of one SLOT, not of the sample: 16 or 32.
+ *
+ * din may be any pin. bclk and lrc may not -- side-set pins are consecutive by construction,
+ * so LRCLK has to be BCLK + 1. audio.c refuses to compile a board that says otherwise rather
+ * than leaving it to be discovered as silence.
+ */
+static inline void i2s_out_program_init(PIO pio, uint sm, uint offset,
+                                        uint din, uint bclk, uint bits, uint rate_hz) {
+    pio_sm_config c = i2s_out_program_get_default_config(offset);
+    /*
+     * Four cycles per bit-pair per channel: two instructions per BCLK period, bits periods
+     * per slot, two slots per frame.
+     */
+    float div = (float) clock_get_hz(clk_sys) / ((float) rate_hz * 4.0f * (float) bits);
+
+    pio_gpio_init(pio, din);
+    pio_gpio_init(pio, bclk);
+    pio_gpio_init(pio, bclk + 1);
+    pio_sm_set_consecutive_pindirs(pio, sm, din, 1, true);
+    pio_sm_set_consecutive_pindirs(pio, sm, bclk, 2, true);
+
+    sm_config_set_out_pins(&c, din, 1);
+    sm_config_set_sideset_pins(&c, bclk);
+    /*
+     * Shift left, autopull at 32. Left because I2S is most significant bit first, and the
+     * sample therefore has to sit at the TOP of the word -- which is also what makes the
+     * 32-bit-slot case free: the zeros below it are the padding.
+     */
+    sm_config_set_out_shift(&c, false, true, 32);
+    /* Nothing is ever received, so the RX half of the FIFO is eight more words of slack
+     * against a late refill. */
+    sm_config_set_fifo_join(&c, PIO_FIFO_JOIN_TX);
+    sm_config_set_clkdiv(&c, div);
+
+    pio_sm_init(pio, sm, offset, &c);
+
+    /*
+     * Y = bits - 2, and X with it so that the first slot after the machine starts is a
+     * whole one. Written with pio_sm_exec rather than pushed through the FIFO, because the
+     * FIFO belongs to the DMA from the moment this returns.
+     */
+    pio_sm_exec(pio, sm, pio_encode_set(pio_y, (int) bits - 2));
+    pio_sm_exec(pio, sm, pio_encode_mov(pio_x, pio_y));
+}
+%}

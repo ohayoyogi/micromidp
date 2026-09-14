@@ -1,0 +1,24 @@
+# Waveshare ESP32-S3-Nano: ESP32-S3R8 -- 16MB flash, 8MB OCTAL PSRAM.
+#
+# R8 means octal, the same as the YD-ESP32-23's N16R8, so this file is that one's twin.
+# Getting the mode backwards does not misbehave, it reports zero bytes of PSRAM: quad
+# timing on an octal part brings up nothing, and app_main stops and names the line.
+#
+# The flash is a separate 128Mb part on this board rather than in the module, which
+# changes nothing here -- 128Mb is 16MB.
+#
+# NOTHING SETS THE CONSOLE, AND THAT IS DELIBERATE
+#
+# This board has no USB-to-UART bridge; its only socket is the ESP32-S3's own USB. Output
+# still arrives there because ESP-IDF's default keeps USB Serial/JTAG as the SECONDARY
+# console (CONFIG_ESP_CONSOLE_SECONDARY_USB_SERIAL_JTAG) while UART0 stays primary, and
+# printf goes to both.
+#
+# Making USB Serial/JTAG the primary console is the tempting cleanup and it is not free:
+# with it primary, a printf can block when no host is reading. Leaving the default means
+# the board behaves identically whether or not anything is plugged in, which is the
+# property worth having on a board that is also flashed through that same peripheral.
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_SPEED_80M=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="boards/esp32s3-nano.partitions.csv"

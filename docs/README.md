@@ -1,0 +1,30 @@
+# ドキュメント
+
+初めての方は [プロジェクト概要](../README.md) と [対応状況](STATUS.md) から確認してください。
+
+## 試す・作る
+
+| 目的 | 手順 |
+|---|---|
+| Windowsでサンプルを操作する | [Windowsで試す](WINDOWS.md) |
+| Linuxでビルドする | [Linuxスタック](LINUX.md)、[libretro検証フロントエンド](../targets/libretro/README.md) |
+| マイコンを組んで動かす | [基板の選択・配線](SETUP.md)、[ファームウェアビルド](BUILDING.md) |
+| PS Vita向けにビルドする | [libretroコア](../targets/libretro/README.md) |
+| Javaアプリを開発する | [MIDlet開発環境](MIDLET-DEVELOPMENT.md)、[ゲーム開発](MIDLET-GAME-DEVELOPMENT.md) |
+| コンテナを作る・使う | [MIDletコンテナ](../docker/midlet/README.md) |
+
+## 仕様・開発者向け資料
+
+- [基板ごとの機能と組み合わせの制約](FEATURES.md)
+
+- [PCと実機の検証範囲](DESKTOP.md)
+- [メモリ](MEMORY.md)、[フォント](FONT.md)、[入力・キーパッド](KEYPAD.md)
+- [移植層](PORTING.md)、[phoneMEソースへの変更](PHONEME-CHANGES.md)、[履歴移行](SOURCE-MIGRATION.md)
+- [Windowsビルドの詳細](WINDOWS-REFERENCE.md)
+- [音声の仕様・実機検証](AUDIO.md)、[JITの調査](JIT.md)
+- [貢献・文書更新のルール](../CONTRIBUTING.md)
+
+## 過去の記録
+
+[公開前の確認記録](PUBLICATION-NOTES.md) は過去時点の調査です。現在のセットアップ手順や
+作業優先順位には使用せず、必要な変更理由は旧Git履歴と関連PRから確認してください。

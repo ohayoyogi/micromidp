@@ -1,0 +1,119 @@
+#!/usr/bin/env bash
+#
+# Build the RP2350 firmware image against the libraries build-phoneme.sh produced.
+#
+# One of several targets; see docs/PORTING.md for the shape they share.
+#
+# Separate from that script because the libraries are built by phoneME's own make and the
+# application by the Pico SDK's CMake -- keeping them apart means a change to src/main.c is
+# a ten-second rebuild rather than a fifteen-minute one.
+#
+# Needs cmake 3.17+ (the Pico SDK's picotool package requires it); `pip3 install --user
+# cmake` is the shortest path to one if the system package is older.
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+export PATH="$HOME/.local/bin:$PATH"
+export PICO_SDK_PATH="${PICO_SDK_PATH:?clone raspberrypi/pico-sdk and point PICO_SDK_PATH at it}"
+export MIDP_BUILD="${MIDP_BUILD:-/tmp/build-midp-rp2350}"
+export JAVACALL_OUT="${JAVACALL_OUT:-$HERE/build-javacall-rp2350}"
+
+for f in "$MIDP_BUILD/bin/armthumb/libjvm.a" "$JAVACALL_OUT/lib/libjavacall.a"; do
+    if [ ! -f "$f" ]; then
+        echo "missing $f -- run scripts/build-phoneme.sh first" >&2
+        exit 1
+    fi
+done
+if [ ! -d "$HERE/vendor/littlefs" ]; then
+    echo "missing $HERE/vendor/littlefs -- git clone https://github.com/littlefs-project/littlefs vendor/littlefs" >&2
+    exit 1
+fi
+
+#
+# THE PREBUILT STACK IS NOT REBUILT BY THIS SCRIPT, AND EDITING javacall/ LOOKS LIKE IT IS.
+#
+# libjavacall.a comes from scripts/build-phoneme-rp2350.sh. Change a file under javacall/,
+# run this, and everything succeeds while the change is simply absent -- which is how a
+# heap that was supposed to move to PSRAM went on being allocated from SRAM, with no error
+# anywhere and a log line that never printed.
+#
+JC_LIB="${JAVACALL_OUT:-}/lib/libjavacall.a"
+if [ -f "$JC_LIB" ]; then
+    if [ -n "$(find "$HERE/javacall" -newer "$JC_LIB" -name '*.c' -o -newer "$JC_LIB" -name '*.h' 2>/dev/null | head -1)" ]; then
+        echo "" >&2
+        echo "STOP: files under javacall/ are newer than $JC_LIB" >&2
+        echo "      This script does not rebuild it. Run scripts/build-phoneme-rp2350.sh" >&2
+        echo "      first, or the edit will be silently missing from the firmware." >&2
+        echo "" >&2
+        find "$HERE/javacall" -newer "$JC_LIB" \( -name '*.c' -o -name '*.h' \) -printf '        %p\n' 2>/dev/null | head -10 >&2
+        exit 1
+    fi
+fi
+
+BUILD="$HERE/build/rp2350-${VKVM_BOARD:-rp2350-usb-a}"
+mkdir -p "$BUILD"
+cd "$BUILD"
+# Which board; see targets/rp2350/boards/README.md.
+BOARD="${VKVM_BOARD:-rp2350-usb-a}"
+CMAKE_ARGS=(-DCMAKE_BUILD_TYPE=Release -DVKVM_BOARD="$BOARD")
+# Only pass the panel when asked. Left alone, the board file's default applies; passing it
+# unconditionally would make every board look like it had the same display.
+if [ -n "${VKVM_PANEL:-}" ]; then
+    CMAKE_ARGS+=(-DVKVM_PANEL="$VKVM_PANEL")
+fi
+# Same rule for the boot mode: unset means the target's default (midlet). Note that
+# scripts/make-rp2350-image.sh reads VKVM_BOOT_MODE too and has to be given the same value
+# -- the firmware and the filesystem it expects are chosen together.
+if [ -n "${VKVM_BOOT_MODE:-}" ]; then
+    CMAKE_ARGS+=(-DVKVM_BOOT_MODE="$VKVM_BOOT_MODE")
+fi
+if [ -n "${VKVM_PIN_WALK:-}" ]; then
+    CMAKE_ARGS+=(-DVKVM_PIN_WALK=ON)
+fi
+# The way out if the display misbehaves after the overlapped transfer. See panel.c.
+if [ "${VKVM_PANEL_STAGE:-1}" = "0" ]; then
+    CMAKE_ARGS+=(-DVKVM_PANEL_STAGE=OFF)
+fi
+if [ -n "${VKVM_SCREEN:-}" ]; then
+    CMAKE_ARGS+=(-DVKVM_SCREEN="$VKVM_SCREEN")
+fi
+if [ -n "${VKVM_HEAP_IN_PSRAM:-}" ]; then
+    CMAKE_ARGS+=(-DVKVM_HEAP_IN_PSRAM=ON)
+fi
+for v in VKVM_HEAP_KB VKVM_POOL_KB VKVM_PSRAM_DIV VKVM_BL_LEVEL \
+         VKVM_FS_OFFSET_KB VKVM_AUDIO_TONE_HZ VKVM_I2S_SLOT_BITS VKVM_I2S_BLOCK_FRAMES \
+         VKVM_PANEL_BAUD; do
+    eval "val=\${$v:-}"
+    if [ -n "$val" ]; then
+        CMAKE_ARGS+=(-D$v="$val")
+    fi
+done
+cmake "${CMAKE_ARGS[@]}" "$HERE/targets/rp2350" > /dev/null
+cmake --build . -j"$(nproc)" > /dev/null
+
+#
+# THE PROGRAM ON ITS OWN, AND THE NAME SAYS SO.
+#
+# It used to be copied out as out/micromidp.uf2, which looks exactly like something to
+# flash and is not: it contains no filesystem, so a board given it comes up, mounts an
+# empty volume and halts on a missing jwc_properties.ini. The complete image is what
+# scripts/make-rp2350-image.sh writes, as out/micromidp-<board>.uf2.
+#
+# That is not a hypothetical. Two images were handed over under names implying they were
+# whole -- pico2-midlet and pico2-ams -- and both were this file renamed. The board's
+# diagnostics were perfect and said the filesystem was empty; the mistake was upstream of
+# anything the firmware could see, in which file got picked up.
+#
+# So it is named for what it is. It remains useful on its own for VKVM_PIN_WALK, which
+# never reaches the filesystem.
+#
+mkdir -p "$HERE/out"
+PROGRAM_ONLY="$HERE/out/micromidp-$BOARD-program-only.uf2"
+cp micromidp.uf2 "$PROGRAM_ONLY"
+echo
+arm-none-eabi-size micromidp.elf
+ls -l "$PROGRAM_ONLY"
+echo
+echo "THIS IS THE PROGRAM ONLY -- no filesystem, so a board given it halts on a missing"
+echo "jwc_properties.ini. Run scripts/make-rp2350-image.sh to get the image to flash."

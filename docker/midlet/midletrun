@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+#
+# Run a jar and say what happened, in terms something without eyes can read.
+#
+# WHO THIS IS FOR
+#
+# A person points a board at a jar and looks at it. A coding agent cannot, and an agent
+# writing a MIDlet needs to know three things after every build: did it install, did it
+# start, and did it draw. Those are the three places this stack fails silently -- an
+# unpreverified jar installs and dies with a wordless alert, a MIDlet whose class name is
+# wrong installs and never starts, and one that throws in paint() starts and draws nothing.
+#
+# So this prints a line per stage and writes a PNG of one frame. The frame count is the
+# real answer: "distinct frames" above zero means pixels reached the sink.
+#
+set -uo pipefail
+
+JAR="${1:?usage: midletrun <jar> [frames] [dump-frame]}"
+FRAMES="${2:-300}"
+DUMP="${3:-$((FRAMES / 2))}"
+OUT="${OUT:-/work/out}"
+SYS=$(mktemp -d)
+trap 'rm -rf "$SYS"' EXIT
+
+RUN=/opt/micromidp/run
+if [ ! -x "$RUN/test_frontend_pme" ]; then
+    cat >&2 <<'WHY'
+This image can build MIDlets but not run them.
+
+The runner is the libretro core linked against MIDP and CLDC, so it is a compiled
+binary for one architecture -- unlike the preverifier, which is built from source
+inside the image. This image has no staged runner.
+
+scripts/build-phoneme-linux.sh builds the armhf or i386 phoneME stack; the libretro
+frontend is built separately. The matching runner, system files and runtime must
+also be staged into the image. See docs/LINUX.md and targets/libretro/README.md.
+WHY
+    exit 2
+fi
+
+# The system directory the core reads. Fresh every run, so a suite left by the last one
+# cannot make a broken jar look installed.
+mkdir -p "$SYS/micromidp"
+cp -r "$RUN/lib" "$RUN/appdb" "$SYS/micromidp/" 2>/dev/null
+
+cd "$OUT"
+LOG=$(mktemp)
+VITAKVM_DUMP="$DUMP" "$RUN/test_frontend_pme" x "$SYS" "$JAR" "$FRAMES" >"$LOG" 2>&1
+rc=$?
+
+installed=$(grep -c "installed as suite" "$LOG")
+started=$(grep -c "\[micromidp\] started" "$LOG")
+frames=$(grep -oE "distinct frames  *: *[0-9]+" "$LOG" | grep -oE "[0-9]+$")
+frames=${frames:-0}
+
+printf 'install  %s\n' "$([ "$installed" -gt 0 ] && echo OK || echo FAILED)"
+printf 'start    %s\n' "$([ "$started"   -gt 0 ] && echo OK || echo FAILED)"
+printf 'frames   %s\n' "$frames"
+
+# Java exceptions are the most useful thing in the log and the easiest to miss in it.
+if grep -qE "^java\.|Exception|Error:" "$LOG"; then
+    echo "--- exceptions"
+    grep -E "^java\.|Exception|Error:|^ - " "$LOG" | head -20
+fi
+
+if [ -f frame.ppm ]; then
+    NAME="$(basename "${JAR%.jar}")-frame$DUMP.png"
+    python3 - frame.ppm "$NAME" <<'CONV'
+import sys, struct, zlib
+# PPM P6 to PNG without Pillow, because one dependency for one conversion is not worth it.
+d = open(sys.argv[1], 'rb').read()
+parts, i = [], 0
+while len(parts) < 4:
+    while d[i:i+1].isspace(): i += 1
+    if d[i:i+1] == b'#':
+        while d[i:i+1] != b'\n': i += 1
+        continue
+    j = i
+    while not d[j:j+1].isspace(): j += 1
+    parts.append(d[i:j]); i = j
+i += 1
+w, h = int(parts[1]), int(parts[2])
+px = d[i:i + w*h*3]
+raw = b''.join(b'\x00' + px[y*w*3:(y+1)*w*3] for y in range(h))
+def chunk(t, b):
+    c = t + b
+    return struct.pack('>I', len(b)) + c + struct.pack('>I', zlib.crc32(c))
+png = (b'\x89PNG\r\n\x1a\n'
+       + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0))
+       + chunk(b'IDAT', zlib.compress(raw, 9))
+       + chunk(b'IEND', b''))
+open(sys.argv[2], 'wb').write(png)
+print("picture  %s (%dx%d)" % (sys.argv[2], w, h))
+CONV
+    rm -f frame.ppm
+fi
+
+rm -f "$LOG"
+#
+# All three, not just the frame count.
+#
+# "frames" alone is not a pass: the core draws its own failure screen, and it animates, so
+# a jar that never installed still produced 300 of them on the first try of this script.
+# The three stages fail independently and each has to be seen.
+#
+[ "$installed" -gt 0 ] && [ "$started" -gt 0 ] && [ "$frames" -gt 0 ] || exit 1
+exit 0

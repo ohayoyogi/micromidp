@@ -1,0 +1,121 @@
+# Shared javacall configuration for OS-hosted builds (Linux and PS Vita).
+#
+# Selects this project's port and upstream stubs; it has no libretro API dependency.
+# Linux's standalone runMidlet and the libretro frontend use the same port.
+# Vita also uses this configuration with its own toolchain, so it is not Linux-only.
+#
+# javacall is assembled per component: each of COMMON, MIDP and the JSRs names its own
+# implementation directory, and the build globs *.c out of it. That is what makes an
+# incremental port possible -- a component points at this project's implementation as
+# soon as it is written, and at upstream's stubs until then. There is no need for a
+# complete implementation before anything links.
+#
+# Current split:
+#   COMMON     -> ours (memory, logging, os, events, files, directories, video sink)
+#   VKVM_MIDP  -> ours, file by file (lcd so far)
+#   MIDP       -> upstream stubs, for everything VKVM_MIDP has not covered yet
+#
+# The MIDP layer is done a file at a time rather than all at once, and the mechanism is
+# VPATH order. Components are searched in the order they appear in JSR_LIST, so listing
+# VKVM_MIDP before MIDP means that where both directories contain lcd.c, this project's
+# is the one compiled and upstream's stub is never reached. Only the files actually
+# written have to exist here; the rest keep coming from the stubs, unchanged.
+#
+# This is why VKVM_MIDP must stay BEFORE MIDP in JSR_LIST. Swap them and the build still
+# succeeds -- and silently uses the stubs, which return JAVACALL_NOT_IMPLEMENTED and look
+# like a runtime bug rather than a build one.
+#
+# MICROMIDP_JAVACALL_DIR must be set to this project's javacall/ directory. It is kept
+# outside the phoneME tree on purpose: the tree is a checkout of upstream that is meant
+# to stay rebasable, and a port living inside it cannot be.
+
+ifeq ($(JAVACALL_DIR),)
+$(error JAVACALL_DIR is not set.)
+endif
+ifeq ($(MICROMIDP_JAVACALL_DIR),)
+$(error MICROMIDP_JAVACALL_DIR is not set.)
+endif
+
+JSR_LIST = COMMON VKVM_MIDP MIDP JSR_120 VKVM_JSR135 JSR_135 JSR_177 JSR_211
+
+# The platform typedefs. linux_x86's are plain ILP32 typedefs with nothing x86 about them
+# (`unsigned long` for uint32 and so on), so they are correct for 32-bit ARM as they
+# stand. A Vita build gets its own once there is something to say that differs.
+JAVACALL_PLATFORM_DEFS_DIR=$(JAVACALL_DIR)/implementation/linux_x86
+
+USE_COMMON=true
+COMMON_JC_IMPL_PATH = $(MICROMIDP_JAVACALL_DIR)/implementation
+
+# This project's MIDP-layer files. Same subdirectory name as upstream's, so that a file
+# here shadows the one there; see the note above about ordering.
+USE_VKVM_MIDP=true
+VKVM_MIDP_JC_DIR := midp
+VKVM_MIDP_JC_IMPL_PATH = $(MICROMIDP_JAVACALL_DIR)/implementation
+
+USE_MIDP=true
+MIDP_JC_IMPL_PATH=$(JAVACALL_DIR)/implementation/stubs
+
+USE_JSR_120=true
+JSR_120_JC_IMPL_PATH=$(JAVACALL_DIR)/implementation/stubs
+# This project's MMAPI, ahead of the stubs for the same reason VKVM_MIDP is ahead of MIDP:
+# same subdirectory name, so multimedia.c here shadows multimedia.c there.
+USE_VKVM_JSR135=true
+VKVM_JSR135_JC_DIR := jsr135_mmapi
+VKVM_JSR135_JC_IMPL_PATH = $(MICROMIDP_JAVACALL_DIR)/implementation
+
+USE_JSR_135=true
+JSR_135_JC_IMPL_PATH=$(JAVACALL_DIR)/implementation/stubs
+USE_JSR_177=true
+JSR_177_JC_IMPL_PATH=$(JAVACALL_DIR)/implementation/stubs
+USE_JSR_211=true
+JSR_211_JC_IMPL_PATH=$(JAVACALL_DIR)/implementation/stubs
+
+# network.c and sos_network.c both define javacall_network_error, so taking the whole
+# stub directory fails to link with a multiple definition. sos_network is the SOS variant
+# and is the one to drop.
+FILTER_OBJECTS += sos_network.o
+
+SOURCE_OUTPUT_LIST += $(foreach jsr,$(JSR_LIST), $(if $(PREFIX_$(USE_$(jsr))), $($(jsr)_JC_IMPL_PATH)/$($(jsr)_JC_DIR) javacall/implementation/hosted))
+SOURCE_OUTPUT_LIST += $(JAVACALL_PLATFORM_DEFS_DIR)/javacall_platform_defs.h javacall/implementation/linux_x86
+SOURCE_OUTPUT_LIST += $(JAVACALL_DIR)/implementation/share/properties javacall/implementation/share
+SOURCE_OUTPUT_LIST += $(MICROMIDP_JAVACALL_DIR)/configuration/hosted javacall/configuration/hosted
+
+UTILITIES =                 \
+        javautil_jad_parser \
+        javautil_string \
+        javautil_unicode \
+        javautil_printf
+
+# This port's own headers (vkvm_path.h, vkvm_video.h, vkvm_javacall.h) live in common/
+# and are included from midp/ as well. The build compiles every source into one flat
+# object directory, so a relative include cannot find its way between the two.
+SPECIFIC_DEFINITIONS += -I$(MICROMIDP_JAVACALL_DIR)/implementation/common
+
+ifneq ($(USE_STATIC_PROPERTIES),true)
+SPECIFIC_DEFINITIONS += -DUSE_PROPERTIES_FROM_FS
+
+#
+# Whether MIDP on this target has JSR-135, and therefore whether
+# javanotify_on_media_notification exists to link against.
+#
+# It is NOT enough that this configuration compiles our multimedia.c: the notifier lives in
+# MIDP, behind ENABLE_JSR_135, and a target whose MIDP was built without it will not link.
+# So the two have to be set together, and the player says which mode it is in at startup
+# rather than leaving "clips never end" to be discovered from a MIDlet that hangs.
+#
+SPECIFIC_DEFINITIONS += -DVKVM_MMAPI_EVENTS=1
+
+endif
+
+CONFIGURATION_PROPERTIES_FILE = properties.xml
+
+#
+# A way to build the desktop with a target's restrictions.
+#
+# The RP2350 build compiles out threads, directory enumeration and the wall timer, and a
+# MIDlet stopped starting there. Reproducing that on a machine with a debugger is worth far
+# more than reasoning about the board:
+#
+#     VKVM_EXTRA_DEFS="-DVKVM_NO_THREADS -DVKVM_NO_DIRENT" scripts/build-phoneme-linux.sh
+#
+SPECIFIC_DEFINITIONS += $(VKVM_EXTRA_DEFS)

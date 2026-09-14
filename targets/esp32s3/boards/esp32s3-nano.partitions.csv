@@ -1,0 +1,18 @@
+# ESP32-S3-Nano (ESP32-S3R8): 16MB flash, of which about 4MB is allocated.
+#
+# The rest is deliberately left unpartitioned. Sizing storage to the part would produce a
+# 12MB SPIFFS image that is empty, and the merged flash image people actually copy is as
+# large as the last partition ends -- 16MB of mostly 0xff to move a 1.6MB application.
+#
+# 2MB of storage holds MIDP's 636KB of skin and as many MIDlets as anyone will install by
+# hand; jars of the period run 50-200KB. Growing either partition later is an edit here,
+# and there is room behind them to grow into.
+#
+# Offsets explicit, because the failure mode of getting them wrong is silent -- esptool
+# writes where it is told.
+#
+# Name,   Type, SubType, Offset,   Size
+nvs,      data, nvs,     0x9000,   0x6000
+phy_init, data, phy,     0xf000,   0x1000
+factory,  app,  factory, 0x10000,  0x200000
+storage,  data, spiffs,  0x210000, 0x200000

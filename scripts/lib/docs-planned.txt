@@ -1,0 +1,9 @@
+# Paths that documents name and the tree does not have YET, on purpose.
+#
+# One per line with a reason. scripts/check-docs.sh skips these -- and complains if one
+# starts existing, so that the entry is removed rather than quietly becoming a lie in the
+# other direction.
+#
+# A path here is a promise. If the work is abandoned, delete the prose, not just the line.
+
+javacall/configuration/win32/                  Windows x86、保留中。docs/WINDOWS.md

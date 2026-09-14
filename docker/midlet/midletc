@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+#
+# .java in, runnable .jar out.
+#
+#   midletc <出力名> [ソースディレクトリ]     既定のソースディレクトリは .
+#
+# The MIDlet-1 line names the class with a main-less lifecycle -- the one extending
+# MIDlet. If there is more than one, the first found wins and you should pass MIDLET_CLASS.
+#
+set -euo pipefail
+
+LIB=/opt/micromidp/lib
+CP="$LIB/cldc_classes.zip:$LIB/midp_classes.zip"
+
+#
+# Flags are pulled out before the positional arguments, because they were not: --run was
+# landing in $2 and being taken as the source directory, so the build looked for .java
+# files in a directory called "--run".
+#
+RUN_IT=0
+POS=()
+for a in "$@"; do
+    case "$a" in
+        --run) RUN_IT=1 ;;
+        --*)   echo "unknown option $a" >&2; exit 2 ;;
+        *)     POS+=("$a") ;;
+    esac
+done
+set -- "${POS[@]+"${POS[@]}"}"
+
+NAME="${1:?usage: midletc <name> [srcdir] [--run]}"
+SRC="${2:-.}"
+OUT="${OUT:-/work/out}"
+W=$(mktemp -d)
+trap 'rm -rf "$W"' EXIT
+
+mapfile -t SOURCES < <(find "$SRC" -name '*.java' -not -path '*/out/*')
+[ "${#SOURCES[@]}" -gt 0 ] || { echo "no .java under $SRC" >&2; exit 1; }
+
+#
+# -source 1.3 -target 1.1 is what MIDP itself is built with, and javac 8 is the last that
+# accepts it. The warnings about a bootstrap classpath are expected: the bootclasspath IS
+# being set, to CLDC, which is the whole point.
+#
+mkdir -p "$W/c" "$W/pv" "$W/m/META-INF" "$OUT"
+javac -encoding UTF-8 -source 1.3 -target 1.1 -bootclasspath "$CP" \
+      -d "$W/c" "${SOURCES[@]}" 2>&1 | grep -viE "bootstrap|warning" || true
+
+preverify -classpath "$CP" -d "$W/pv" "$W/c" >/dev/null
+
+CLASS="${MIDLET_CLASS:-}"
+if [ -z "$CLASS" ]; then
+    # The MIDlet is the class that extends javax.microedition.midlet.MIDlet. Found by
+    # asking the class files rather than by guessing from the file name.
+    CLASS=$(cd "$W/c" && for f in $(find . -name '*.class'); do
+              if grep -q "javax/microedition/midlet/MIDlet" "$f"; then
+                  echo "${f#./}" | sed 's/\.class$//;s#/#.#g'; fi
+            done | grep -v '\$' | head -1)
+fi
+[ -n "$CLASS" ] || { echo "no class extends MIDlet -- set MIDLET_CLASS" >&2; exit 1; }
+
+cat > "$W/m/META-INF/MANIFEST.MF" <<MF
+Manifest-Version: 1.0
+MIDlet-Name: $NAME
+MIDlet-Version: 1.0.0
+MIDlet-Vendor: ${MIDLET_VENDOR:-unknown}
+MicroEdition-Profile: MIDP-2.0
+MicroEdition-Configuration: CLDC-1.1
+MIDlet-1: $NAME,,$CLASS
+MF
+
+( cd "$W/pv" && jar cfm "$OUT/$NAME.jar" "$W/m/META-INF/MANIFEST.MF" . )
+
+#
+# --run: build and then find out. See midletrun for why this matters more to an agent than
+# to a person -- the three ways this stack fails are all silent.
+#
+
+
+#
+# Did it actually get preverified? An unpreverified jar installs and then dies with an
+# alert that says nothing, so this is the cheap place to find out.
+#
+python3 - "$OUT/$NAME.jar" "$CLASS" <<'CHECK'
+import sys, zipfile
+z = zipfile.ZipFile(sys.argv[1])
+cls = [n for n in z.namelist() if n.endswith('.class')]
+have = [n for n in cls if b'StackMap' in z.read(n)]
+print("%s  %d B  %d classes, %d with StackMap  MIDlet-1: %s"
+      % (sys.argv[1], sum(i.file_size for i in z.infolist()), len(cls), len(have), sys.argv[2]))
+if cls and not have:
+    sys.exit("NOT PREVERIFIED -- this jar will install and then fail with a silent alert")
+CHECK
+
+if [ "$RUN_IT" = 1 ]; then
+    echo
+    exec midletrun "$OUT/$NAME.jar" "${FRAMES:-300}"
+fi

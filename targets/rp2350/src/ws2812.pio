@@ -1,0 +1,53 @@
+;
+; The WS2812 on this board's GP16, driven by PIO.
+;
+; Bit-banging it would work and would have to run with interrupts disabled for the whole
+; 24-bit word, because the protocol encodes a bit in the WIDTH of a pulse and a late edge
+; is a different bit. PIO does it without stopping anything else, which matters here: the
+; thing the light is reporting on is a VM that must keep getting timeslices.
+;
+.program ws2812
+.side_set 1
+
+.define public T1 2
+.define public T2 5
+.define public T3 3
+
+.wrap_target
+bitloop:
+    out x, 1       side 0 [T3 - 1]
+    jmp !x do_zero side 1 [T1 - 1]
+do_one:
+    jmp  bitloop   side 1 [T2 - 1]
+do_zero:
+    nop            side 0 [T2 - 1]
+.wrap
+
+% c-sdk {
+#include "hardware/clocks.h"
+
+/*
+ * The state machine's clock is divided so that one PIO cycle is one of the protocol's time
+ * units; the delays in the program above are counted in those. Getting the divisor wrong
+ * does not fail, it produces a different colour -- the part reads a bit from how long the
+ * line is high.
+ */
+static inline void ws2812_program_init(PIO pio, uint sm, uint offset, uint pin,
+                                       float freq, bool rgbw) {
+    pio_sm_config c = ws2812_program_get_default_config(offset);
+    int   cycles_per_bit = ws2812_T1 + ws2812_T2 + ws2812_T3;
+    float div = (float) clock_get_hz(clk_sys) / (freq * (float) cycles_per_bit);
+
+    pio_gpio_init(pio, pin);
+    pio_sm_set_consecutive_pindirs(pio, sm, pin, 1, true);
+
+    sm_config_set_sideset_pins(&c, pin);
+    /* Shift left, autopull at 24 bits: the colour is sent most significant bit first. */
+    sm_config_set_out_shift(&c, false, true, rgbw ? 32 : 24);
+    sm_config_set_fifo_join(&c, PIO_FIFO_JOIN_TX);
+    sm_config_set_clkdiv(&c, div);
+
+    pio_sm_init(pio, sm, offset, &c);
+    pio_sm_set_enabled(pio, sm, true);
+}
+%}

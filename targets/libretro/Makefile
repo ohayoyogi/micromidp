@@ -1,0 +1,177 @@
+## micromidp -- one static libretro core, Linux (armhf/i386) or PS Vita.
+## Build the stack first with scripts/build-phoneme-linux.sh (Linux).
+.DEFAULT_GOAL := all
+.DELETE_ON_ERROR:
+ROOT        := ../..
+PHONEME     := $(ROOT)
+JAVACALL    := $(ROOT)/javacall/implementation/common
+platform    ?= unix
+CFLAGS      ?= -O2
+
+ifeq ($(platform),vita)
+  PREFIX    ?= arm-vita-eabi-
+  VITA_SRC  := vita/font_scepvf.c
+  DEFINES   += -DVKVM_NO_FRAMEBUFFER
+  TARGET    := micromidp_libretro_vita.a
+  OBJ_DIR   := obj/vita
+  JC_OUT    := $(PHONEME)/build-javacall-vita
+  PCSL_OUT  := $(PHONEME)/build-pcsl-vita/javacall_arm
+  MIDP_OUT  := /tmp/build-midp-vita
+  CLDC_DIST := /tmp/build-cldc-vita/javacall_vita/dist
+  MIDP_CPU  := arm
+  EXTRA_CFLAGS := -DVITA
+else ifeq ($(platform),unix)
+  include $(ROOT)/scripts/lib/linux-config.mk
+  # Remember an explicitly selected toolchain even when the next 'make frontend'
+  # invocation has no CROSS_PREFIX in its environment.
+  ifneq ($(wildcard $(LINUX_OUT)/compiler-prefix),)
+    BUILT_PREFIX := $(shell sed -n '1p' $(LINUX_OUT)/compiler-prefix)
+    ifeq ($(origin CROSS_PREFIX),file)
+      PREFIX ?= $(BUILT_PREFIX)
+    else
+      PREFIX ?= $(CROSS_PREFIX)
+    endif
+  else
+    PREFIX ?= $(CROSS_PREFIX)
+  endif
+  # Only the adapter/runner belongs here. The shared stack lives in LINUX_OUT.
+  LIBRETRO_BUILD_ROOT ?= $(abspath $(ROOT)/build/libretro)
+  LIBRETRO_BUILD_BASE := $(if $(filter /%,$(LIBRETRO_BUILD_ROOT)),$(LIBRETRO_BUILD_ROOT),$(ROOT)/$(LIBRETRO_BUILD_ROOT))
+  LIBRETRO_OUT := $(abspath $(LIBRETRO_BUILD_BASE)/$(LINUX_ARCH))
+  #
+  # A shared object when asked for one, because a desktop RetroArch dlopen()s its cores.
+  # The static archive stays the default: the Vita needs it, and it is what the
+  # verification frontend links against.
+  #
+  # SHARED=1 requires the stack under it to be PIC, which is LINUX_PIC=1 in
+  # scripts/lib/linux-config.mk and a different output tree. Building shared against the
+  # static tree links -- and then fails at load with a relocation error naming a symbol
+  # rather than the cause -- so it is checked below rather than left to discover.
+  #
+  SHARED    ?= 0
+ifeq ($(SHARED),1)
+  TARGET    := $(LIBRETRO_OUT)/micromidp_libretro.so
+else
+  TARGET    := $(LIBRETRO_OUT)/micromidp_libretro.a
+endif
+  FRONTEND  := $(LIBRETRO_OUT)/test_frontend_pme
+  OBJ_DIR   := $(LIBRETRO_OUT)/obj
+  JC_OUT    := $(JAVACALL_OUTPUT_DIR)
+  PCSL_OUT  := $(PCSL_OUTPUT_DIR)/javacall_$(RUNNER_CPU)
+  MIDP_OUT  := $(MIDP_OUTPUT_DIR)
+  CLDC_DIST := $(CLDC_DIST_DIR)
+  MIDP_CPU  := $(RUNNER_CPU)
+  override CFLAGS += $(RUNNER_CFLAGS)
+  override LDFLAGS += $(RUNNER_CFLAGS)
+else
+  $(error platform must be unix or vita)
+endif
+
+CC := $(PREFIX)gcc
+AR := $(PREFIX)ar
+# ABI flags and include paths remain mandatory even with caller-supplied CFLAGS.
+override CFLAGS += -std=gnu99 -Wall -Wno-unused-function $(EXTRA_CFLAGS)
+#
+# 44100 rather than the 22050 the boards use: retro_get_system_av_info reports 44100 to the
+# frontend, and the synthesiser has no resampler, so the two have to be the same number.
+#
+override CPPFLAGS += -DVKVM_AUDIO_RATE=44100
+override CPPFLAGS += -Iinclude -I$(ROOT)/targets/common/include \
+    -I$(ROOT)/javacall/implementation/jsr135_mmapi \
+    -I$(JAVACALL) -I$(JC_OUT)/inc \
+    -I$(PHONEME)/midp/src/ams/ams_base_cldc/include \
+    -I$(PHONEME)/midp/src/ams/suitestore/common_api/include \
+    -I$(PHONEME)/midp/src/core/string/include \
+    -I$(PHONEME)/midp/src/core/global_status/include \
+    -I$(PHONEME)/midp/src/core/storage/include \
+    -I$(PHONEME)/pcsl/types -I$(PHONEME)/pcsl/string \
+    -I$(PHONEME)/pcsl/string/utf16 -I$(PCSL_OUT)/inc \
+    -I$(MIDP_OUT)/generated -I$(CLDC_DIST)/include
+
+OBJS := $(OBJ_DIR)/libretro_core.o $(OBJ_DIR)/audio.o $(OBJ_DIR)/common/audio_synth.o $(OBJ_DIR)/common/vkvm_ams.o $(VITA_SRC:%.c=$(OBJ_DIR)/%.o)
+HEADERS := $(wildcard include/*.h $(ROOT)/targets/common/include/*.h $(JAVACALL)/*.h) \
+    $(CLDC_DIST)/include/jvmconfig.h
+FLAGS_STAMP := $(OBJ_DIR)/.flags
+
+# Make does not track compiler options. Update the stamp only when they change.
+$(FLAGS_STAMP): FORCE
+	@mkdir -p $(OBJ_DIR)
+	@printf '%s\n' '$(CC)' '$(CFLAGS)' '$(CPPFLAGS)' '$(LDFLAGS)' > $@.tmp
+	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
+
+$(OBJ_DIR)/%.o: src/%.c $(FLAGS_STAMP) $(HEADERS)
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ $<
+
+$(OBJ_DIR)/vita/%.o: vita/%.c $(FLAGS_STAMP) $(HEADERS)
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ $<
+
+$(OBJ_DIR)/common/%.o: $(ROOT)/targets/common/%.c $(FLAGS_STAMP) $(HEADERS)
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ $<
+
+# --start-group resolves the MIDP <-> VM <-> javacall circular references.
+STACK_LIBS := $(MIDP_OUT)/bin/$(MIDP_CPU)/libjvm.a $(JC_OUT)/lib/libjavacall.a \
+    $(addprefix $(PCSL_OUT)/lib/libpcsl_,file.a memory.a network.a print.a string.a escfilenames.a)
+LIBS := -Wl,--start-group $(STACK_LIBS) -Wl,--end-group -lpthread -lm
+
+ifeq ($(platform),vita)
+# Vita still ships a single archive containing the complete stack.
+all: $(TARGET)
+$(TARGET): $(OBJS) $(MIDP_OUT)/bin/arm/libjvm.a $(JC_OUT)/lib/libjavacall.a
+	rm -f $@
+	$(AR) rcs $@ $(OBJS)
+	AR=$(AR) RANLIB=$(PREFIX)ranlib $(ROOT)/scripts/mergelib $@ \
+	    $(MIDP_OUT)/bin/arm/libjvm.a $(JC_OUT)/lib/libjavacall.a
+	@echo "built $@ (whole stack)"
+
+frontend:
+	@echo "frontend is a Linux verification target; use platform=unix" >&2
+	@exit 1
+
+clean:
+	rm -rf $(OBJ_DIR) $(TARGET)
+else
+# The old names are compatibility links, refreshed on every explicit invocation.
+# The actual archives/binaries are never shared between architectures.
+all: $(TARGET)
+	ln -sfnT $(TARGET) micromidp_libretro.a
+
+ifeq ($(SHARED),1)
+$(TARGET): $(OBJS) $(STACK_LIBS)
+	@if [ "$(LINUX_PIC)" != "1" ]; then \
+	    echo "SHARED=1 needs LINUX_PIC=1 -- the stack under the core must be PIC" >&2; \
+	    echo "  build it with: LINUX_PIC=1 scripts/build-phoneme-linux.sh" >&2; \
+	    exit 1; \
+	fi
+	$(CC) -shared -o $@ $(OBJS) $(LDFLAGS) \
+	    -Wl,--whole-archive -Wl,--no-whole-archive $(LIBS)
+	@echo "built $@ (shared)"
+else
+$(TARGET): $(OBJS)
+	$(AR) rcs $@ $(OBJS)
+	@echo "built $@"
+endif
+
+frontend: all $(FRONTEND)
+	ln -sfnT $(FRONTEND) test_frontend_pme
+
+$(FRONTEND): test/test_frontend.c $(TARGET) $(STACK_LIBS) $(FLAGS_STAMP)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -DVITAKVM_STATIC_CORE -o $@ $< $(TARGET) $(LIBS)
+	@bash -c '. "$(ROOT)/scripts/lib/build-guard.sh"; vkvm_check_elf32 "$(PREFIX)" "$(RUNNER_CPU)" "$@"'
+	@echo "built $@"
+
+# Never remove another architecture's artifacts or its compatibility links.
+clean:
+	rm -rf $(OBJ_DIR) $(TARGET) $(FRONTEND)
+	@if [ "$$(readlink micromidp_libretro.a)" = "$(TARGET)" ]; then rm -f micromidp_libretro.a; fi
+	@if [ "$$(readlink test_frontend_pme)" = "$(FRONTEND)" ]; then rm -f test_frontend_pme; fi
+endif
+
+print-config:
+	@printf '%s\n' 'platform=$(platform)' 'PREFIX=$(PREFIX)' 'OBJ_DIR=$(OBJ_DIR)' \
+	    'TARGET=$(TARGET)' 'MIDP_OUT=$(MIDP_OUT)' 'CLDC_DIST=$(CLDC_DIST)' \
+	    'CFLAGS=$(CFLAGS)' 'LDFLAGS=$(LDFLAGS)'
+
+.PHONY: all frontend clean FORCE print-config

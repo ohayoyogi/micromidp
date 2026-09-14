@@ -1,0 +1,12 @@
+# ESP32-S3-Zero: 4MB flash. Offsets are explicit rather than computed, because the failure
+# mode of getting them wrong is silent -- esptool writes where it is told.
+#
+# The application measured 1.5MB with the whole romized MIDP image in it, so 2.375MB leaves
+# room to grow; storage takes what is left. MIDP's lib/ is 636KB of that and the MIDlet is
+# a rounding error beside it.
+#
+# Name,   Type, SubType, Offset,   Size
+nvs,      data, nvs,     0x9000,   0x6000
+phy_init, data, phy,     0xf000,   0x1000
+factory,  app,  factory, 0x10000,  0x260000
+storage,  data, spiffs,  0x270000, 0x190000

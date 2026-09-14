@@ -1,0 +1,120 @@
+name: Build MIDlet development containers
+
+on:
+  pull_request:
+    paths:
+      - ".devcontainer/**"
+      - "docker/midlet/**"
+      - "examples/**"
+      - "javacall/**"
+      - "cldc/**"
+      - "midp/**"
+      - "pcsl/**"
+      - "preverifier/**"
+      - "scripts/**"
+      - ".github/workflows/devcontainer.yml"
+  push:
+    branches: [main]
+    paths:
+      - ".devcontainer/**"
+      - "docker/midlet/**"
+      - "examples/**"
+      - "javacall/**"
+      - "cldc/**"
+      - "midp/**"
+      - "pcsl/**"
+      - "preverifier/**"
+      - "scripts/**"
+      - ".github/workflows/devcontainer.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: devcontainer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 8
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "8"
+
+      - name: Install phoneME build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-multilib g++-multilib gcc-arm-none-eabi libnewlib-arm-none-eabi
+
+      - name: Check repository invariants
+        run: scripts/check.sh
+
+      # The class libraries needed by a MIDlet are architecture-independent javac output.
+      # The RP2350 build is used here because its host generators support native i386 on
+      # an x86-64 runner. No firmware is built by this workflow.
+      - name: Build phoneME class libraries
+        run: JDK8="$JAVA_HOME" HOST_GCC_PREFIX= scripts/build-phoneme-rp2350.sh
+
+      - name: Build MIDlet base image
+        env:
+          IMAGE: micromidp/midlet:ci
+        run: scripts/build-midlet-image.sh
+
+      # Keep both builds in this job: the second Dockerfile deliberately consumes the
+      # first image from the local daemon, so a registry is not a prerequisite.
+      - name: Build development image
+        run: |
+          docker build \
+            --build-arg MIDLET_IMAGE=micromidp/midlet:ci \
+            --tag micromidp/devcontainer:ci \
+            --file .devcontainer/Dockerfile .
+
+      - name: Smoke-test development image
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp \
+            -v "$PWD:/workspaces/micromidp" \
+            -w /workspaces/micromidp \
+            micromidp/devcontainer:ci \
+            /bin/bash -lc '
+              OUT=/tmp/micromidp-smoke midletc DevContainerSmoke examples/hello-midlet/src
+            '
+
+      - name: Log in to GHCR
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish both images
+        if: github.event_name != 'pull_request'
+        env:
+          OWNER: ${{ github.repository_owner }}
+          REVISION: ${{ github.sha }}
+        run: |
+          owner=$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')
+          base="ghcr.io/$owner/micromidp-midlet"
+          dev="ghcr.io/$owner/micromidp-devcontainer"
+
+          docker tag micromidp/midlet:ci "$base:compile-amd64"
+          docker tag micromidp/midlet:ci "$base:sha-$REVISION"
+          docker tag micromidp/devcontainer:ci "$dev:amd64"
+          docker tag micromidp/devcontainer:ci "$dev:sha-$REVISION"
+
+          docker push "$base:compile-amd64"
+          docker push "$base:sha-$REVISION"
+          docker push "$dev:amd64"
+          docker push "$dev:sha-$REVISION"
