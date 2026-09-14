@@ -143,7 +143,8 @@ run "$PM/cldc/build/javacall_rp2350" \
      make romgen ENABLE_PCSL=true NO_STATIC_LINK=true GCC_PREFIX=$HOST_GCC_PREFIX >/dev/null"
 
 mkdir -p "$CLDC_BUILD/javacall_rp2350/dist/bin" "$CLDC_BUILD/javacall_rp2350/dist/lib"
-cp "$PM/preverifier/build/linux/preverify" "$CLDC_BUILD/javacall_rp2350/dist/bin/preverify"
+cp "$("$HERE/scripts/build-host-preverifier.sh")" \
+   "$CLDC_BUILD/javacall_rp2350/dist/bin/preverify"
 
 # The standalone VM executable does not link here (arm-none-eabi has no libpthread) and
 # is not needed -- only the archive is. -k so its failure does not also cancel the dist

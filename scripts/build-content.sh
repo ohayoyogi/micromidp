@@ -9,11 +9,35 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PM="${1:-$HERE}"
 JDK8="${JDK8:?set JDK8 to a JDK 8 install}"
 
-CLDC_BUILD="${CLDC_BUILD:-/tmp/build-cldc-rp2350}"
-MIDP_BUILD="${MIDP_BUILD:-/tmp/build-midp-rp2350}"
+if [ -z "${CLDC_BUILD:-}" ] || [ -z "${MIDP_BUILD:-}" ]; then
+    LINUX_CONFIG=$(make --no-print-directory -s -f "$HERE/scripts/lib/linux-config.mk" \
+        ROOT="$HERE" print-linux-config)
+    linux_value() {
+        local wanted="$1" key value
+        while IFS=$'\t' read -r key value; do
+            [ "$key" != "$wanted" ] || { printf '%s\n' "$value"; return 0; }
+        done <<< "$LINUX_CONFIG"
+        return 1
+    }
+    LINUX_CLDC_BUILD=$(linux_value CLDC_BUILD_DIR)
+    LINUX_MIDP_BUILD=$(linux_value MIDP_OUTPUT_DIR)
+fi
+if [ -z "${CLDC_BUILD:-}" ]; then
+    if compgen -G "$LINUX_CLDC_BUILD/javacall_*/dist/lib/cldc_classes.zip" >/dev/null; then
+        CLDC_BUILD="$LINUX_CLDC_BUILD"
+    else
+        CLDC_BUILD=/tmp/build-cldc-rp2350
+    fi
+fi
+if [ -z "${MIDP_BUILD:-}" ]; then
+    if [ -f "$LINUX_MIDP_BUILD/classes.zip" ]; then
+        MIDP_BUILD="$LINUX_MIDP_BUILD"
+    else
+        MIDP_BUILD=/tmp/build-midp-rp2350
+    fi
+fi
 #
 # The CLDC class library, from whichever target was built last.
 #
@@ -25,7 +49,7 @@ MIDP_BUILD="${MIDP_BUILD:-/tmp/build-midp-rp2350}"
 #
 CLDC_ZIP="${CLDC_ZIP:-$(ls -1 "$CLDC_BUILD"/javacall_*/dist/lib/cldc_classes.zip 2>/dev/null | head -1)}"
 MIDP_ZIP="$MIDP_BUILD/classes.zip"
-PREVERIFY="$PM/preverifier/build/linux/preverify"
+PREVERIFY="${PREVERIFY:-$("$HERE/scripts/build-host-preverifier.sh")}"
 
 for f in "$CLDC_ZIP" "$MIDP_ZIP" "$PREVERIFY"; do
     if [ ! -f "$f" ]; then

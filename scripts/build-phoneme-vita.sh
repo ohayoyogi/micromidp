@@ -106,7 +106,8 @@ echo "=== 3/5 CLDC: host tools, then the Vita target ==="
 
 # The preverify the build installs predates this project's fixes. Overwritten every run
 # rather than checked -- it has silently produced a stale binary eight times now.
-cp "$PM/preverifier/build/linux/preverify" "$CLDC_BUILD/javacall_vita/dist/bin/preverify"
+cp "$("$ROOT/scripts/build-host-preverifier.sh")" \
+   "$CLDC_BUILD/javacall_vita/dist/bin/preverify"
 
 vita /work/cldc/build/javacall_vita \
      "make _product ENABLE_PCSL=true NO_STATIC_LINK=true GCC_PREFIX=arm-vita-eabi-"

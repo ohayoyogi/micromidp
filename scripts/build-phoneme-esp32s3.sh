@@ -233,7 +233,8 @@ echo "=== 3/4 CLDC: host generators, then the Xtensa target ==="
        GCC_PREFIX=arm-linux-gnueabihf- >/dev/null )
 
 mkdir -p "$CLDC_BUILD/javacall_esp32s3/dist/bin" "$CLDC_BUILD/javacall_esp32s3/dist/lib"
-cp "$PM/preverifier/build/linux/preverify" "$CLDC_BUILD/javacall_esp32s3/dist/bin/preverify"
+cp "$("$ROOT/scripts/build-host-preverifier.sh")" \
+   "$CLDC_BUILD/javacall_esp32s3/dist/bin/preverify"
 
 # The standalone VM executable cannot be linked here and does not need to be.
 #
