@@ -52,11 +52,17 @@ typedef long int32_t;
 #endif /* SOLARIS2 */
 
 #ifdef LINUX
+/*
+ * microMIDP: on LP64 (x86-64, aarch64) `long` is 64 bits, so the original
+ * `typedef long int32_t` made every 32-bit quantity 64 bits wide and the class
+ * file reader rejected valid files with "Bad magic number". `int` is 32 bits on
+ * both ILP32 and LP64, so use that instead.
+ */
 #ifndef       _UINT64_T
 #define       _UINT64_T
 typedef unsigned long long uint64_t;
 #define _UINT32_T
-typedef unsigned long uint32_t;
+typedef unsigned int uint32_t;
 #endif
 #endif /* LINUX */
 

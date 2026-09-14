@@ -520,9 +520,21 @@ javacall_handle configdb_load_from_fs(javacall_utf16* unicodeFileName, int fileN
     javacall_result res;
 
 
+    /*
+     * microMIDP: read-only. This function only reads -- it is the loader; the writer is
+     * javacall_configdb_dump_ini, which opens RDWR|CREAT of its own accord.
+     *
+     * Asking for write access to a file you only read costs nothing on a desktop and
+     * makes the file unopenable on read-only media. On a PS Vita the properties file
+     * ships inside the application package and is reached through app0:, which is a
+     * read-only mount, so the open fails and the message below blames the file for being
+     * absent when it is right there. The same shape of bug has already been found twice
+     * in this project on the other stack -- suite jars opened "rws", and a read path that
+     * retried as write and truncated what it was reading.
+     */
     res = javacall_file_open(unicodeFileName,
                              fileNameLen,
-                             JAVACALL_FILE_O_RDWR,
+                             JAVACALL_FILE_O_RDONLY,
                              &file_handle);
     if (res != JAVACALL_OK) {
         javacall_print("Error: Unable to open the dynamic properties file.  "

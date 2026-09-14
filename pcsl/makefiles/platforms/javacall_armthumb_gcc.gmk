@@ -1,0 +1,53 @@
+#
+# Copyright  1990-2008 Sun Microsystems, Inc. All Rights Reserved.
+# DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER
+# 
+# This program is free software; you can redistribute it and/or
+# modify it under the terms of the GNU General Public License version
+# 2 only, as published by the Free Software Foundation.
+# 
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+# General Public License version 2 for more details (a copy is
+# included at /legal/license.txt).
+# 
+# You should have received a copy of the GNU General Public License
+# version 2 along with this work; if not, write to the Free Software
+# Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA
+# 02110-1301 USA
+# 
+# Please contact Sun Microsystems, Inc., 4150 Network Circle, Santa
+# Clara, CA 95054 or visit www.sun.com if you need additional
+# information or have any questions.
+#
+######################################################################
+#
+# To be included for javacall_i386_vc platform
+#
+######################################################################
+
+PCSL_OS=javacall
+# "arm", not "armthumb", and the difference is not cosmetic: MIDP looks for pcsl under
+# javacall_$(TARGET_CPU), and TARGET_CPU has to be "arm" because gcc.gmk clears the
+# toolchain prefix for any other value. The platform keeps its own name -- that is what
+# selects this file and its Cortex-M33 flags.
+PCSL_CPU=armthumb
+
+FILE_MODULE=javacall
+NETWORK_MODULE=javacall
+MEMORY_PORT_MODULE=javacall
+MEMORY_MODULE=heap
+
+PRINT_MODULE=javacall
+
+include $(PCSL_DIR)/makefiles/share/linux.gmk
+include $(PCSL_DIR)/makefiles/share/gcc.gmk
+
+# must be included after compiler definition
+include $(PCSL_DIR)/makefiles/share/javacall.gmk
+
+# RP2350's Cortex-M33. Must match what the Pico SDK compiles everything else with; a
+# mismatch in the float ABI is reported by the linker as incompatible object attributes.
+CFLAGS += -mcpu=cortex-m33 -mthumb -march=armv8-m.main+fp+dsp -mfloat-abi=softfp
+CFLAGS += -ffunction-sections -fdata-sections

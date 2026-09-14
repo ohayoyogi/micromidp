@@ -287,7 +287,23 @@ ResolveMethods(ClassClass *cb)
     for (super_methods_p = super_methods, count = super_methods_count;
            count > 0;
            super_methods_p++, count--) {
-        if ((*super_methods_p != NULL) && ((*super_methods_p)->fb.ID == ID)) { 
+        /*
+         * microMIDP: confirm with the actual name and signature.
+         *
+         * fb.ID is NameAndTypeToHash(name, signature), i.e. two interned 16-bit
+         * keys packed into 32 bits, and it collides. Observed while building
+         * MIDP: Manager.installSuite()V and java/lang/Object.wait()V hash the
+         * same, so installSuite inherited wait's method-table slot, and the
+         * final-override check in VerifyClass then reported Manager as
+         * overriding a final method -- which surfaces only as
+         * "java/lang/VerifyError" with no detail. Two other collisions appear
+         * in the same build.
+         *
+         * The ID stays as the fast filter; this makes the match exact.
+         */
+        if ((*super_methods_p != NULL) && ((*super_methods_p)->fb.ID == ID)
+            && strcmp((*super_methods_p)->fb.name, mb->fb.name) == 0
+            && strcmp((*super_methods_p)->fb.signature, mb->fb.signature) == 0) {
           /* Private methods are not inherited outside of the class. */
             if ((*super_methods_p)->fb.access & ACC_PRIVATE)
           continue;

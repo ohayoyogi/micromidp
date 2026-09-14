@@ -1086,10 +1086,18 @@ enum {
     return unlock_object(object, lock);
   }
 
+  /*
+   * microMIDP: takes va_list* rather than va_list.
+   *
+   * The quick-native path below has no varargs and passed NULL for `ap`. On x86
+   * va_list is a pointer type so that converts; on ARM it is a struct and the
+   * compiler rejects it. A pointer parameter lets that caller pass NULL
+   * honestly, and `ap` is only read when num_args > 0.
+   */
   static void invoke_native_entry(address entry_point,
                                   BasicType return_value_type,
                                   jint num_args,
-                                  va_list ap,
+                                  va_list *apPtr,
                                   jint &r1, jint &r2)
   {
     jint arg1, arg2;
@@ -1104,12 +1112,12 @@ enum {
           r1 = f(NATIVE_ARG);
           break;
         case 1:
-          arg1 = va_arg(ap, jint);
+          arg1 = va_arg(*apPtr, jint);
           r1 = f(NATIVE_ARG, arg1);
           break;
         case 2:
-          arg1 = va_arg(ap, jint);
-          arg2 = va_arg(ap, jint);
+          arg1 = va_arg(*apPtr, jint);
+          arg2 = va_arg(*apPtr, jint);
           r1 = f(NATIVE_ARG, arg1, arg2);
           break;
         default:
@@ -1127,12 +1135,12 @@ enum {
           acc.long_value = f(NATIVE_ARG);
           break;
         case 1:
-          arg1 = va_arg(ap, jint);
+          arg1 = va_arg(*apPtr, jint);
           acc.long_value = f(NATIVE_ARG, arg1);
           break;
         case 2:
-          arg1 = va_arg(ap, jint);
-          arg2 = va_arg(ap, jint);
+          arg1 = va_arg(*apPtr, jint);
+          arg2 = va_arg(*apPtr, jint);
           acc.long_value = f(NATIVE_ARG, arg1, arg2);
           break;
         default:
@@ -1154,12 +1162,12 @@ enum {
           val = f(NATIVE_ARG);
           break;
         case 1:
-          arg1 = va_arg(ap, jint);
+          arg1 = va_arg(*apPtr, jint);
           val = f(NATIVE_ARG, arg1);
           break;
         case 2:
-          arg1 = va_arg(ap, jint);
-          arg2 = va_arg(ap, jint);
+          arg1 = va_arg(*apPtr, jint);
+          arg2 = va_arg(*apPtr, jint);
           val = f(NATIVE_ARG, arg1, arg2);
           break;
         default:
@@ -1179,12 +1187,12 @@ enum {
           acc.double_value = f(NATIVE_ARG);
           break;
         case 1:
-          arg1 = va_arg(ap, jint);
+          arg1 = va_arg(*apPtr, jint);
           acc.double_value = f(NATIVE_ARG, arg1);
           break;
         case 2:
-          arg1 = va_arg(ap, jint);
-          arg2 = va_arg(ap, jint);
+          arg1 = va_arg(*apPtr, jint);
+          arg2 = va_arg(*apPtr, jint);
           acc.double_value = f(NATIVE_ARG, arg1, arg2);
           break;
         default:
@@ -1205,12 +1213,12 @@ enum {
           r1 = (jint)f(NATIVE_ARG);
           break;
         case 1:
-          arg1 = va_arg(ap, jint);
+          arg1 = va_arg(*apPtr, jint);
           r1 = (jint)f(NATIVE_ARG, arg1);
           break;
         case 2:
-          arg1 = va_arg(ap, jint);
-          arg2 = va_arg(ap, jint);
+          arg1 = va_arg(*apPtr, jint);
+          arg2 = va_arg(*apPtr, jint);
           r1 = (jint)f(NATIVE_ARG, arg1, arg2);
           break;
         default:
@@ -1227,12 +1235,12 @@ enum {
           f(NATIVE_ARG);
           break;
         case 1:
-          arg1 = va_arg(ap, jint);
+          arg1 = va_arg(*apPtr, jint);
           f(NATIVE_ARG, arg1);
           break;
         case 2:
-          arg1 = va_arg(ap, jint);
-          arg2 = va_arg(ap, jint);
+          arg1 = va_arg(*apPtr, jint);
+          arg2 = va_arg(*apPtr, jint);
           f(NATIVE_ARG, arg1, arg2);
           break;
         default:
@@ -1371,7 +1379,7 @@ enum {
     } else {
       // Call the native entry
       invoke_native_entry(entry_point, return_value_type, num_args,
-                          ap, r1, r2);
+                          &ap, r1, r2);
     }
 
     va_end(ap);

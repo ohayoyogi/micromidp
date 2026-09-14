@@ -42,6 +42,18 @@ static VmThreadTimesliceProc vm_thread_timeslice_proc = NULL;
  *
  * @param p routine to request for a VM time slice
  */
+/*
+ * Which mode the VM is being run in, asked of the one thing that differs.
+ *
+ * Slave mode installs a timeslice procedure so that the host can drive the VM a slice at a
+ * time; master mode sets it to NULL and runs the VM to completion inside midpRunVm. There
+ * was no way to ask, and midp_run.c needs to, because the two modes give opposite meanings
+ * to the same return value.
+ */
+int midp_thread_is_slave_mode(void) {
+  return vm_thread_timeslice_proc != NULL;
+}
+
 void midp_thread_set_timeslice_proc(VmThreadTimesliceProc p) {
   vm_thread_timeslice_proc = p;
 }

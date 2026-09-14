@@ -91,8 +91,19 @@ inline unsigned int _rotr(unsigned int x, unsigned int y) {
 
 #else
 
-#  define BREAKPOINT __asm__ ("swi 0x9f0001")
-#  define panic()  __asm__(".word 0xE6000010")
+/*
+ * microMIDP: swi 0x9f0001 is ARM-mode semihosting, and modern armhf toolchains
+ * default to Thumb-2, where swi takes an 8-bit immediate -- the assembler
+ * rejects it with "invalid swi expression". bkpt is valid in both states and is
+ * what a Linux target wants anyway (SIGTRAP rather than a semihosting call).
+ */
+#  if defined(__thumb__) || defined(__thumb2__)
+#    define BREAKPOINT __asm__ ("bkpt #0")
+#    define panic()    __asm__ ("bkpt #0")
+#  else
+#    define BREAKPOINT __asm__ ("swi 0x9f0001")
+#    define panic()  __asm__(".word 0xE6000010")
+#  endif
 inline unsigned int _rotr(unsigned int x, unsigned int y) {
     int result;
     asm("mov %0, %1, ror %2" : "=r" (result) : "r" (x), "r" (y));
@@ -132,6 +143,42 @@ inline unsigned int _rotr(unsigned int x, unsigned int y) {
 #define panic()    __asm__("break #0xc3")
 inline unsigned int _rotr(unsigned int x, unsigned int y) {
    return (x >> y) | (x << (32 - y));
+}
+
+#elif defined(__arm__)
+
+/*
+ * microMIDP: the fallback below assumes x86, and it is reached whenever
+ * CROSS_GENERATOR is set -- because the generators (loopgen, romgen) are
+ * normally built for an x86 host while the VM targets ARM. Building the
+ * generators themselves for 32-bit ARM (to run under qemu on an aarch64 host,
+ * since the VM's object model is 32-bit-only) lands here with an ARM compiler
+ * and "int $03" is not an ARM instruction. Keyed off the compiler's own
+ * __arm__ rather than the build's ARM macro, which CROSS_GENERATOR suppresses.
+ */
+#  define BREAKPOINT __asm__ ("bkpt #0")
+#  define panic()    __asm__ ("bkpt #0")
+inline unsigned int _rotr(unsigned int x, unsigned int y) {
+  return (x >> y) | (x << (32 - y));
+}
+
+#elif defined(__XTENSA__)
+
+/*
+ * microMIDP: Xtensa (ESP32-S3), reached for the same reason the ARM branch above is. The
+ * fallback assumes x86 and emits "int $03", which the Xtensa assembler reports as
+ * `unknown opcode or format name 'int'` -- an error that names the C keyword on the line
+ * it was compiling and says nothing about inline assembly, so it reads as a compiler bug
+ * rather than a missing branch.
+ *
+ * "break 1, 15" is the instruction a debugger traps on; with no debugger attached it
+ * raises an exception, which is the correct behaviour for a panic on a machine that has
+ * nowhere to print to.
+ */
+#  define BREAKPOINT __asm__ ("break 1, 15")
+#  define panic()    __asm__ ("break 1, 15")
+inline unsigned int _rotr(unsigned int x, unsigned int y) {
+  return (x >> y) | (x << (32 - y));
 }
 
 #else

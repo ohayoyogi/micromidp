@@ -216,8 +216,19 @@ void initFrameBuffer() {
     fb.width = vinfo.xres;
     fb.height= vinfo.yres;
 
-    if (fb.depth != 16) {
-        fprintf(stderr, "Supports only 16-bit, 5:6:5 display\n");
+    /*
+     * microMIDP: 16bpp 5:6:5 と 32bpp の両方を受け入れる。
+     *
+     * MIDP のレンダラは gxj_pixel_type（unsigned short, RGB565）に描画し、
+     * このファイルはそれをフレームバッファへ転送するだけなので、色深度は
+     * 転送の問題でしかない。32bpp のときは 565 を 8888 に展開する
+     * （fb_expand_565_to_8888）。多くの現代的な環境の fb は 32bpp で、
+     * ここで弾くと MIDP は一切起動できない。
+     */
+    if (fb.depth != 16 && fb.depth != 32) {
+        fprintf(stderr,
+                "Unsupported display depth %d; need 16-bit 5:6:5 or 32-bit\n",
+                fb.depth);
         exit(1);
     }
 
@@ -325,6 +336,27 @@ int getScreenY(int screenRotated) {
 }
 
 /** Refresh screen from offscreen buffer */
+/**
+ * microMIDP: RGB565 の 1 行を 32bpp の 1 行へ展開する。
+ *
+ * 下位ビットを上位から複製して埋める（5bit の 0x1F が 0xFF になる）ので、
+ * 単純な左シフトと違って白が濁らない。
+ */
+static void fb_expand_565_to_8888(unsigned int *dst,
+                                  const gxj_pixel_type *src, int n) {
+    int i;
+    for (i = 0; i < n; i++) {
+        unsigned int p = src[i];
+        unsigned int r = (p >> 11) & 0x1F;
+        unsigned int g = (p >> 5)  & 0x3F;
+        unsigned int b =  p        & 0x1F;
+        r = (r << 3) | (r >> 2);
+        g = (g << 2) | (g >> 4);
+        b = (b << 3) | (b >> 2);
+        dst[i] = (r << 16) | (g << 8) | b;
+    }
+}
+
 void refreshScreenNormal(int x1, int y1, int x2, int y2) {
     gxj_pixel_type *src = gxj_system_screen_buffer.pixelData;
     gxj_pixel_type *dst = (gxj_pixel_type*)fb.data;
@@ -359,7 +391,29 @@ void refreshScreenNormal(int x1, int y1, int x2, int y2) {
         dst += (dstWidth - bufWidth) / 2;
     }
 
-    if (srcWidth == dstWidth && srcHeight == dstHeight &&
+    if (fb.depth == 32) {
+        /* microMIDP: 32bpp は行ごとに 565 -> 8888 で展開する。dst は上で
+         * gxj_pixel_type* として中央寄せまで計算済みなので、その画素
+         * オフセットを 32bit ポインタに読み替える。 */
+        unsigned int *dst32 = (unsigned int *)fb.data
+                            + (dst - (gxj_pixel_type *)fb.data);
+        if (srcWidth == dstWidth && srcHeight == dstHeight &&
+            x1 == 0 && y1 == 0) {
+            int y;
+            for (y = 0; y < srcHeight; y++) {
+                fb_expand_565_to_8888(dst32 + y * dstWidth,
+                                      src + y * srcWidth, srcWidth);
+            }
+        } else {
+            src   += y1 * bufWidth + x1;
+            dst32 += y1 * dstWidth + x1;
+            for (; y1 < y2; y1++) {
+                fb_expand_565_to_8888(dst32, src, srcWidth);
+                src   += bufWidth;
+                dst32 += dstWidth;
+            }
+        }
+    } else if (srcWidth == dstWidth && srcHeight == dstHeight &&
         x1 == 0 && y1 == 0) {
         // copy the entire screen with one memcpy
         memcpy(dst, src, srcWidth * sizeof(gxj_pixel_type) * srcHeight);
@@ -505,6 +559,36 @@ void refreshScreenRotated(int x1, int y1, int x2, int y2) {
 
     srcInc = bufWidth - srcWidth;      // increment for src pointer at the end of row
     dstInc = srcWidth * dstWidth + 1;  // increment for dst pointer at the end of column
+
+    if (fb.depth == 32) {
+        /*
+         * microMIDP: 32bpp 用の回転転送。
+         *
+         * 下の 16bpp 版は 2 画素を 1 回の 32bit 書き込みにまとめる前提なので、
+         * そのままでは 32bpp に使えない。ここは正しさを優先した素直な実装で、
+         * 画素ごとに 565 を 8888 へ展開しながら回転して置く。
+         * 上で計算した dst の画素オフセットを 32bit ポインタに読み替える。
+         */
+        unsigned int *dst32 = (unsigned int *)fb.data
+                            + (dst - (gxj_pixel_type *)fb.data);
+        int x, y;
+        for (y = 0; y < srcHeight; y++) {
+            const gxj_pixel_type *s = src + y * bufWidth;
+            unsigned int *d = dst32 + y;
+            for (x = 0; x < srcWidth; x++) {
+                unsigned int p = s[x];
+                unsigned int r = (p >> 11) & 0x1F;
+                unsigned int g = (p >> 5)  & 0x3F;
+                unsigned int b =  p        & 0x1F;
+                r = (r << 3) | (r >> 2);
+                g = (g << 2) | (g >> 4);
+                b = (b << 3) | (b >> 2);
+                *d = (r << 16) | (g << 8) | b;
+                d -= dstWidth;
+            }
+        }
+        return;
+    }
 
 #if ENABLE_FAST_COPY_ROTATED
     fast_copy_rotated(src, dst, x1, y1, x2, y2,

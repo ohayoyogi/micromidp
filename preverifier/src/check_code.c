@@ -732,8 +732,22 @@ verify_opcode_operands(context_type *context, int inumber, int offset)
     opcode_type opcode = this_idata->opcode;
     int var; 
     
-    this_idata->operand.i = 0;
-    this_idata->operand2.i = 0;
+    /*
+     * microMIDP: clear the WHOLE union, not just its int member.
+     *
+     * `operand` and `operand2` are `union { int i; int *ip; fullinfo_type fi; }`, and
+     * later code tests `operand2.ip == NULL` to mean "successor list not computed yet"
+     * (the opc_ret case in merge_into_successors). Assigning `.i = 0` writes four bytes;
+     * on a 64-bit host the other four keep whatever the allocation left there, so `.ip`
+     * reads back non-NULL and a garbage pointer is dereferenced.
+     *
+     * It does not show up on every build: it needs a class whose code has jsr/ret, i.e.
+     * a `finally` compiled for an old target. MIDP's linux_fb configuration has none;
+     * the javacall configuration pulls in com/sun/midp/io/j2me/comm/Protocol, which does,
+     * and preverify segfaults there after 437 of 645 classes.
+     */
+    memset(&this_idata->operand,  0, sizeof(this_idata->operand));
+    memset(&this_idata->operand2, 0, sizeof(this_idata->operand2));
 
     switch (opcode) {
 
@@ -776,8 +790,8 @@ verify_opcode_operands(context_type *context, int inumber, int offset)
     case opc_tableswitch: 
     case opc_lookupswitch: {
     /* Set the ->operand to be a table of possible instruction targets. */
-    long *lpc = (long *) UCALIGN(code + offset + 1);
-    long *lptr;
+    int *lpc = (int *) UCALIGN(code + offset + 1);
+    int *lptr;
     int *saved_operand;
     int keys;
     int k, delta;
@@ -789,8 +803,8 @@ verify_opcode_operands(context_type *context, int inumber, int offset)
         delta = 2;
         /* Make sure that the tableswitch items are sorted */
         for (k = keys - 1, lptr = &lpc[2]; --k >= 0; lptr += 2) {
-        long this_key = ntohl(lptr[0]);    /* NB: ntohl may be unsigned */
-        long next_key = ntohl(lptr[2]);
+        int this_key = ntohl(lptr[0]);    /* NB: ntohl may be unsigned */
+        int next_key = ntohl(lptr[2]);
         if (this_key >= next_key) { 
             CCerror(context, "Unsorted lookup switch");
         }
@@ -1255,7 +1269,7 @@ static int instruction_length(unsigned char *iptr)
     int instruction = *iptr;
     switch (instruction) {
         case opc_tableswitch: {
-        long *lpc = (long *) UCALIGN(iptr + 1);
+        int *lpc = (int *) UCALIGN(iptr + 1);
         int index = ntohl(lpc[2]) - ntohl(lpc[1]);
         if ((index < 0) || (index > 65535)) {
         return -1;    /* illegal */
@@ -1265,7 +1279,7 @@ static int instruction_length(unsigned char *iptr)
     }
         
     case opc_lookupswitch: {
-        long *lpc = (long *) UCALIGN(iptr + 1);
+        int *lpc = (int *) UCALIGN(iptr + 1);
         int npairs = ntohl(lpc[1]);
         if (npairs < 0 || npairs >= 8192) 
         return  -1;

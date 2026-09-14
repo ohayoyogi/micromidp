@@ -416,12 +416,12 @@ fixupCode(JsrContext *context)
                     SubrContext *subroutine = codeRef->subroutine;
                     int i;
                     
-                    long *targetPtr, *sourcePtr;
+                    int *targetPtr, *sourcePtr;
                     target[0] = source[0];
                     target[1] = target[2] = target[3] = 0; /* clear alignment */
                     
-                    targetPtr = (long *)UCALIGN(target + 1);
-                    sourcePtr = (long *)UCALIGN(source + 1);
+                    targetPtr = (int *) UCALIGN(target + 1);
+                    sourcePtr = (int *) UCALIGN(source + 1);
                     
                     /* Update the default target */
                     updateTarget(context, successors[1], subroutine, 

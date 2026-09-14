@@ -37,6 +37,7 @@
 #include <midpAMS.h>
 #include <midpInit.h>
 #include <midpMalloc.h>
+#include <midp_thread.h>
 #include <midpCommandState.h>
 #include <midpStorage.h>
 #include <midpServices.h>
@@ -847,6 +848,32 @@ midp_run_midlet_with_args_cp(SuiteIdType suiteId,
          * the first one counts as VM restart.
          */
         commandState->vmRestarted = KNI_TRUE;
+
+        /*
+         * IN SLAVE MODE THE VM HAS NOT FINISHED, SO ITS OUTCOME CANNOT BE READ YET.
+         *
+         * Everything below judges a VM that ran to completion: it compares midpRunVm's
+         * return against MAIN_EXIT, reads the status the Java side left in the command
+         * state, and loops to run whatever was recorded next. All of that is master mode,
+         * where midpRunVm blocks until the VM ends.
+         *
+         * Slave mode returns from midpRunVm as soon as JVM_Start has set things up -- the
+         * host drives the slices afterwards -- and it returns 0. Zero is not MAIN_EXIT, so
+         * the code below concluded "the VM aborted, most likely a bad class file", set
+         * MIDP_ERROR_STATUS and broke out, which is why every launch on every board
+         * printed "The MIDlet suite could not be run." while running the MIDlet perfectly.
+         *
+         * Not merely cosmetic: that path also reaches midpFinalize() through
+         * midpRunMainClass, which is a teardown running against a VM that is alive.
+         *
+         * The right answer here is that the VM is running and nothing is known yet. The
+         * host restarts it when it ends -- see start_recorded_or_manager() in the targets,
+         * which is the slave-mode half of the cycling this loop performs for master mode.
+         */
+        if (midp_thread_is_slave_mode()) {
+            vmStatus = MIDP_RUNNING_STATUS;
+            break;
+        }
 
         if (vmStatus != MAIN_EXIT) {
             /*

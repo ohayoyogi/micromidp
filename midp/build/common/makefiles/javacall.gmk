@@ -32,3 +32,15 @@ ifndef _JAVACALL_GMK_
 _JAVACALL_GMK_	=
 
 endif
+
+#
+# microMIDP: per-target compiler flags that MIDP has no other way to receive.
+#
+# EXTRA_CFLAGS cannot be used from the command line: a command-line assignment overrides
+# every `EXTRA_CFLAGS +=` inside these makefiles, which is where the include paths live,
+# and the build then fails to find javacall_defs.h -- an error about a header, caused by a
+# flag. MICROMIDP_TARGET_CFLAGS is appended here instead, so both survive.
+#
+ifneq ($(MICROMIDP_TARGET_CFLAGS),)
+EXTRA_CFLAGS += $(MICROMIDP_TARGET_CFLAGS)
+endif

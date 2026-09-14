@@ -361,6 +361,10 @@ findJARDirectories(zip_t *entry, struct stat *statbuf)
 
 static unsigned long
 jarCRC32(unsigned char *data, unsigned long length) {
+    /* microMIDP: kept 32-bit explicitly. On LP64 `unsigned long` is 64 bits, so the
+     * final complement leaves the high word set and the value never matches the
+     * 32-bit CRC read from the zip header. Masked at the return instead of
+     * changing the signature, which several callers share. */
     unsigned long crc = 0xFFFFFFFF;
     unsigned int j;
     for ( ; length > 0; length--, data++) {
@@ -369,7 +373,7 @@ jarCRC32(unsigned char *data, unsigned long length) {
         crc = (crc & 1) ? ((crc >> 1) ^ 0xedb88320) : (crc >> 1);
         }
     }
-    return ~crc;
+    return ~crc & 0xFFFFFFFFUL;
 }
 
 /*=========================================================================

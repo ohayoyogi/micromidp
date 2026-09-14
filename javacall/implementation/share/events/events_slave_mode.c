@@ -48,7 +48,10 @@ typedef struct _Event {
 #define MAX_EVENTS 20
 Event eventsArray[MAX_EVENTS];
 
-static int index = 0;
+/* microMIDP: renamed from `index`, which is a function in <strings.h> under a
+ * modern glibc and makes this file fail to compile. Nothing outside this
+ * file refers to it -- it is static. */
+static int event_index = 0;
 static int size = 0;
 
 /**
@@ -86,22 +89,22 @@ javacall_result javacall_event_receive(
         return JAVACALL_FAIL;
     }
 
-    if (index == 0) {
-        index = MAX_EVENTS - 1;
+    if (event_index == 0) {
+        event_index = MAX_EVENTS - 1;
     }
     else {
-        index--;
+        event_index--;
     }
 
-    if(eventsArray[index].dataLen > binaryBufferMaxLen) {
+    if(eventsArray[event_index].dataLen > binaryBufferMaxLen) {
         /*if not enough memory, we keep the event in the list so that client code can re-invoke with bigger buffer*/
         *outEventLen = 0;
         javacall_print("javacall_event_receive(): binaryBuffer is not big enough for first event");
         return JAVACALL_OUT_OF_MEMORY;
     }
 
-    *outEventLen = eventsArray[index].dataLen;
-    memcpy(binaryBuffer, eventsArray[index].data, *outEventLen);
+    *outEventLen = eventsArray[event_index].dataLen;
+    memcpy(binaryBuffer, eventsArray[event_index].data, *outEventLen);
 
     size--;
 
@@ -130,9 +133,9 @@ javacall_result javacall_event_send(unsigned char* binaryBuffer,
         return JAVACALL_FAIL;
     }
 
-    eventsArray[index].dataLen = binaryBufferLen;
-    memcpy(eventsArray[index].data, binaryBuffer, binaryBufferLen);
-    index = (index + 1) % MAX_EVENTS;
+    eventsArray[event_index].dataLen = binaryBufferLen;
+    memcpy(eventsArray[event_index].data, binaryBuffer, binaryBufferLen);
+    event_index = (event_index + 1) % MAX_EVENTS;
     size++;
     return JAVACALL_OK;
 }

@@ -30,6 +30,16 @@
 
 extern "C" {
 
+#if !ENABLE_PCSL
+/*
+ * microMIDP: every other OS layer (linux, win32, wince, ads) carries this fallback and
+ * the javacall one does not, so a non-PCSL build -- which is what romgen and loopgen
+ * are, since they run on the host -- has no OsFile_Handle at all and every translation
+ * unit that includes OsFile.hpp fails to compile. Matching the others.
+ */
+typedef FILE *OsFile_Handle;
+#endif
+
 const char OsFile_separator_char      = '/';
 const char OsFile_path_separator_char = ';';
 

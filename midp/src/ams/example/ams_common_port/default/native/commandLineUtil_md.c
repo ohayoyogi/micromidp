@@ -78,7 +78,20 @@ char* getMidpHome(char *cmd, char *dirBuffer) {
      */
     midp_home = getenv("MIDP_HOME");
     if (midp_home != NULL) {
-        return midp_home;
+        /*
+         * microMIDP: copy into dirBuffer, do not just return the pointer.
+         *
+         * Both callers do getMidpHome(cmd, buffer) and then strcat(buffer, ...)
+         * on the buffer they passed, ignoring the return value. Returning
+         * MIDP_HOME without filling the buffer left it empty, so the app
+         * directory came out as "appdb" with no separator and storageInitialize
+         * failed with "Error: bad application dir." -- i.e. setting MIDP_HOME,
+         * the documented way to point MIDP at its files, was the thing that
+         * broke it.
+         */
+        strncpy(dirBuffer, midp_home, MAX_FILENAME_LENGTH);
+        dirBuffer[MAX_FILENAME_LENGTH] = 0;
+        return dirBuffer;
     }
 
     filesep = getCharFileSeparator();

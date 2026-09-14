@@ -79,7 +79,14 @@ extern unicode    *str2unicode(char *, unicode *, long);
 extern char    *int642CString(int64_t number, char *buf, int buflen);
 
 #define ALIGN(n) (((n)+3)&~3)
-#define UCALIGN(n) ((unsigned char *)ALIGN((int)(n)))
+/*
+ * microMIDP: UCALIGN is applied to POINTERS only (switch-table alignment in
+ * check_code.c and inlinejsr.c). Casting through int truncated them on LP64 and
+ * the bytecode walk then ran off into nothing -- the visible symptom was
+ * "Code stops in the middle of instruction". pico-jvm avoids this by building
+ * the tool with -m32, which is not available on aarch64.
+ */
+#define UCALIGN(n) ((unsigned char *)((((unsigned long)(n)) + 3) & ~3UL))
 
 struct Hjava_lang_Class;    /* forward reference for some compilers */
 struct Classjava_lang_Class;    /* forward reference for some compilers */

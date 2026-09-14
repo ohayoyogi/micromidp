@@ -115,8 +115,14 @@ VerifyClass(ClassClass *cb)
     }
     } else if (cbSuperclass(cb)) { 
     ClassClass *super_cb;
+    /*
+     * microMIDP: 32-bit words. The index and mask below are (offset >> 5) and
+     * (1 << (offset & 0x1F)), which assume a 32-bit element; long is 64 bits on
+     * LP64, so every bit landed in the wrong place. int is 32 bits on both
+     * ILP32 and LP64.
+     */
     unsigned bitvector_size = (unsigned)(cbMethodTableSize(cb) + 31) >> 5;
-    long *bitvector = sysCalloc(bitvector_size, sizeof(long));
+    int *bitvector = sysCalloc(bitvector_size, sizeof(int));
     for (super_cb = cbSuperclass(cb); ; super_cb = cbSuperclass(super_cb)) {
         if (cbAccess(super_cb) & ACC_FINAL) {
         CCerror(cb, "Class %s is subclass of final class %s",
@@ -147,8 +153,9 @@ VerifyClass(ClassClass *cb)
     result = FALSE;
     }
     
-    if (result)
+    if (result) {
     result = verify_class_codes(cb);
+    }
     return result;
 }
 
@@ -789,7 +796,15 @@ skip_over_field_signature(char *name, bool_t void_okay)
 static void 
 CCerror (ClassClass *cb, char *format, ...)
 {
-    if (verbose) { 
+    /*
+     * microMIDP: was "if (verbose)", so every class-level verification failure was
+     * silent unless a flag nobody sets was on. The caller turns the result into
+     * "java/lang/VerifyError:" with an empty detail (classresolver.c), so a
+     * failing build said only which class, never why. Finding that MIDP stops
+     * because Manager is reported as overriding a final installSuite()V took a
+     * day of bisection that this one line would have answered.
+     */
+    {
     va_list args;
     jio_fprintf(stderr, "VERIFIER CLASS ERROR %s:\n", cbName(cb));
     va_start(args, format);

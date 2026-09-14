@@ -564,7 +564,12 @@ ANIX_LIB           = $(BIN_DIR)/$(ANIX_LIB_NAME)
 # CLDC Java classes
 #
 # -------------------------------------------------------
-$(CLDC_ZIP): $(JAVA_FILES)
+# microMIDP: $(PREVERIFY) を order-only 前提条件（| の右）にした。
+# 通常の前提条件にすると $? に混ざり、下の javac に .java でないものが渡る。
+# order-only なら $? に入らないまま、古ければ make が作り直してくれる。
+# 以前はレシピの中で "if test ! -f $(PREVERIFY)" と存在だけ見ており、
+# 直したツールを置いても古いコピーが使われ続けた（2 度踏んだ）。
+$(CLDC_ZIP): $(JAVA_FILES) | $(PREVERIFY)
 	$(A)echo "=============================="
 	$(A)num=`echo $? | wc -w`; \
          num=`echo $$num | cut -f1 -d' '`; \
@@ -579,9 +584,6 @@ $(CLDC_ZIP): $(JAVA_FILES)
                   -bootclasspath $(CLASSES) \
                   -classpath $(CLASSES) $$files
 	$(A)echo "preverifying classes...";
-	$(A)if test ! -f $(PREVERIFY); then \
-		$(MAKE) $(PREVERIFY) ; \
-	fi
 	$(A)chmod a+rx $(PREVERIFY)
 	$(A)$(PREVERIFY) -classpath $(CLASSES) -d $(CLASSES) $(TMPCLASSES)
 	$(A)echo rm -rf $@ $(TMPCLASSES)
@@ -674,19 +676,35 @@ ROM_binary.bun: $(GENERATED_ROM_FILE)
 
 GENERATED_ROM_FILE = $(GEN_DIR)/ROMImage.cpp
 
+$(GEN_DIR)/romizing.stamp:
+	$(A)mkdir -p $(GEN_DIR)
+	$(A)echo "ROMIZING=$(ROMIZING) IsTarget=$(IsTarget)" > $@.tmp
+	$(A)cmp -s $@.tmp $@ || mv $@.tmp $@
+	$(A)rm -f $@.tmp
+.PHONY: $(GEN_DIR)/romizing.stamp
+
+
 ifeq ($(IsTarget)+$(ROMIZING), true+true)
 
-$(GENERATED_ROM_FILE): $(ROM_GENERATOR) $(CLDC_ZIP) \
+# microMIDP: ROMIZING の値を刻んだスタンプにも依存させる。
+# この規則は ifeq (IsTarget+ROMIZING, true+true) で守られており、偽のときは
+# ROMSkeleton.cpp（8KB のスタブ）をコピーする。ROMIZING を切り替えても
+# ROMImage.cpp の時刻は前提条件より新しいままなので make は作り直さず、
+# スケルトンが残って VM が java/lang/Object で落ちる（実際に踏んだ）。
+$(GENERATED_ROM_FILE): $(ROM_GENERATOR) $(CLDC_ZIP) $(GEN_DIR)/romizing.stamp \
                        $(WorkSpace)/src/vm/cldc_rom.cfg \
                        $(WorkSpace)/src/vm/cldcx_rom.cfg \
                        $(WorkSpace)/src/vm/cldctest_rom.cfg
-	$(ROM_GENERATOR) -cp $(ROM_GEN_CLASSPATH) $(ROM_GEN_ARG) -romize
+	# microMIDP: =HeapCapacity80M を明示。既定のヒープでは romizer が
+	# "If romizer fails, increase your heap size" を出して途中で終わる。
+	$(ROM_GENERATOR) -cp $(ROM_GEN_CLASSPATH) $(ROM_GEN_ARG) =HeapCapacity80M -romize
 	$(A)mv ROMImage*.*pp `dirname $@`;
 	$(A)mv ROMLog.txt $(GEN_DIR)
 
 else
 
-$(GENERATED_ROM_FILE): $(WorkSpace)/src/vm/share/ROM/ROMSkeleton.cpp
+$(GENERATED_ROM_FILE): $(WorkSpace)/src/vm/share/ROM/ROMSkeleton.cpp \
+                      $(GEN_DIR)/romizing.stamp
 	$(A)echo copying empty ROMImage.cpp
 	$(A)rm -f $@
 	$(A)cp $< $@
@@ -968,7 +986,7 @@ AsmStubs_$(target_arch).obj: \
 		$(JVMWorkSpace)/src/vm/cpu/c/AsmStubs_$(target_arch).asm
 	$(A) echo "generating CPU stubs $<"
 	$(A)$(ASM) -Zi $(ASM_FLAGS) -Fo$@ \
-		-Sc -FlAsmStubs_$(target_arch).lst `$(call fixcygpath, $<)`
+		-FlAsmStubs_$(target_arch).lst `$(call fixcygpath, $<)`
 
 else
 ifeq ($(ENABLE_INLINEASM_INTERPRETER), true)
@@ -978,7 +996,7 @@ Interpreter_$(arch).obj: Interpreter_$(arch).c
 else
 Interpreter_$(arch).obj: Interpreter_$(arch).asm
 	$(A)$(ASM) -Zi $(ASM_FLAGS) -FoInterpreter_$(arch).obj \
-		-Sc -FlInterpreter_$(arch).lst \
+		-FlInterpreter_$(arch).lst \
 		`$(call fixcygpath, $(THIS_DIR)/$<)`
 endif
 endif
@@ -1038,7 +1056,7 @@ $(GP_TABLE_OBJ): $(LOOP_GENERATOR)
                $(THIS_DIR)/Interpreter_$(carch).asm; \
 	fi
 	$(A)$(ASM) -Zi $(ASM_FLAGS) -Fo$(GP_TABLE_OBJ) \
-		-Sc -FlInterpreter_$(carch).lst \
+		-FlInterpreter_$(carch).lst \
 		`$(call fixcygpath, $(THIS_DIR)/Interpreter_$(carch).asm)`
 endif
 
@@ -1049,6 +1067,10 @@ $(ROM_GENERATOR): $(CLDC_ZIP) $(Obj_Files) OopMapsSkeleton.obj $(GP_TABLE_OBJ)
 	$(A)$(ROM_GENERATOR) +GenerateOopMaps
 	$(A)$(MAKE) OopMaps.obj
 	$(A)echo "re-linking ROM generator: $(ROM_GENERATOR)"
+	# The generator has just exited. Windows can retain its executable image
+	# mapping briefly, so wait before LINK replaces the same file (LNK1104).
+	# Keep this shared build rule unchanged in behavior on non-Windows hosts.
+	$(A)if [ "$(host_os)" = win32 ]; then sleep 1; fi
 	$(A)$(LINK) $(PCSL_LIBS) $(LINK_FLAGS) -out:$@ $(Obj_Files) \
                 OopMaps.obj \
                 $(GP_TABLE_OBJ)
@@ -1063,6 +1085,7 @@ $(ROM_GENERATOR): $(BUILD_PCH) $(Obj_Files) InterpreterSkeleton.obj \
 	$(A)$(ROM_GENERATOR) +GenerateOopMaps
 	$(A)$(MAKE) Interpreter_$(arch).obj
 	$(A)$(MAKE) OopMaps.obj
+	$(A)if [ "$(host_os)" = win32 ]; then sleep 1; fi
 	$(A)$(LINK) $(PCSL_LIBS) $(LINK_FLAGS) -out:$@ \
 		$(Obj_Files) Interpreter_$(arch).obj OopMaps.obj $(BUILD_PCH)
 	$(A)$(VC_MANIFEST_EMBED_EXE)
@@ -1389,7 +1412,7 @@ Interpreter_arm.obj: Interpreter_arm.asm
 
 Interpreter_i386.obj: Interpreter_i386.asm
 	$(A)$(ASM) -Zi -FoInterpreter_i386.obj -coff \
-		-Sc -FlInterpreter_i386.lst -c $(THIS_DIR)/$<
+		-FlInterpreter_i386.lst -c $(THIS_DIR)/$<
 
 %.obj: %.cpp
 	$(A)$(CPP) $(CPP_OPT_FLAGS) $(CPP_FLAGS) $(CPP_USE_PCH) -c $<
@@ -1690,7 +1713,7 @@ Interpreter_arm.obj: Interpreter_arm.asm
 
 Interpreter_i386.obj: Interpreter_i386.asm
 	$(A)$(ASM) -Zi -FoInterpreter_i386.obj -coff \
-		-Sc -FlInterpreter_i386.lst -c $(THIS_DIR)/$<
+		-FlInterpreter_i386.lst -c $(THIS_DIR)/$<
 
 %.obj: %.cpp
 	$(A)$(CPP) $(CPP_OPT_FLAGS) $(CPP_FLAGS) $(CPP_USE_PCH) -c \
@@ -1971,10 +1994,15 @@ CPLUSPLUS_FLAGS         += -fno-exceptions
 CPLUSPLUS_FLAGS         += -fno-optional-diags
 CPLUSPLUS_FLAGS         += -fno-rtti
 
-CPP_DEF_FLAGS_i386       = -Di386 -m32
+CPP_DEF_FLAGS_i386       = -Di386 $(M32_linux)
 CPP_DEF_FLAGS_arm	 =
 CPP_DEF_FLAGS_win32      = -DWIN32 -D_WINDOWS
-CPP_DEF_FLAGS_linux      = -DLINUX -m32
+# microMIDP: -m32 は x86 前提。aarch64 ホストでは指定できないので host_arch で切り替える。
+# （pico-jvm も同じ問題をツール側で -m32 を使って回避しており、aarch64 では通らない）
+M32_linux = $(if $(filter i386 i686 x86_64,$(host_arch)),-m32,)
+# microMIDP: GNU as only understands --32 on x86; on an ARM assembler it is an error.
+AS32_FLAG = $(if $(filter i386 i486 i586 i686 x86 x86_64,$(target_arch)),--32,)
+CPP_DEF_FLAGS_linux      = -DLINUX $(M32_linux)
 ifeq ($(target_platform), linux_javacall)
 CPP_DEF_FLAGS_javacall   = -DLINUX
 endif
@@ -1997,7 +2025,18 @@ CPP_FLAGS_EXPORT         = $(CPP_DEF_FLAGS) $(CPLUSPLUS_FLAGS)
 CPP_FLAGS                = $(CPP_FLAGS_EXPORT) $(CPP_INCLUDE_DIRS)
 
 ifneq ($(ENABLE_COMPILATION_WARNINGS), true)
-CPP_FLAGS               += -Werror
+# microMIDP: -Werror on 2007 sources with a 2020s GCC turns benign analyser warnings
+# into build failures (maybe-uninitialized in the float kernels, mostly). Kept
+# -Werror for everything else so genuine regressions still stop the build.
+# microMIDP: -Wno-narrowing は ROMImage.cpp のため。romizer は 32bit の生データを
+# int の配列初期化子として吐くので、値が INT_MAX を超えると C++11 では
+# narrowing エラーになる（C++98 では合法だった）。
+CPP_FLAGS               += -Wno-narrowing
+CPP_FLAGS               += -Werror -Wno-error=maybe-uninitialized \
+                           -Wno-error=uninitialized -Wno-error=array-bounds \
+                           -Wno-error=stringop-overflow -Wno-error=nonnull \
+                           -Wno-error=class-memaccess -Wno-error=parentheses \
+                           -Wno-error=register
 endif
 
 LINK_OPT_FLAGS_debug    = $(DEBUG_SYMBOLS_FLAGS)
@@ -2014,11 +2053,18 @@ ifeq ($(ENABLE_TIMER_THREAD), true)
 LINK_PTHREAD=true
 endif
 ifeq ($(LINK_PTHREAD), true)
+ifeq ($(findstring xtensa,$(GCC_PREFIX)),)
 LINK_FLAGS             += -lpthread
+else
+# microMIDP: ESP-IDF supplies pthread from its own component when the application is linked;
+# the bare Xtensa toolchain has no libpthread at all, so -lpthread here fails the link of
+# the standalone VM executable -- which this build does not need, but whose failure also
+# stops libcldc_vm.a being copied to dist/, which it does need.
+endif
 endif
 
 # We want to link for 32-bit systems
-LINK_FLAGS             += -m32
+LINK_FLAGS             += $(M32_linux)
 
 ifeq ($(ENABLE_PCSL), true)
 PCSL_LIBS               = $(PCSL_DIST_DIR)/lib/libpcsl_memory.a  \
@@ -2040,13 +2086,16 @@ endif
 LINK_FLAGS             += $(LINK_OPT_FLAGS_$(BUILD))
 
 ifeq ("$(ENABLE_STATIC_LINK)-$(IsTarget)", "true-true")
-LINK_FLAGS             += -static
+LINK_FLAGS             += $(if $(NO_STATIC_LINK),,-static)
 endif
 
+# microMIDP: NO_STATIC_LINK=true で動的リンクに落とせるようにした。
+# qemu-user 上では静的リンク + libstdc++ のスレッドが
+# __gnu_cxx::__concurrence_broadcast_error で落ちる。
 # statically link romgen, so that it can be used on another Linux distribution
 # that may have an incompatible libc.so
 ifeq ($(host_os)-$(IsRomGen), linux-true)
-LINK_FLAGS             += -static
+LINK_FLAGS             += $(if $(NO_STATIC_LINK),,-static)
 endif
 
 ifeq ($(PROFILING), true)
@@ -2055,7 +2104,7 @@ LINK_FLAGS             += -pg
 endif
 
 # We want 32-bit assembly
-ASM_FLAGS              += --32
+ASM_FLAGS              += $(AS32_FLAG)
 
 ifeq ($(ENABLE_XSCALE_WMMX_INSTRUCTIONS)-$(IsTarget)-$(arch), true-true-arm)
 ASM_FLAGS              += -mcpu=iwmmxt

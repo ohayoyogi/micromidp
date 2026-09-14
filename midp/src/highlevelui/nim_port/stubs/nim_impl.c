@@ -142,18 +142,34 @@ void nim_end_input(jint id, jint* pInstanceData) {
     (void)pInstanceData;
 }
 
+/*
+ * WHAT THIS DEVICE ACTUALLY HAS, AND IN THE ORDER THAT MATTERS.
+ *
+ * Upstream lists all six, which is a stub declaring every input method any device might
+ * have. BasicTextInputSession takes the FIRST entry whose supportsConstraints() accepts
+ * the field (BasicTextInputSession.java:399), and both KEYBOARD_INPUT_MODE and
+ * VIRTUAL_INPUT_MODE accept everything -- so with the list as shipped, a board with twelve
+ * phone keys was given the input method for a QWERTY keyboard. The symptom is exact:
+ * pressing 9 four times types "9999" and the mode indicator says Qwerty.
+ *
+ * These boards have a phone keypad, no letter keys and no pointer. So:
+ *
+ *   ALPHANUMERIC  first, because it is the multi-tap mode and it DECLINES the numeric
+ *                 constraints (NUMERIC, DECIMAL, PHONENUMBER), which is what lets the
+ *                 next entry pick those up. Being first is why unconstrained text gets
+ *                 multi-tap instead of raw digits.
+ *   NUMERIC       second. It accepts everything, so it must not be first or it would take
+ *                 the text fields too; second, it catches exactly what alphanumeric let go.
+ *   SYMBOL        last, reachable by cycling modes rather than by being chosen.
+ *
+ * Left out: KEYBOARD (no letter keys), VIRTUAL (no pointer), PREDICTIVE (needs a
+ * dictionary this build does not carry).
+ */
 static jint input_mode_ids[] =
 {
-    KEYBOARD_INPUT_MODE,
-    NUMERIC_INPUT_MODE,
     ALPHANUMERIC_INPUT_MODE,
-    PREDICTIVE_TEXT_INPUT_MODE,
-    SYMBOL_INPUT_MODE,
-    VIRTUAL_INPUT_MODE
-    /* native input modes, if any */
-/*
-    110,111,120
-*/
+    NUMERIC_INPUT_MODE,
+    SYMBOL_INPUT_MODE
 };
 
 jint* nim_get_input_mode_ids(jint* n) {

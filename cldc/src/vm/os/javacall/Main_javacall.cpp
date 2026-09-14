@@ -34,6 +34,16 @@ extern "C" {
 #include <pcsl_memory.h>
 #include <pcsl_print.h>
 }
+#else
+/*
+ * microMIDP: the !ENABLE_PCSL arm calls javacall_print_chars but nothing declares it --
+ * the file relies on the generated .incl, which does not carry the javacall interface
+ * headers. Non-PCSL builds (romgen and loopgen, which run on the host) therefore fail
+ * to compile. The PCSL arm includes its own headers explicitly; this one should too.
+ */
+extern "C" {
+#include <javacall_logging.h>
+}
 #endif
 
 #include "../utilities/JVM_Malloc.hpp"

@@ -58,6 +58,12 @@ typedef void (*VmThreadTimesliceProc)(void);
 void midp_thread_set_timeslice_proc(VmThreadTimesliceProc p);
 
 /**
+ * @return non-zero when the VM is being driven a slice at a time by the host, rather than
+ *         run to completion inside midpRunVm.
+ */
+int midp_thread_is_slave_mode(void);
+
+/**
  * Blocks the current Java thread. The MidpReentryData block for 
  * the current Java thread is set to the passed values.
  * 

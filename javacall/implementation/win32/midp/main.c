@@ -436,7 +436,7 @@ int main(int argc, char *main_argv[]) {
 #endif    
 
     CloseHandle(lifecycle_shutdown_event);
-    return 1;
+    return 0;
 }
 
 void main_install_content(int argc, char *argv[])

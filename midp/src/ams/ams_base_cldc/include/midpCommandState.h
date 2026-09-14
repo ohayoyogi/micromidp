@@ -103,6 +103,18 @@ typedef struct _MIDPCommandState {
 MIDPCommandState* midpGetCommandState();
 
 /**
+ * The suite MIDP last asked to run next, surviving finalizeCommandState().
+ *
+ * Only an embedder that drives the VM itself needs this -- in master mode the cycling
+ * loop reads commandState->suiteId before anything is finalized. See the comment beside
+ * MidpNextSuiteToRun in midpCommandState.c.
+ */
+SuiteIdType midpGetNextSuiteToRun(void);
+
+/** Forget it, once acted on. */
+void midpClearNextSuiteToRun(void);
+
+/**
  * Perform any need finalization and free the command state.
  */
 void finalizeCommandState();

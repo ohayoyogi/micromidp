@@ -1592,8 +1592,15 @@ static unsigned long get4bytes(CICcontext *context)
         JAVA_ERROR(context, "Truncated class file");
         return 0;
     } else {
-        unsigned long value = (ptr[0] << 24) + (ptr[1] << 16) +
-                                 (ptr[2] << 8) + ptr[3];
+        /*
+         * microMIDP: masked to 32 bits. ptr[0] << 24 is computed as int, so a
+         * leading byte >= 0x80 (0xCA for CAFEBABE) makes the result negative,
+         * and on LP64 the assignment to unsigned long sign-extends it to
+         * 0xFFFFFFFFCAFEBABE -- which never matches the magic. On a 32-bit host
+         * unsigned long is 32 bits and the truncation hid this.
+         */
+        unsigned long value = ((unsigned long) ((ptr[0] << 24) + (ptr[1] << 16) +
+                                 (ptr[2] << 8) + ptr[3])) & 0xFFFFFFFFUL;
         (context->ptr) += 4;
         return value;
     }

@@ -246,6 +246,16 @@ void GPTableGenerator::start() {
 #ifdef SPARC
     stream()->print_cr(".section\t\".data\"");
     stream()->print_cr(".align 4");
+#elif defined(ARM) || defined(__arm__)
+    /*
+     * microMIDP: the ARM generator emitted ".arch i486" -- an x86 directive left
+     * over from the x86 generator this file was derived from. GNU as for ARM
+     * rejects it outright ("unknown architecture `i486'"). The non-GNU branch
+     * below has the same leftover (".486P"), so the ARM path here was evidently
+     * never exercised with either assembler. Emitting no .arch at all is right:
+     * the architecture comes from the assembler's own flags.
+     */
+    stream()->print_cr(".data");
 #else
     stream()->print_cr("\t.arch i486");
     stream()->print_cr(".data");

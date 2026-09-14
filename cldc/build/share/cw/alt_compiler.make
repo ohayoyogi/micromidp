@@ -193,7 +193,7 @@ Interpreter_c.obj: Interpreter_c.cpp
 
 AsmStubs_$(target_arch).obj: $(JVMWorkSpace)/src/vm/cpu/c/AsmStubs_$(target_arch).asm
 	@echo "generating CPU stubs $<"
-	@$(ASM) $(ASM_FLAGS) /Sc \
+	@$(ASM) $(ASM_FLAGS) \
 		/Fo$@ /FlAsmStubs_$(target_arch).lst \
 		`$(call fixcygpath, $<)`
 else
@@ -205,7 +205,7 @@ Interpreter_$(arch).obj: Interpreter_$(arch).c
 else
 Interpreter_$(arch).obj: Interpreter_$(arch).asm
 	@echo " ... $(notdir $<)"
-	@$(ASM) $(ASM_FLAGS) /Sc \
+	@$(ASM) $(ASM_FLAGS) \
 		/FoInterpreter_$(arch).obj /FlInterpreter_$(arch).lst \
 		`$(call fixcygpath, $(THIS_DIR)/$<)`
 endif

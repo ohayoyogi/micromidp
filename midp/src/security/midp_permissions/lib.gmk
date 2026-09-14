@@ -89,7 +89,15 @@ POLICY_FILES = $(PERMISSIONS_CONFIG_DIR)/_function_groups.txt.JTWI \
     $(PERMISSIONS_CONFIG_DIR)/_function_groups.txt.FULL \
     $(PERMISSIONS_CONFIG_DIR)/_policy.txt.FULL
 
-javacall_policy_load.c : policy_files
+# microMIDP: order-only.
+#
+# javacall_policy_load.c lives in reference/native and is found through vpath. Naming it
+# as a normal target with an always-out-of-date prerequisite makes make decide it has to
+# be remade, at which point it drops the vpath match and looks for it in the build
+# directory -- where it does not exist, so the compile fails with "No such file". The
+# dependency is only there to get the policy files copied first, which is what
+# order-only means. Same shape as the $(CLDC_ZIP)/$(PREVERIFY) fix.
+javacall_policy_load.c : | policy_files
 
 ifeq ($(USE_NATIVE_APP_MANAGER), true)
 

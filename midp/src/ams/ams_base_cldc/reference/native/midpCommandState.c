@@ -45,6 +45,29 @@ extern "C" {
 
 /** The singleton command state. */
 static MIDPCommandState MidpCommandState;
+
+/*
+ * The suite MIDP last asked to be run next, kept past the state being finalized.
+ *
+ * In master mode nothing needs this: the VM-cycling loop in midp_run.c reads
+ * commandState->suiteId immediately after the VM ends and before anything is finalized.
+ * In slave mode that loop has already completed -- midpRunVm returns as soon as JVM_Start
+ * has set up rather than blocking -- so the only reader is the embedder, and by the time
+ * it looks, finalizeCommandState() has run and midpGetCommandState() has zeroed the
+ * struct. The value is correct right up to that point; it is simply gone a moment early.
+ *
+ * So it is copied here as it is saved. One int, written in one place, read by
+ * midpGetNextSuiteToRun().
+ */
+static SuiteIdType MidpNextSuiteToRun = UNUSED_SUITE_ID;
+
+SuiteIdType midpGetNextSuiteToRun(void) {
+    return MidpNextSuiteToRun;
+}
+
+void midpClearNextSuiteToRun(void) {
+    MidpNextSuiteToRun = UNUSED_SUITE_ID;
+}
 /** If true the state has been initialized. */
 static jboolean state_initialized = KNI_FALSE;
 
@@ -191,6 +214,8 @@ KNIDECL(com_sun_midp_main_CommandState_saveCommandState) {
                        MidpCommandState.status);
     KNI_SAVE_INT_FIELD(commandState, clazz, "suiteId",
                        MidpCommandState.suiteId);
+    /* Kept past finalization; see MidpNextSuiteToRun above. */
+    MidpNextSuiteToRun = MidpCommandState.suiteId;
     KNI_SAVE_INT_FIELD(commandState, clazz, "lastSuiteId",
                        MidpCommandState.lastSuiteId);
     KNI_SAVE_BOOLEAN_FIELD(commandState, clazz, "logoDisplayed",

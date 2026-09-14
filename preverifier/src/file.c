@@ -761,7 +761,14 @@ VerifyFile(char *fn)
                 }
             }
             WriteClass(cb);
-            Str2IDFree_Local(&nameTypeHash);
+            /*
+             * microMIDP: nameTypeHash is NOT freed per class any more.
+             *
+             * fb.ID is Str2ID-derived and is cached in already-resolved classes
+             * and in statics such as finalizerID. Freeing the table restarts ID
+             * allocation, so the same ID is handed to a different string and
+             * every cached ID silently means something else.
+             */
         }
     }
 }

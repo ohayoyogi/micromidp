@@ -33,14 +33,16 @@
  * @param argc number of arguments (1 means no arguments)
  * @param argv the arguments, argv[0] is the executable's name
  *
- * @return the exit value (1 if OK)
+ * @return JAVACALL_OK for a non-error MIDP status
  */
 javacall_result JavaTaskImpl(int argc, char** argv) {
-    javacall_result res = runMidlet(argc, argv);
+    int midpStatus = runMidlet(argc, argv);
+    javacall_result result =
+        (midpStatus >= 0) ? JAVACALL_OK : JAVACALL_FAIL;
 
     javacall_lifecycle_state_changed(JAVACALL_LIFECYCLE_MIDLET_SHUTDOWN,
-                                     (res == 1) ? JAVACALL_OK : JAVACALL_FAIL,
+                                     result,
                                      NULL);
 
-    return res;
+    return result;
 }
