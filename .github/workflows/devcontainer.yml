@@ -42,8 +42,23 @@ jobs:
     timeout-minutes: 90
 
     steps:
+      #
+      # fetch-depth: 0, because the checks need the phoneME base commit.
+      #
+      # scripts/ pins the upstream commit this tree was imported from and asks git what came
+      # from it -- that is how a build artefact is told apart from a file phoneME has always
+      # shipped. actions/checkout defaults to depth 1, so that commit is not in the clone.
+      #
+      # WHAT THAT LOOKED LIKE, AND WHY THE FULL FETCH IS WORTH IT: check.sh died with a
+      # CalledProcessError naming a SHA, and check-docs.sh PASSED WHILE EXAMINING NOTHING --
+      # its `git diff <base>` failed, the variable came back empty, and the loop had no
+      # documents to look at. A check that reports success without checking is worse than
+      # one that fails.
+      #
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up JDK 8
         uses: actions/setup-java@v4
