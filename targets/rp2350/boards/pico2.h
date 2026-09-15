@@ -134,7 +134,37 @@
  * everything silently -- rule 6 in docs/AUDIO.md -- so declaring it here costs nothing to
  * anyone who leaves it out.
  */
-#define VKVM_HAS_AUDIO      1
+/*
+ * OFF BY DEFAULT ON THIS BOARD, AND THE REASON IS NOT THE PINS.
+ *
+ * Sound works here -- measured, on hardware. What it costs is the Java heap: JSR-135 takes
+ * 25KB of static RAM and the synthesiser another 15KB, and on a board with no PSRAM that
+ * comes out of the pool, which drops from 288KB to 240KB. 240KB is below the floor
+ * docs/MEMORY.md measured for StarRaid, which this project SHIPS, so a board configured for
+ * sound cannot run some of its own sample content.
+ *
+ * AND IT BUYS NOTHING BACK IN FRAME RATE. At 176x220 the panel's staging buffer cannot hold
+ * a whole frame in EITHER configuration -- panel.c said so before audio existed -- so the
+ * transfer blocks either way and the picture is identical. The trade is therefore "sound"
+ * against "all of the shipped content runs", with nothing else moving.
+ *
+ * For the board whose job is to be the one you can already buy, the fewest-parts
+ * configuration is the right default: three fewer wires, and neither of the amplifier's two
+ * silent-failure pins to get wrong.
+ *
+ * TURNING IT ON IS ONE FLAG, and it needs a phoneME built to match:
+ *
+ *     VKVM_JSR135=1 scripts/build-phoneme-rp2350.sh
+ *     VKVM_BOARD=pico2 VKVM_AUDIO=ON scripts/build-rp2350.sh
+ *
+ * The build refuses the mismatch rather than producing it -- a no-audio firmware against a
+ * JSR-135 library does not merely waste the space, it is 11KB short of fitting at all.
+ *
+ * The flagship for sound is esp32s3-nano, which has PSRAM and does not have to choose.
+ */
+#ifndef VKVM_HAS_AUDIO
+#define VKVM_HAS_AUDIO      0
+#endif
 #define VKVM_PIN_I2S_BCLK   20      /* pin 26 -- bit clock */
 #define VKVM_PIN_I2S_LRC    21      /* pin 27 -- word select. MUST be BCLK + 1 */
 #define VKVM_PIN_I2S_DIN    22      /* pin 29 -- data into the amplifier */

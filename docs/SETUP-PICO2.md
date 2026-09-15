@@ -79,7 +79,37 @@ GP7 は繋がず、`-DVKVM_PANEL=ST7789 -DVKVM_BL_LEVEL=-1` で建ててくだ�
 **MINI-A ではこれを満たすために液晶を 1 本動かしました**が、
 **この基板では GP19 が奇数で空いているので何も動かしません。**
 
-### 音（MAX98357A、任意）
+### 音（MAX98357A、任意。**既定では無効**）
+
+**この基板の既定は「音なし・176x220」です。** 理由は下記。
+鳴らすには**ファームウェアと phoneME の両方**を建て直します（片方だけでは入りません）:
+
+```sh
+VKVM_JSR135=1 JDK8=/path/to/jdk8 scripts/build-phoneme-rp2350.sh
+export MIDP_BUILD=/tmp/build-midp-rp2350-audio
+export JAVACALL_OUT=$PWD/vendor/phoneME/build-javacall-rp2350-audio
+export CLDC_DIST_DIR=/tmp/build-cldc-rp2350-audio/javacall_rp2350/dist
+VKVM_BOARD=pico2 VKVM_AUDIO=ON scripts/build-rp2350.sh
+```
+
+**出力先が別なので、音あり・音なしの両方を持っておけます。** 食い違いはビルドが拒否します
+（音なしのファームを JSR-135 入りのライブラリに繋ぐと**リンクは通って起動時に落ちます**。
+11KB 足りません）。
+
+#### なぜ既定が音なしなのか
+
+**音は動きます** ── 実機で鳴り、MMAPI の受け入れ項目も全部通っています。
+問題は**ヒープ**で、PSRAM の無いこの基板ではプールが 288KB → 240KB に落ち、
+**[MEMORY.md](MEMORY.md) が StarRaid に測った床を割ります**（同梱しているサンプルです）。
+
+**そして絵は変わりません。** 176x220 ではステージングに 1 フレームが載らないので、
+**音の有無にかかわらずパネルは同期転送**です。つまり取引は
+**「音」対「同梱コンテンツが全部動く」**で、それ以外は動きません。
+
+**いちばん入手しやすい基板の最小構成としては、部品が少ないほうを既定にしています。**
+音の旗艦は PSRAM を持つ `esp32s3-nano` です。
+
+### 音の配線（MAX98357A）
 
 | MAX98357A | GPIO | 物理ピン |
 |---|---|---|
