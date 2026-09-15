@@ -14,6 +14,7 @@ A Windows development frontend lets you display and interact with a sample MIDle
 
 Compatibility depends on the device and the APIs an application uses.
 **This does not run every mobile phone application unchanged.**
+**HTTP is a mandatory MIDP 2.0 API and is not implemented, so this is a subset of MIDP 2.0 rather than an implementation of it** (see [support status](docs/STATUS.md) for why).
 KDDI/EZplus (`.kjx`) and DoJa are unsupported. See [support status](docs/STATUS.md) for
 audio support and limitations including networking and Japanese text.
 
