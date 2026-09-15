@@ -65,8 +65,22 @@
  * board's build is unchanged. It is also the ceiling here -- 288 pool + 113 static and
  * stack + 77 framebuffer is 478 of 520KB.
  */
+/*
+ * GUARDED, so that -DVKVM_HEAP_KB on the command line actually wins.
+ *
+ * Without the #ifndef the board header REDEFINES whatever the build passed, and the only
+ * sign is a "VKVM_HEAP_KB redefined" warning in a log nobody reads. An image built to test
+ * a 288KB pool then runs a 240KB one and reports the answer to a question that was never
+ * asked -- which is exactly what happened while measuring StarRaid.
+ *
+ * rp2350b-mini-a.h had this right and the others did not.
+ */
+#ifndef VKVM_HEAP_KB
 #define VKVM_HEAP_KB        256
+#endif
+#ifndef VKVM_POOL_KB
 #define VKVM_POOL_KB        288
+#endif
 
 /* ---- what this board does not have ------------------------------------------------ */
 #define VKVM_HAS_SD         0

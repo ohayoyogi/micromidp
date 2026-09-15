@@ -204,7 +204,18 @@ target_compile_definitions(micromidp PRIVATE
 # run far above it, because the limit is conservative for a write-only stream. If the
 # picture tears or shows confetti while the geometry stays right, this is the knob.
 #
-set(VKVM_PANEL_BAUD "" CACHE STRING "Panel SPI clock in Hz (default 32000000, max 75000000)")
+#
+# NOT `set(... CACHE ...)`, AND THAT IS THE WHOLE POINT.
+#
+# The board file supplies the default, the way VKVM_PANEL and VKVM_FLASH_KB do. Declaring a
+# cache entry for it here as well DELETED that default: CMake removes the normal variable of
+# a name when a cache entry for it is first created, so pico2.cmake's 62500000 vanished and
+# the build silently fell back to 32 MHz. It was caught by the panel printing the clock it
+# actually got -- "first frame 27168 us ... at 32 MHz" on a board configured for 62.5.
+#
+# -D on the command line still wins, because that populates the cache before the board file
+# is read and its `if(NOT VKVM_PANEL_BAUD)` then leaves it alone.
+#
 if(VKVM_PANEL_BAUD)
     target_compile_definitions(micromidp PRIVATE PANEL_BAUD=${VKVM_PANEL_BAUD})
     message(STATUS "micromidp: panel SPI ${VKVM_PANEL_BAUD} Hz")

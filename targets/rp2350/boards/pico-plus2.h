@@ -97,8 +97,22 @@
  * The same 256KB/288KB as the verified board, and for the same reason: SRAM is 520KB on
  * every RP2350, whatever else differs. Flash and pin count do not buy heap.
  */
+/*
+ * GUARDED, so that -DVKVM_HEAP_KB on the command line actually wins.
+ *
+ * Without the #ifndef the board header REDEFINES whatever the build passed, and the only
+ * sign is a "VKVM_HEAP_KB redefined" warning in a log nobody reads. An image built to test
+ * a 288KB pool then runs a 240KB one and reports the answer to a question that was never
+ * asked -- which is exactly what happened while measuring StarRaid.
+ *
+ * rp2350b-mini-a.h had this right and the others did not.
+ */
+#ifndef VKVM_HEAP_KB
 #define VKVM_HEAP_KB        256
+#endif
+#ifndef VKVM_POOL_KB
 #define VKVM_POOL_KB        288
+#endif
 
 #define VKVM_HAS_SD         0
 #define VKVM_HAS_PSRAM      0
