@@ -255,7 +255,9 @@ if(NOT VKVM_PANEL_WARMUP_MS STREQUAL "")
     target_compile_definitions(micromidp PRIVATE VKVM_PANEL_WARMUP_MS=${VKVM_PANEL_WARMUP_MS})
 endif()
 
-if(VKVM_PANEL STREQUAL "ST7735S")
+if(VKVM_PANEL STREQUAL "ILI9225")
+    target_compile_definitions(micromidp PRIVATE VKVM_PANEL_ILI9225=1)
+elseif(VKVM_PANEL STREQUAL "ST7735S")
     target_compile_definitions(micromidp PRIVATE VKVM_PANEL_ST7735S=1)
 elseif(VKVM_PANEL STREQUAL "ILI9341")
     target_compile_definitions(micromidp PRIVATE VKVM_PANEL_ILI9341=1)
@@ -265,7 +267,8 @@ else()
     # Rejected rather than defaulted. This used to fall through to ST7789, so a typo built
     # a firmware for the wrong controller and said nothing -- and a panel driven by the
     # wrong one does not fail cleanly, it shows a plausible-looking wrong picture.
-    message(FATAL_ERROR "VKVM_PANEL must be ILI9341, ST7789 or ST7735S, not '${VKVM_PANEL}'")
+    message(FATAL_ERROR
+        "VKVM_PANEL must be ILI9341, ST7789, ST7735S or ILI9225, not '${VKVM_PANEL}'")
 endif()
 message(STATUS "micromidp: panel ${VKVM_PANEL}")
 
