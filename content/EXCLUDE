@@ -12,3 +12,5 @@
 
 text.jar    a text-input diagnostic; only interesting when working on input
 size.jar    reports screen and font metrics; only interesting when working on layout
+hang.jar    HANGS THE MACHINE ON PURPOSE. The acceptance test for A-02 (the heartbeat must
+            outlive the VM). Build with VKVM_CONTENT_INCLUDE=hang.jar when you want it.
