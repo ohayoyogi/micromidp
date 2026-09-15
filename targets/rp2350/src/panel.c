@@ -167,6 +167,60 @@
 #define PANEL_BAUD (32 * 1000 * 1000)
 #endif
 
+/*
+ * UPSIDE DOWN: A PROPERTY OF THE MODULE, NOT OF THE BOARD, AND FIXED IN THE CONTROLLER.
+ *
+ * The controller die is bonded to the glass by whoever made the module, and which physical
+ * corner its scan starts from depends on which way round they mounted it. Two modules with
+ * the same controller can disagree. Nothing about the board or the wiring enters into it,
+ * so a panel that comes up upside down is not miswired and there is nothing to re-solder.
+ *
+ * WHY THIS IS NOT DONE DURING THE TRANSFER. It could be: the staging copy already walks
+ * every pixel, and rows could be copied in reverse. But these controllers do it for FREE --
+ * one register bit changes which corner the address counter starts from and which way it
+ * walks. Doing it in software instead would spend the processor on a board where the panel
+ * already blocks the VM for 27ms a frame, to reach the same picture.
+ *
+ *   MIPI DCS parts  MADCTL's MY and MX bits (0x80 | 0x40). Flipping both is 180 degrees.
+ *   ILI9225         the entry mode register's ID1 and ID0 (0x20 | 0x10), which set the
+ *                   address counter to count down instead of up.
+ *
+ * AND THE ILI9225 NEEDS ONE MORE THING, which is the whole reason this is an option rather
+ * than advice to pass a different register value. With the counter decrementing, the RAM
+ * address has to be set to the FAR corner of the window rather than the near one -- so
+ * flipping by hand with -DILI9225_ENTRY alone produces a window that fills in the wrong
+ * direction from the wrong place. set_window() below reads VKVM_PANEL_FLIP for that.
+ *
+ * OFFSETS ARE MIRRORED TOO. A panel that is a window onto a larger RAM sits at some offset
+ * inside it; flip the scan and the glass is at the offset from the OTHER end. An ST7735S is
+ * always in this situation, which is why PANEL_RAM_W/H exist below -- without them a
+ * flipped ST7735S would show the right picture shifted by a few pixels, which reads as a
+ * wrong offset rather than as a missing mirror.
+ */
+#ifndef VKVM_PANEL_FLIP
+#define VKVM_PANEL_FLIP 0
+#endif
+
+/* The controller's own frame memory, which is not always the size of the glass. */
+#if defined(VKVM_PANEL_ILI9225)
+#define PANEL_RAM_W 176
+#define PANEL_RAM_H 220
+#elif defined(VKVM_PANEL_ST7735S)
+#define PANEL_RAM_W 132
+#define PANEL_RAM_H 162
+#else
+#define PANEL_RAM_W 240
+#define PANEL_RAM_H 320
+#endif
+
+#if VKVM_PANEL_FLIP
+#define PANEL_COL_OFF_EFF (PANEL_RAM_W - PANEL_WIDTH  - (PANEL_COL_OFFSET))
+#define PANEL_ROW_OFF_EFF (PANEL_RAM_H - PANEL_HEIGHT - (PANEL_ROW_OFFSET))
+#else
+#define PANEL_COL_OFF_EFF (PANEL_COL_OFFSET)
+#define PANEL_ROW_OFF_EFF (PANEL_ROW_OFFSET)
+#endif
+
 #if defined(VKVM_PANEL_ILI9225)
 /* Registers this driver uses. The full set is much larger; these are the ones on the
  * path from reset to pixels. */
@@ -362,16 +416,24 @@ static void write_reg(uint8_t reg, uint16_t value) {
  * chip latches the pair.
  */
 static void set_window(int x, int y, int w, int h) {
-    int x0 = x + PANEL_COL_OFFSET, x1 = x0 + w - 1;
-    int y0 = y + PANEL_ROW_OFFSET, y1 = y0 + h - 1;
+    int x0 = x + PANEL_COL_OFF_EFF, x1 = x0 + w - 1;
+    int y0 = y + PANEL_ROW_OFF_EFF, y1 = y0 + h - 1;
 
     write_reg(R9225_WIN_X_END,   (uint16_t) x1);
     write_reg(R9225_WIN_X_START, (uint16_t) x0);
     write_reg(R9225_WIN_Y_END,   (uint16_t) y1);
     write_reg(R9225_WIN_Y_START, (uint16_t) y0);
 
+    /* Where the counter STARTS, which is the near corner going up and the far one going
+     * down. Setting it to x0/y0 with a decrementing counter walks straight out of the
+     * window and fills nothing anybody can see. */
+#if VKVM_PANEL_FLIP
+    write_reg(R9225_RAM_ADDR_X, (uint16_t) x1);
+    write_reg(R9225_RAM_ADDR_Y, (uint16_t) y1);
+#else
     write_reg(R9225_RAM_ADDR_X, (uint16_t) x0);
     write_reg(R9225_RAM_ADDR_Y, (uint16_t) y0);
+#endif
 
     /* Pixels follow as data for this register until the next command. */
     {
@@ -383,8 +445,8 @@ static void set_window(int x, int y, int w, int h) {
 #else
 static void set_window(int x, int y, int w, int h) {
     uint8_t buf[4];
-    int x0 = x + PANEL_COL_OFFSET, x1 = x0 + w - 1;
-    int y0 = y + PANEL_ROW_OFFSET, y1 = y0 + h - 1;
+    int x0 = x + PANEL_COL_OFF_EFF, x1 = x0 + w - 1;
+    int y0 = y + PANEL_ROW_OFF_EFF, y1 = y0 + h - 1;
 
     buf[0] = (uint8_t) (x0 >> 8); buf[1] = (uint8_t) x0;
     buf[2] = (uint8_t) (x1 >> 8); buf[3] = (uint8_t) x1;
@@ -459,8 +521,12 @@ static void blit(const uint16_t *px, size_t n) {
  */
 #if defined(VKVM_PANEL_ILI9341)
 #define PANEL_NAME    "ILI9341"
+#ifndef PANEL_MADCTL
 #define PANEL_MADCTL  0x48      /* portrait, BGR */
+#endif
+#ifndef PANEL_INVERT
 #define PANEL_INVERT  0
+#endif
 #elif defined(VKVM_PANEL_ILI9225)
 /*
  * THE ONE PART HERE THAT IS NOT MIPI DCS.
@@ -477,7 +543,9 @@ static void blit(const uint16_t *px, size_t n) {
  * order blit() streams pixels in. Change ENTRY, not MADCTL, if red and blue are swapped.
  */
 #define PANEL_NAME    "ILI9225"
+#ifndef PANEL_INVERT
 #define PANEL_INVERT  0
+#endif
 #ifndef ILI9225_ENTRY
 #define ILI9225_ENTRY 0x1030
 #endif
@@ -494,14 +562,20 @@ static void blit(const uint16_t *px, size_t n) {
  * as one.
  */
 #define PANEL_NAME    "ST7735S"
+#ifndef PANEL_MADCTL
 #define PANEL_MADCTL  0x08      /* portrait, BGR */
+#endif
 #ifndef PANEL_INVERT
 #define PANEL_INVERT  0
 #endif
 #else
 #define PANEL_NAME    "ST7789"
+#ifndef PANEL_MADCTL
 #define PANEL_MADCTL  0x00      /* portrait, RGB */
+#endif
+#ifndef PANEL_INVERT
 #define PANEL_INVERT  1
+#endif
 #endif
 
 void vkvm_lcd_init(void) {
@@ -510,7 +584,7 @@ void vkvm_lcd_init(void) {
      * named after a register the part does not have would be a lie the compiler cannot
      * catch. Colour depth and orientation are both in its entry mode register. */
     static const uint8_t colmod = 0x55;     /* 16 bits per pixel */
-    static const uint8_t madctl = PANEL_MADCTL;
+    static const uint8_t madctl = PANEL_MADCTL ^ (VKVM_PANEL_FLIP ? 0xC0 : 0x00);
 #endif
 
     spi_init(VKVM_LCD_SPI, PANEL_BAUD);
@@ -630,7 +704,8 @@ void vkvm_lcd_init(void) {
 
     write_reg(R9225_DRIVER_OUTPUT,  0x011C);   /* 220 lines, scan direction */
     write_reg(R9225_LCD_AC,         0x0100);
-    write_reg(R9225_ENTRY_MODE,     ILI9225_ENTRY);
+    write_reg(R9225_ENTRY_MODE,
+              (uint16_t) (ILI9225_ENTRY ^ (VKVM_PANEL_FLIP ? 0x0030 : 0x0000)));
     write_reg(R9225_DISP_CTRL,      0x0000);   /* display off until the RAM is set up */
     write_reg(R9225_BLANK_PERIOD,   0x0808);
     write_reg(R9225_FRAME_CYCLE,    0x1100);
