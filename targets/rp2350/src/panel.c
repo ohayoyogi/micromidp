@@ -604,10 +604,13 @@ void vkvm_lcd_init(void) {
      * comes back as a white screen or as nothing, with no error anywhere, because there is
      * no readback on this bus.
      *
-     * THESE VALUES ARE THE DATASHEET'S DEFAULTS AND HAVE NOT BEEN SEEN ON HARDWARE. This
-     * port has no ILI9225 to test against. If the panel stays dark, the power block is
-     * where to look first, and it is the part that varies between modules -- the register
-     * layout does not.
+     * THE VALUES ARE THE DATASHEET'S DEFAULTS AND THEY WORK -- confirmed on hardware
+     * 2026-09-15, a Pico 2 driving a 176x220 module with PlanetJump playable at 32 MHz.
+     * They were written with no panel to try them on, so this sequence coming up first
+     * time is as much luck as care.
+     *
+     * If a DIFFERENT module stays dark, the power block is still where to look first: it
+     * is the part that varies between modules. The register layout does not.
      */
     write_reg(R9225_POWER1, 0x0000);        /* all power blocks off while we set up */
     write_reg(R9225_POWER2, 0x0000);
