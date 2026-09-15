@@ -90,12 +90,14 @@ pwsh -File .\scripts\run-phoneme-windows.ps1 -Action Run -SuiteId 2
 
 - `Hello, MIDP!` と `Key: none` が表示される
 - `5`で `Key: 5` に変わる
-- カーソルキー、Enter、F1、F2が反応する
+- カーソルキーとEnterが反応する
 - 縦画面は240x320で、F3後は320x240になる
 - `0`で終了し、PowerShellへエラーなく戻る
 
 Windows版はGDIフォントと専用スキンを使うため、176x220向けの配置や実機フォントの合否には
-使いません。
+使いません。F1/F2はWin32側でSOFT1/SOFT2へ割り当てられていますが、Commandを登録していない
+このHello MIDletではイベントがUIコマンド層に処理され、`Key:` 表示へ届きません。F1/F2の
+合否にはCommandを登録した別の入力テストを使う必要があります。
 
 ## 5. 証跡を確定する
 
@@ -109,4 +111,5 @@ Write-Host "evidence: $evidence"
 表示を確認できるスクリーンショットも同じ証跡フォルダへ保存してください。報告には候補SHA、
 検証日時、Windows・Visual Studio・MSVC・SDK・JDK・Cygwinの各バージョン、確認項目の結果、
 `session.txt`、`logs/`、スクリーンショットを含めます。警告だけで終了した場合と、ビルドまたは
-実行が失敗した場合を分けて記録してください。
+実行が失敗した場合を分けて記録してください。実行環境の情報を含む生ログはローカルに保管し、
+公開PRには承認者、候補SHA、環境の概要、確認範囲、結果だけを記載します。

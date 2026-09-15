@@ -1,16 +1,17 @@
 # 対応状況
 
-最新main（e5c451b、2026-09-14取得）の機能対応表・音声検証記録・対応状況を照合して整理しています。
-文書整理日：2026-09-14。この整理に伴う全機種の再ビルド・再実行は行っていません。
+移行元main（e5c451b、2026-09-14取得）の機能対応表・音声検証記録・対応状況を照合して整理し、
+phoneMEソース直接管理の候補6cb83865を2026-09-14〜15にホスト3構成で追加検証しました。
+組み込み機器とVitaの記録は移行元mainでの結果であり、この候補での再検証ではありません。
 「実行確認」は記載したサンプル・機能の確認を意味し、すべてのMIDletへの対応を意味しません。
 
 ## 環境ごとの確認範囲
 
 | 環境 | 確認したこと | 制約・未確認事項 | 手順 |
 |---|---|---|---|
-| Windows / MSVC x86 | Hello MIDletのビルド・実行（2026-09-04）、画面サイズとキーコードの照合（2026-09-08） | 240×320 / 320×240。176×220は対象外。マルチタップの操作感は未確認 | [Windows](WINDOWS.md) |
-| Linux / x86_64上のi386 | ヘッドレスでJARのインストール・起動・300フレーム実行と描画（2026-09-04） | Docker内での実行・対話操作はこの確認に含まない | [Linux](LINUX.md) |
-| Linux / ARM64上のarmhf | 旧構成でヘッドレス実行の記録あり | RetroArchでの共有コア実行は下行を参照。各ビルド構成の確認は個別に扱う | [libretro](../targets/libretro/README.md) |
+| Windows / MSVC x86 | 候補6cb83865のクリーンビルド、Helloのインストール・描画・数字/方向/Enter入力・正常終了（2026-09-15） | 240×320 / 320×240。F1/F2はHelloでは判定不能。176×220、マルチタップは対象外 | [Windows検証](VALIDATE-MIGRATION-WINDOWS.md) |
+| Linux / x86_64上のi386 | 候補7d106e43でPlanetJumpのインストール・起動・300フレーム実行と描画（2026-09-14） | ヘッドレス検証。対話操作は含まない | [Linux](LINUX.md) |
+| Linux / ARM64上のarmhf | 候補6cb83865のクリーンビルド、PlanetJumpのインストール・起動・300フレーム実行、161 distinct frames（2026-09-15） | ヘッドレス検証。入力と実音声は対象外 | [ARM64検証](VALIDATE-MIGRATION-ARM64.md) |
 | デスクトップRetroArch / armhf | RetroArch 1.14.0でheap.jarのインストール・起動・ヒープ検証（2026-09-08） | armhf共有コアを使用。他のホスト構成まで確認した意味ではない | [libretro](../targets/libretro/README.md) |
 | PS Vita / RetroArch | render-testの表示・キー入力（2026-08-21） | アプリ一覧（AMS）・ベンチマークは未確認 | [libretro](../targets/libretro/README.md) |
 | RP2350-USB-A | StarRaid、5ボタン入力（2026-08-26） | 2MBフラッシュ構成でAMSは起動せず | [配線](SETUP-RP2350-USB-A.md) |
