@@ -61,6 +61,7 @@
  *   ILI9341   always 240x320
  *   ST7789    240x320, and 240x240 / 170x320 as windows onto the same controller
  *   ST7735S   132x162 of RAM behind a 128x160, 128x128 or 80x160 panel
+ *   ILI9225   176x220, and NOT a MIPI DCS part at all -- see the note above set_window
  *
  * ST7735S IS THE ONE WHERE THE OFFSET IS NOT OPTIONAL. The other two are normally driven
  * at their controller's full size, so offset 0 is right; an ST7735S never is, because no
@@ -74,7 +75,7 @@
  * with the picture otherwise correct.
  */
 #if !defined(VKVM_PANEL_ILI9341) && !defined(VKVM_PANEL_ST7789) && \
-    !defined(VKVM_PANEL_ST7735S)
+    !defined(VKVM_PANEL_ST7735S) && !defined(VKVM_PANEL_ILI9225)
 #define VKVM_PANEL_ST7789 1
 #endif
 
@@ -91,7 +92,25 @@
  * is, and putting it inside one meant every build that was not ST7735S failed to compile
  * on a name it had never seen. */
 
-#if defined(VKVM_PANEL_ST7735S)
+#if defined(VKVM_PANEL_ILI9225)
+/*
+ * 176x220 exactly, with no window into a larger RAM -- so unlike the ST7735S there is
+ * nothing to offset. This also happens to be the RP2350's default canvas, which is why
+ * the part is worth having.
+ */
+#ifndef PANEL_WIDTH
+#define PANEL_WIDTH  176
+#endif
+#ifndef PANEL_HEIGHT
+#define PANEL_HEIGHT 220
+#endif
+#ifndef PANEL_COL_OFFSET
+#define PANEL_COL_OFFSET 0
+#endif
+#ifndef PANEL_ROW_OFFSET
+#define PANEL_ROW_OFFSET 0
+#endif
+#elif defined(VKVM_PANEL_ST7735S)
 #ifndef PANEL_WIDTH
 #define PANEL_WIDTH  128
 #endif
@@ -148,7 +167,38 @@
 #define PANEL_BAUD (32 * 1000 * 1000)
 #endif
 
-/* Commands, from the MIPI DCS set that all three of these speak. */
+#if defined(VKVM_PANEL_ILI9225)
+/* Registers this driver uses. The full set is much larger; these are the ones on the
+ * path from reset to pixels. */
+#define R9225_DRIVER_OUTPUT   0x01
+#define R9225_LCD_AC          0x02
+#define R9225_ENTRY_MODE      0x03
+#define R9225_DISP_CTRL       0x07
+#define R9225_BLANK_PERIOD    0x08
+#define R9225_FRAME_CYCLE     0x0B
+#define R9225_INTERFACE_CTRL  0x0C
+#define R9225_OSC_CTRL        0x0F
+#define R9225_POWER1          0x10
+#define R9225_POWER2          0x11
+#define R9225_POWER3          0x12
+#define R9225_POWER4          0x13
+#define R9225_POWER5          0x14
+#define R9225_RAM_ADDR_X      0x20
+#define R9225_RAM_ADDR_Y      0x21
+#define R9225_GRAM_WRITE      0x22
+#define R9225_GATE_SCAN       0x30
+#define R9225_VSCROLL_END     0x31
+#define R9225_VSCROLL_START   0x32
+#define R9225_VSCROLL_POS     0x33
+#define R9225_PARTIAL1_POS    0x34
+#define R9225_PARTIAL1_START  0x35
+#define R9225_WIN_X_END       0x36
+#define R9225_WIN_X_START     0x37
+#define R9225_WIN_Y_END       0x38
+#define R9225_WIN_Y_START     0x39
+#endif
+
+/* Commands, from the MIPI DCS set that the other three speak. */
 #define CMD_SWRESET 0x01
 #define CMD_SLPOUT  0x11
 #define CMD_INVON   0x21
@@ -263,13 +313,17 @@ static void data16(void) {
     spi_set_format(VKVM_LCD_SPI, 16, SPI_CPOL_0, SPI_CPHA_0, SPI_MSB_FIRST);
 }
 
-static void write_cmd(uint8_t c) {
+static void write_cmd_bytes(const uint8_t *c, size_t n) {
     reap();
     cmd8();
     gpio_put(VKVM_PIN_LCD_DC, 0);
     gpio_put(VKVM_PIN_LCD_CS, 0);
-    spi_write_blocking(VKVM_LCD_SPI, &c, 1);
+    spi_write_blocking(VKVM_LCD_SPI, c, n);
     gpio_put(VKVM_PIN_LCD_CS, 1);
+}
+
+static void write_cmd(uint8_t c) {
+    write_cmd_bytes(&c, 1);
 }
 
 static void write_data(const uint8_t *d, size_t n) {
@@ -281,6 +335,52 @@ static void write_data(const uint8_t *d, size_t n) {
     gpio_put(VKVM_PIN_LCD_CS, 1);
 }
 
+#if defined(VKVM_PANEL_ILI9225)
+/*
+ * Index then value, both 16 bits. The DC line says which, exactly as it does for a DCS
+ * command and its parameters -- only the widths differ.
+ */
+static void write_reg(uint8_t reg, uint16_t value) {
+    uint8_t idx[2], val[2];
+
+    idx[0] = 0x00;                 idx[1] = reg;
+    val[0] = (uint8_t) (value >> 8); val[1] = (uint8_t) value;
+    write_cmd_bytes(idx, 2);
+    write_data(val, 2);
+}
+
+/*
+ * FOUR REGISTERS FOR THE WINDOW, AND TWO MORE FOR WHERE TO START.
+ *
+ * A DCS part folds the two together: CASET/RASET define the rectangle and RAMWR resets
+ * the counter to its corner. Here the window (0x36-0x39) and the address counter
+ * (0x20/0x21) are separate, and the counter must be set AFTER the window -- setting it
+ * first and then narrowing the window leaves it outside, and the first pixels land
+ * somewhere else. That is the ordering bug this part is known for.
+ *
+ * Ends before starts, which is the order the datasheet uses and is not arbitrary: the
+ * chip latches the pair.
+ */
+static void set_window(int x, int y, int w, int h) {
+    int x0 = x + PANEL_COL_OFFSET, x1 = x0 + w - 1;
+    int y0 = y + PANEL_ROW_OFFSET, y1 = y0 + h - 1;
+
+    write_reg(R9225_WIN_X_END,   (uint16_t) x1);
+    write_reg(R9225_WIN_X_START, (uint16_t) x0);
+    write_reg(R9225_WIN_Y_END,   (uint16_t) y1);
+    write_reg(R9225_WIN_Y_START, (uint16_t) y0);
+
+    write_reg(R9225_RAM_ADDR_X, (uint16_t) x0);
+    write_reg(R9225_RAM_ADDR_Y, (uint16_t) y0);
+
+    /* Pixels follow as data for this register until the next command. */
+    {
+        uint8_t idx[2];
+        idx[0] = 0x00; idx[1] = R9225_GRAM_WRITE;
+        write_cmd_bytes(idx, 2);
+    }
+}
+#else
 static void set_window(int x, int y, int w, int h) {
     uint8_t buf[4];
     int x0 = x + PANEL_COL_OFFSET, x1 = x0 + w - 1;
@@ -298,6 +398,7 @@ static void set_window(int x, int y, int w, int h) {
 
     write_cmd(CMD_RAMWR);
 }
+#endif
 
 /* Send `n` pixels by DMA, waiting for the previous transfer to finish first. */
 static void blit(const uint16_t *px, size_t n) {
@@ -360,6 +461,28 @@ static void blit(const uint16_t *px, size_t n) {
 #define PANEL_NAME    "ILI9341"
 #define PANEL_MADCTL  0x48      /* portrait, BGR */
 #define PANEL_INVERT  0
+#elif defined(VKVM_PANEL_ILI9225)
+/*
+ * THE ONE PART HERE THAT IS NOT MIPI DCS.
+ *
+ * The other three take a command byte and then its parameters. An ILI9225 takes a 16-bit
+ * REGISTER INDEX and then a 16-bit VALUE, both with DC marking which is which, and it has
+ * no MADCTL: orientation, colour order and the address-counter direction all live in the
+ * entry mode register. So write_reg/set_window below are a second command path rather
+ * than a variant of the first, and PANEL_MADCTL is deliberately absent -- a value there
+ * would be silently meaningless.
+ *
+ * ILI9225_ENTRY is that register's value. 0x1000 is BGR, which these modules almost
+ * always are; 0x0030 makes the counter advance horizontally then vertically, matching the
+ * order blit() streams pixels in. Change ENTRY, not MADCTL, if red and blue are swapped.
+ */
+#define PANEL_NAME    "ILI9225"
+#define PANEL_INVERT  0
+#ifndef ILI9225_ENTRY
+#define ILI9225_ENTRY 0x1030
+#endif
+
+
 #elif defined(VKVM_PANEL_ST7735S)
 /*
  * An ST7735S module is BGR far more often than not, and is TN rather than IPS, so it is
@@ -382,8 +505,13 @@ static void blit(const uint16_t *px, size_t n) {
 #endif
 
 void vkvm_lcd_init(void) {
+#if !defined(VKVM_PANEL_ILI9225)
+    /* Not declared for the ILI9225: it has neither COLMOD nor MADCTL, and a variable
+     * named after a register the part does not have would be a lie the compiler cannot
+     * catch. Colour depth and orientation are both in its entry mode register. */
     static const uint8_t colmod = 0x55;     /* 16 bits per pixel */
     static const uint8_t madctl = PANEL_MADCTL;
+#endif
 
     spi_init(VKVM_LCD_SPI, PANEL_BAUD);
     gpio_set_function(VKVM_PIN_LCD_SCK,  GPIO_FUNC_SPI);
@@ -467,6 +595,61 @@ void vkvm_lcd_init(void) {
     gpio_put(VKVM_PIN_LCD_RST, 1);
     sleep_ms(50);
 
+#if defined(VKVM_PANEL_ILI9225)
+    /*
+     * POWER FIRST, THEN THE PANEL, THEN THE DISPLAY. NOT ONE SEQUENCE THAT CAN BE REORDERED.
+     *
+     * The rails have to settle before the driver is told to scan, which is what the two
+     * sleeps below are for -- they are not padding. An ILI9225 brought up out of order
+     * comes back as a white screen or as nothing, with no error anywhere, because there is
+     * no readback on this bus.
+     *
+     * THE VALUES ARE THE DATASHEET'S DEFAULTS AND THEY WORK -- confirmed on hardware
+     * 2026-09-15, a Pico 2 driving a 176x220 module with PlanetJump playable at 32 MHz.
+     * They were written with no panel to try them on, so this sequence coming up first
+     * time is as much luck as care.
+     *
+     * If a DIFFERENT module stays dark, the power block is still where to look first: it
+     * is the part that varies between modules. The register layout does not.
+     */
+    write_reg(R9225_POWER1, 0x0000);        /* all power blocks off while we set up */
+    write_reg(R9225_POWER2, 0x0000);
+    write_reg(R9225_POWER3, 0x0000);
+    write_reg(R9225_POWER4, 0x0000);
+    write_reg(R9225_POWER5, 0x0000);
+    sleep_ms(40);
+
+    write_reg(R9225_POWER2, 0x0018);
+    write_reg(R9225_POWER3, 0x6121);
+    write_reg(R9225_POWER4, 0x006F);
+    write_reg(R9225_POWER5, 0x495F);
+    write_reg(R9225_POWER1, 0x0800);
+    sleep_ms(10);
+    write_reg(R9225_POWER2, 0x103B);
+    sleep_ms(50);
+
+    write_reg(R9225_DRIVER_OUTPUT,  0x011C);   /* 220 lines, scan direction */
+    write_reg(R9225_LCD_AC,         0x0100);
+    write_reg(R9225_ENTRY_MODE,     ILI9225_ENTRY);
+    write_reg(R9225_DISP_CTRL,      0x0000);   /* display off until the RAM is set up */
+    write_reg(R9225_BLANK_PERIOD,   0x0808);
+    write_reg(R9225_FRAME_CYCLE,    0x1100);
+    write_reg(R9225_INTERFACE_CTRL, 0x0000);
+    write_reg(R9225_OSC_CTRL,       0x0D01);
+    write_reg(R9225_VSCROLL_END,    0x0000);
+    write_reg(R9225_VSCROLL_START,  0x0000);
+    write_reg(R9225_VSCROLL_POS,    0x0000);
+    write_reg(R9225_PARTIAL1_POS,   (uint16_t) (PANEL_HEIGHT - 1));
+    write_reg(R9225_PARTIAL1_START, 0x0000);
+    write_reg(R9225_GATE_SCAN,      0x0000);
+
+    /* The whole panel, so that vkvm_lcd_clear below has somewhere to write. */
+    set_window(0, 0, PANEL_WIDTH, PANEL_HEIGHT);
+
+    sleep_ms(50);
+    write_reg(R9225_DISP_CTRL, 0x1017);        /* display on */
+    sleep_ms(50);
+#else
     write_cmd(CMD_SWRESET);
     sleep_ms(150);
     write_cmd(CMD_SLPOUT);
@@ -495,6 +678,7 @@ void vkvm_lcd_init(void) {
 #endif
     write_cmd(CMD_DISPON);
     sleep_ms(120);
+#endif
 
     /*
      * A KNOB, NOT A FIX. Zero by default.
