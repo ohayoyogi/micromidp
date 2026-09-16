@@ -223,6 +223,31 @@ esp /work/pcsl \
           NETWORK_MODULE=javacall FILE_MODULE=javacall"
 ln -sfn javacall_xtensa "$PM/build-pcsl-esp32s3/javacall_c" 2>/dev/null || true
 
+#
+# THE HOST PREVERIFIER HAS TO BE IN THE TREE BEFORE romgen, NOT AFTER IT.
+#
+# Same as scripts/build-phoneme-rp2350.sh, and for the same reason: CLDC's _loopgen wants a
+# preverifier built for the MACHINE DOING THE BUILDING, from inside the source tree at
+# build/share/bin/<host_os>_<host_arch>/. phoneME ships that binary for i386, arm and sparc
+# and for nothing since, so on any other host romgen stops with
+#
+#     No rule to make target '.../cldc/build/share/bin/linux_<arch>/preverify'
+#
+# The copy further down fills in the dist directory, which is a different file for a
+# different consumer and happens too late to help here.
+#
+HOST_ARCH=$(case "$(uname -m)" in
+            i[3-6]86|i86pc) echo i386 ;;
+            sparc*|sun4u)   echo sparc ;;
+            *)              uname -m ;;
+            esac)
+HOST_BIN="$PM/cldc/build/share/bin/linux_$HOST_ARCH"
+if [ ! -x "$HOST_BIN/preverify" ]; then
+    echo "=== host preverifier for linux_$HOST_ARCH ==="
+    mkdir -p "$HOST_BIN"
+    cp "$("$ROOT/scripts/build-host-preverifier.sh")" "$HOST_BIN/preverify"
+fi
+
 echo
 echo "=== 3/4 CLDC: host generators, then the Xtensa target ==="
 ( cd "$PM/cldc/build/javacall_esp32s3" && \
