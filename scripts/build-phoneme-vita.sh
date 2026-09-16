@@ -97,6 +97,31 @@ echo "=== 3/5 CLDC: host tools, then the Vita target ==="
 # The generators, on the host. armhf so that the container can run them with the mounts
 # above, and so that the word size matches the target -- a 64-bit romgen would need the
 # CROSS_GENERATOR path and its own set of corrections.
+#
+# THE HOST PREVERIFIER HAS TO BE IN THE TREE BEFORE romgen, NOT AFTER IT.
+#
+# Same as scripts/build-phoneme-rp2350.sh, and for the same reason: CLDC's _loopgen wants a
+# preverifier built for the MACHINE DOING THE BUILDING, from inside the source tree at
+# build/share/bin/<host_os>_<host_arch>/. phoneME ships that binary for i386, arm and sparc
+# and for nothing since, so on any other host romgen stops with
+#
+#     No rule to make target '.../cldc/build/share/bin/linux_<arch>/preverify'
+#
+# The copy further down fills in the dist directory, which is a different file for a
+# different consumer and happens too late to help here.
+#
+HOST_ARCH=$(case "$(uname -m)" in
+            i[3-6]86|i86pc) echo i386 ;;
+            sparc*|sun4u)   echo sparc ;;
+            *)              uname -m ;;
+            esac)
+HOST_BIN="$PM/cldc/build/share/bin/linux_$HOST_ARCH"
+if [ ! -x "$HOST_BIN/preverify" ]; then
+    echo "=== host preverifier for linux_$HOST_ARCH ==="
+    mkdir -p "$HOST_BIN"
+    cp "$("$ROOT/scripts/build-host-preverifier.sh")" "$HOST_BIN/preverify"
+fi
+
 ( cd "$PM/cldc/build/javacall_vita" && \
   JVMWorkSpace="$PM/cldc" JVMBuildSpace="$CLDC_BUILD" \
   PCSL_OUTPUT_DIR="$PM/build-pcsl-vita" \
