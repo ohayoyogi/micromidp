@@ -63,6 +63,24 @@ public class HangMIDlet extends MIDlet implements Runnable {
         }
         screen.left = 0;
         screen.repaint();
+        /*
+         * serviceRepaints(), and it is the difference between this screen saying STOPPED and
+         * this screen lying.
+         *
+         * repaint() only REQUESTS a paint; the event thread does it. Every repaint in the
+         * countdown above lands because a sleep(1000) follows it and gives that thread its
+         * turn. This one has no turn after it -- the next statement never returns -- so the
+         * request sits in the queue for ever and the glass keeps showing "stopping in 1".
+         *
+         * That was the state the first hardware run came back in, and it is the worst
+         * possible one for this MIDlet: the board had done exactly what it promised, and
+         * the only channel a person without a serial cable can read said it had not got
+         * there yet.
+         *
+         * serviceRepaints() blocks until the pending paint has been serviced, which is the
+         * one thing that must happen before this thread stops co-operating.
+         */
+        screen.serviceRepaints();
         System.out.println("[hang] stopping the VM now. The LED should keep breathing.");
 
         /*
