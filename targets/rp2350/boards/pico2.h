@@ -176,12 +176,29 @@
  *
  * A board built without audio keeps the old figures, because without those 44KB they fit.
  */
+/*
+ * GUARDED, so that -DVKVM_HEAP_KB on the command line actually wins.
+ *
+ * Without the #ifndef the board header REDEFINES whatever the build passed, and the only
+ * sign is a "VKVM_HEAP_KB redefined" warning in a log nobody reads. An image built to test
+ * a 288KB pool then runs a 240KB one and reports the answer to a question that was never
+ * asked -- which is exactly what happened while measuring StarRaid.
+ *
+ * rp2350b-mini-a.h had this right and the others did not.
+ */
+#ifndef VKVM_HEAP_KB
 #if VKVM_HAS_AUDIO
 #define VKVM_HEAP_KB        208
-#define VKVM_POOL_KB        240
 #else
 #define VKVM_HEAP_KB        256
+#endif
+#endif
+#ifndef VKVM_POOL_KB
+#if VKVM_HAS_AUDIO
+#define VKVM_POOL_KB        240
+#else
 #define VKVM_POOL_KB        288
+#endif
 #endif
 
 #endif /* VKVM_BOARD_PICO2_H */
