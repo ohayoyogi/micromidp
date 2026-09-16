@@ -221,6 +221,19 @@ if(VKVM_PANEL_BAUD)
     message(STATUS "micromidp: panel SPI ${VKVM_PANEL_BAUD} Hz")
 endif()
 
+#
+# 180 degrees, for a module whose glass is mounted the other way round.
+#
+# It is a property of the MODULE -- two panels with the same controller can disagree -- so
+# it belongs on the command line beside VKVM_PANEL rather than in a board file. Done in the
+# controller, which costs nothing; see the note in src/panel.c for why not in the transfer.
+#
+option(VKVM_PANEL_FLIP "Rotate the picture 180 degrees in the controller" OFF)
+if(VKVM_PANEL_FLIP)
+    target_compile_definitions(micromidp PRIVATE VKVM_PANEL_FLIP=1)
+    message(STATUS "micromidp: panel flipped 180 degrees")
+endif()
+
 set(VKVM_PANEL_W "" CACHE STRING "Visible panel width (blank = the controller's)")
 set(VKVM_PANEL_H "" CACHE STRING "Visible panel height (blank = the controller's)")
 set(VKVM_PANEL_COL_OFFSET "" CACHE STRING "Where the glass starts inside the controller, X")

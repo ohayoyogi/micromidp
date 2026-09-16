@@ -75,6 +75,9 @@ fi
 if [ "${VKVM_PANEL_STAGE:-1}" = "0" ]; then
     CMAKE_ARGS+=(-DVKVM_PANEL_STAGE=OFF)
 fi
+if [ -n "${VKVM_PANEL_FLIP:-}" ]; then
+    CMAKE_ARGS+=(-DVKVM_PANEL_FLIP=ON)
+fi
 if [ -n "${VKVM_SCREEN:-}" ]; then
     CMAKE_ARGS+=(-DVKVM_SCREEN="$VKVM_SCREEN")
 fi
