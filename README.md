@@ -23,6 +23,7 @@ KDDI/EZplus（`.kjx`）とDoJaは未対応です。音声の対応範囲・ネ�
 |---|---|---|
 | PCで画面を見て操作する | **[Windowsで試す](docs/WINDOWS.md)** | Hello MIDletの表示とキー入力 |
 | Linuxで起動・描画を検証する | [Linuxスタック](docs/LINUX.md) → [検証フロントエンド](targets/libretro/README.md) | ヘッドレス実行。対話操作とは別 |
+| 何を買えばいいか知る | **[部品表](docs/PARTS.md)** | 段ごとの部品、代替できるモジュール、買ってはいけないもの |
 | マイコンで動かす | **[基板を選んでセットアップ](docs/SETUP.md)** | 配線・ビルド・書き込み |
 | PS Vitaで動かす | [libretroコアのビルド](targets/libretro/README.md) | RetroArchに組み込むVPK |
 | MIDletを作る | [MIDlet開発環境](docs/MIDLET-DEVELOPMENT.md) | コンパイル・preverify・JAR生成 |
