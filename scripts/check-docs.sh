@@ -36,6 +36,25 @@ blue() { printf '\033[1m%s\033[0m\n' "$1"; }
 fail=0
 
 PHONEME_BASE=5a13f65cff07b2211b7b867c51ada4bb9c7d4f32
+
+#
+# WITHOUT THE BASE COMMIT THIS SCRIPT CHECKS NOTHING, AND USED TO SAY NOTHING.
+#
+# Every document it examines comes from `git diff <base>`. In a shallow clone that commit is
+# absent, the diff fails, DOCS comes back empty, and the loop below iterates over no files --
+# so the script prints "(無し)" and exits 0 having looked at zero documents. That is what CI
+# did on every run after the history was replaced: green, and blind.
+#
+# A check that reports success without checking is worse than one that fails, so it now
+# refuses. The fix is on the checkout, not here: see fetch-depth in .github/workflows/.
+#
+if ! git cat-file -e "$PHONEME_BASE" 2>/dev/null; then
+    echo "check-docs: phoneME の基点コミット $PHONEME_BASE がこのクローンにありません。" >&2
+    echo "  この検査は基点との差分から対象文書を選ぶので、無いと 1 件も見ないまま成功します。" >&2
+    echo "  CI なら actions/checkout に fetch-depth: 0 を、手元なら git fetch --unshallow を。" >&2
+    exit 1
+fi
+
 DOCS=$(git diff --name-only --diff-filter=AM "$PHONEME_BASE" -- '*.md')
 
 #

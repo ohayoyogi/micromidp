@@ -33,11 +33,24 @@ def tracked(root):
 
 
 def upstream_files(root):
-    """Files inherited from the fixed phoneME base are source, fixtures, or legal assets."""
-    out = subprocess.run(
+    """Files inherited from the fixed phoneME base are source, fixtures, or legal assets.
+
+    A missing base commit is reported rather than raised. check=True turned it into a
+    CalledProcessError naming a SHA and an exit status, which says nothing about what to do
+    -- and what to do is on the checkout, not here.
+    """
+    r = subprocess.run(
         ["git", "-C", root, "ls-tree", "-r", "--name-only", PHONEME_BASE],
-        capture_output=True, text=True, check=True).stdout
-    return set(out.splitlines())
+        capture_output=True, text=True)
+    if r.returncode != 0:
+        print(f"check-artifacts: phoneME の基点コミット {PHONEME_BASE} が"
+              "このクローンにありません。", file=sys.stderr)
+        print("  この検査は基点から来たファイルを除外するので、無いと判定できません。",
+              file=sys.stderr)
+        print("  CI なら actions/checkout に fetch-depth: 0 を、"
+              "手元なら git fetch --unshallow を。", file=sys.stderr)
+        sys.exit(1)
+    return set(r.stdout.splitlines())
 
 
 def is_text(path):
