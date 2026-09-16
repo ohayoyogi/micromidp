@@ -76,6 +76,12 @@ MANIFEST="$OUT/apps.txt"
 # Built, but not installed. See content/EXCLUDE for why.
 #
 excluded() {
+    # VKVM_CONTENT_INCLUDE overrides the file, so that a jar which is excluded for good
+    # reasons -- content/EXCLUDE has one that hangs the machine -- can still be put on a
+    # board for one build without editing a tracked file and remembering to edit it back.
+    case " ${VKVM_CONTENT_INCLUDE:-} " in
+        *" $1 "*) return 1 ;;
+    esac
     [ -f "$HERE/content/EXCLUDE" ] || return 1
     grep -vE '^[[:space:]]*(#|$)' "$HERE/content/EXCLUDE" |
         awk -v j="$1" '$1 == j { found = 1 } END { exit !found }'
