@@ -134,6 +134,40 @@ run "$PM/pcsl" \
           NETWORK_MODULE=javacall FILE_MODULE=javacall"
 ln -sfn javacall_armthumb "$PM/build-pcsl-rp2350/javacall_c" 2>/dev/null || true
 
+#
+# THE HOST PREVERIFIER HAS TO BE IN THE TREE BEFORE romgen, NOT AFTER IT.
+#
+# CLDC's _loopgen step needs a preverifier built for the MACHINE DOING THE BUILDING, and it
+# looks for it inside the source tree at build/share/bin/<host_os>_<host_arch>/. phoneME
+# ships that binary for the hosts it shipped for -- i386, arm, sparc -- and for nothing
+# since. On anything else the build stops with
+#
+#     No rule to make target '.../cldc/build/share/bin/linux_x86_64/preverify'
+#
+# which names a file nobody deleted and does not mention the preverifier it wants built.
+#
+# THIS WAS HIDDEN UNTIL THE SOURCES WERE TRACKED. While phoneME lived in an ignored
+# vendor/ directory, a preverify left there by an earlier build stayed put and satisfied
+# the rule for ever after. A clean clone never had it -- which is exactly the kind of thing
+# tracking the sources was meant to expose, and it did, on the first CI run.
+#
+# The name is the build's own: host_os is hardcoded "linux" in the .cfg and host_arch is
+# `uname -m` with three special cases, all of which map to names phoneME does ship. So the
+# only ones that need this are the machines the archExpr passes through unchanged --
+# x86_64 and aarch64 today.
+#
+HOST_ARCH=$(case "$(uname -m)" in
+            i[3-6]86|i86pc) echo i386 ;;
+            sparc*|sun4u)   echo sparc ;;
+            *)              uname -m ;;
+            esac)
+HOST_BIN="$PM/cldc/build/share/bin/linux_$HOST_ARCH"
+if [ ! -x "$HOST_BIN/preverify" ]; then
+    echo "=== host preverifier for linux_$HOST_ARCH ==="
+    mkdir -p "$HOST_BIN"
+    cp "$("$HERE/scripts/build-host-preverifier.sh")" "$HOST_BIN/preverify"
+fi
+
 echo
 echo "=== 3/4 CLDC: host generators (armhf), then the RP2350 target ==="
 run "$PM/cldc/build/javacall_rp2350" \
