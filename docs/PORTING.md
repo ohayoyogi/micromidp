@@ -61,7 +61,7 @@ targets                  esp32s3  libretro                                  rp23
 
 | 場所 | 中身 | 目安 |
 |---|---|---|
-| `javacall/configuration/<名前>/` | ビルド設定 3 ファイル。**OS があるなら `hosted` を再利用** | 約 160 行 |
+| `javacall/configuration/<名前>/` | ビルド設定 3 ファイル。**ターゲット 1 つにつき 1 つ作る** | 約 160 行 |
 | `cldc/build/javacall_<名前>/`、`pcsl/` | phoneME 側の設定 | 約 200 行 |
 | `targets/<名前>/` | 「入れ物」（画面・入力・保存を実際の周辺機器に繋ぐ） | **ここが本体** |
 | `targets/common/` | **全ターゲット共有。**`vkvm_ams.c` が MIDP の起こしかたを持つ | 書かない |
@@ -70,6 +70,39 @@ targets                  esp32s3  libretro                                  rp23
 **`javacall/implementation/` は基本的に触りません。** 触るとしたら、
 そのターゲットに無いもの（スレッド、`dirent`、フレームバッファ）を条件で外すときだけで、
 既存の例が `VKVM_NO_THREADS` / `VKVM_NO_DIRENT` / `VKVM_NO_FRAMEBUFFER` です。
+
+### ★ 2 つのディレクトリは別の軸で分かれている
+
+| | 単位 | 誰が増やすか |
+|---|---|---|
+| `javacall/configuration/` | **ターゲット 1 つ** | 新しい機種を足すとき |
+| `javacall/implementation/` | **能力 1 つ** | 新しい機能を書くとき |
+
+`implementation/common/` と `implementation/midp/` は、linux・vita・rp2350・esp32s3 が
+**そのまま共有しています**。機種名でディレクトリを増やす場所ではありません。
+
+**この 2 つを取り違えると、定義したフラグが読まれないまま静かに無視されます。**
+`VKVM_NO_FRAMEBUFFER` を `targets/libretro/Makefile` に書いた例があります（#77）。
+libretro の関心事に見えますが、`implementation/common/` を建てているのは
+**各ターゲットの javacall ビルド**であって frontend の Makefile ではないので、
+定義はフラグが読まれる場所に届きませんでした。**フラグは何も言わずに無効になり**、
+Vita のビルドは `<linux/fb.h>` で失敗し続けました。
+
+**`implementation/` の下のファイルを条件で外すフラグは、必ず
+`configuration/<ターゲット>/environment.gmk` に書きます。**
+
+### frontend は軸ではない
+
+**libretro・runMidlet・Windows フロントエンドは `configuration/` に現れません。**
+どれを建てるかは javacall より上、どの実行形をリンクするかで決まります。
+Linux では libretro コアと runMidlet が**同じ `build/linux/<arch>/` を消費します**。
+
+いま `configuration/` にあるものが全てではありません。たとえば **win32 で libretro
+コアを出す**なら、足すのは `configuration/libretro/` ではなく
+**`configuration/win32/`** です（そしてそれは Windows の単体フロントエンドとも共有されます）。
+その際に書くことになるのは `implementation/common/` の POSIX 依存を外す条件で、
+現状の依存は `file.c` 4 箇所・`present_fb.c` 5 箇所・`dir.c` 2 箇所・`events.c` 1 箇所、
+残る 8 ファイルは依存なしです。**仕組みは上の `VKVM_NO_*` と同じで、新しい軸は要りません。**
 
 ## phoneME 側に足すファイル
 
