@@ -24,8 +24,10 @@ echo
 bash "$HERE/scripts/check-docs.sh"; docs=$?
 echo
 bash "$HERE/scripts/check-features.sh"; feats=$?
+bash "$HERE/scripts/check-options.sh"; opts=$?
+
 bash "$HERE/scripts/check-targets.sh"
 
 # Only the document check fails the run. Target asymmetry is reported, not enforced: some
 # of it is correct and permanent, and a check that cries wolf gets silenced.
-exit $(( docs || pins || arts || feats ))
+exit $(( docs || pins || arts || feats || opts ))
