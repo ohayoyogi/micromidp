@@ -91,11 +91,36 @@ Vita のビルドは `<linux/fb.h>` で失敗し続けました。
 **`implementation/` の下のファイルを条件で外すフラグは、必ず
 `configuration/<ターゲット>/environment.gmk` に書きます。**
 
-### frontend は軸ではない
+### frontend が軸にならないのは、slave mode を選んでいるから
 
 **libretro・runMidlet・Windows フロントエンドは `configuration/` に現れません。**
-どれを建てるかは javacall より上、どの実行形をリンクするかで決まります。
 Linux では libretro コアと runMidlet が**同じ `build/linux/<arch>/` を消費します**。
+
+**ただしこれは自動的に成り立っているのではありません。**
+メインループを誰が所有するかは、れっきとした javacall の設定です:
+
+```sh
+SUBSYSTEM_EVENTS_MODULES=slave_mode    # 5 ターゲット全部がこれ
+```
+
+`javacall/build/common.gmk:102` がこれを見て、`implementation/share/events/events_slave_mode.c`
+を**各ターゲット自身の `events.c` と差し替えます**（`FILTER_OBJECTS+=events.obj`）。
+つまり **master mode を選んだターゲットがあれば、frontend の違いは javacall まで届きます。**
+
+**slave mode は「VM がループを所有しない」形です。** `javanotify_vm_timeslice()` が
+1 スライス実行して戻り、次にいつ呼べばよいかを返します。だから
+
+- libretro コアは `retro_run` から 1 回呼ぶ（`targets/libretro/src/libretro_core.c` 冒頭）
+- runMidlet は自分のループから呼ぶ
+
+というだけの違いになり、**ループは `targets/` の中に閉じます。**
+**ループの持ちかたが frontend ごとに違うことと、それが javacall に届くかどうかは別の話で、
+届かないようにしているのが slave mode です。**
+
+**したがって新しい frontend を足すときに確認すべきは「slave mode で回せるか」です。**
+回せるなら `configuration/` に足すものはありません。回せないなら、それは
+`configuration/` の新項目ではなく**まず設計の再検討**です（master mode は
+このツリーでどのターゲットも使っておらず、実績がありません）。
 
 いま `configuration/` にあるものが全てではありません。たとえば **win32 で libretro
 コアを出す**なら、足すのは `configuration/libretro/` ではなく
