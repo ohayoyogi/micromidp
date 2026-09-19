@@ -15,6 +15,41 @@ scripts/check.sh
 変更に関係するビルド・動作確認も行い、実行環境と確認範囲を変更の説明に記載してください。
 ビルド成功、起動、描画、入力、実機確認は区別します。
 
+### 「何も変えていない」を確かめるとき
+
+**バイナリのmd5比較は使えません。このビルドは再現可能ではありません。**
+同じツリーを2回ビルドすると、romizeされたROMイメージ（`.data.rel.ro`）の中の
+5バイトと、それを元に計算されるGNU build-idの20バイトが変化します。
+差分を見つけても、それが変更によるものとは限りません。
+
+振る舞いを変えない変更（設定の分割、ディレクトリの改名など）では、
+**構造を比較します**。
+
+```sh
+# 基準は「変更前のツリーを今ビルドしたもの」であること。
+# build/ に残っている成果物は古いコミットのものかもしれません。
+git stash -u && git checkout main
+scripts/build-phoneme-linux.sh && cp build/linux/armhf/midp/bin/arm/runMidlet /tmp/before
+git checkout - && git stash pop
+scripts/build-phoneme-linux.sh
+B=build/linux/armhf/midp/bin/arm/runMidlet
+
+ls -l /tmp/before $B | awk '{print $5}'                    # サイズ
+diff <(arm-linux-gnueabihf-nm /tmp/before | awk '{print $NF}' | sort -u) \
+     <(arm-linux-gnueabihf-nm $B | awk '{print $NF}' | sort -u)          # シンボル名
+diff <(arm-linux-gnueabihf-readelf -S /tmp/before | grep -E '^ *\[') \
+     <(arm-linux-gnueabihf-readelf -S $B | grep -E '^ *\[')             # セクション
+cmp -l /tmp/before $B | wc -l                              # 25前後なら上記の非再現分
+```
+
+サイズ・シンボル・セクションが一致し、異なるバイトが25前後であれば、
+振る舞いは変わっていないと言えます。
+
+**基準の取り直しを省かないこと。** `build/` に残っていたバイナリを基準にして
+`.text`が432バイト増えた差分を追い、原因が自分の変更ではなく
+「基準が古いコミットのものだった」と判明した例があります。
+シンボル名を比較すれば一目で分かります（設定変更では新しい関数は増えません）。
+
 ## 文書を更新する
 
 - READMEは概要・主要な制約・試す入口を扱います。日英で構成と主要情報を揃えます。
