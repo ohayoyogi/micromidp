@@ -158,7 +158,11 @@ $(TARGET): $(OBJS) $(STACK_LIBS)
 	@echo "built $@ (shared)"
 else
 $(TARGET): $(OBJS)
-	$(AR) rcs $@ $(OBJS)
+	# rcsD for the same reason as the vita branch above: deterministic, so the archive
+	# carries no build time or uid. It is a no-op where ar already defaults to
+	# deterministic (this host does) and it is not a no-op everywhere -- a native build
+	# on an SBC uses that distribution's binutils, not this one's.
+	$(AR) rcsD $@ $(OBJS)
 	@echo "built $@"
 endif
 
