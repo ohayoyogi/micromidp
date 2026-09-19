@@ -26,6 +26,7 @@
  *   - Never return "no ink" as success. The caller stops falling back, and the screen
  *     loses every character including the ones that would explain why.
  */
+#include "vkvm_font.h"
 #include "vkvm_log.h"
 
 #include <psp2/pvf.h>

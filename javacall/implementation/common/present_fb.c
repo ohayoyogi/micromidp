@@ -32,9 +32,16 @@
  */
 /*
  * __vita__ used to be in this condition. It said the same thing as the flag beside it and
- * put the name of one machine in the layer that is meant to have none; the Vita build
- * defines VKVM_NO_FRAMEBUFFER for itself now (targets/libretro/Makefile). Behaviour is
- * unchanged -- the same builds compile this out as before.
+ * put the name of one machine in the layer that is meant to have none, so it was replaced
+ * by the flag -- but the flag was added to targets/libretro/Makefile, which does not
+ * compile this file. It compiles the core's own sources and links a javacall library built
+ * elsewhere. So nothing defined the flag where it was read, and the Vita build failed here
+ * on <linux/fb.h> until javacall/configuration/vita/environment.gmk set it (#77).
+ *
+ * The lesson is about this directory rather than about the Vita: implementation/common is
+ * compiled by the javacall build of every target, so a flag that guards a file here has to
+ * be set by a javacall CONFIGURATION. A frontend's own Makefile cannot reach it, however
+ * much the define looks like it belongs there.
  */
 #if defined(VKVM_NO_FRAMEBUFFER)
 
