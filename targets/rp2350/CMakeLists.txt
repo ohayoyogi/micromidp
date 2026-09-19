@@ -404,6 +404,32 @@ if(VKVM_HEAP_IN_PSRAM)
     message(STATUS "micromidp: VM heap from PSRAM")
 endif()
 
+#
+# WHICH SOURCE THIS IMAGE CAME FROM.
+#
+# Not a version: a .uf2 carries no indication of what it was built from, and this project
+# has already handed over images whose identity could only be guessed from their size. A
+# short revision in the boot log settles "is that the build I think it is" without anybody
+# having to remember.
+#
+# -dirty matters more than the hash. An image built from edited sources is the one nobody
+# can reproduce, and it is exactly the kind that gets sent to somebody with hardware.
+#
+execute_process(COMMAND git -C "${CMAKE_CURRENT_LIST_DIR}" rev-parse --short HEAD
+                OUTPUT_VARIABLE _vkvm_rev OUTPUT_STRIP_TRAILING_WHITESPACE
+                ERROR_QUIET RESULT_VARIABLE _vkvm_rev_rc)
+if(NOT _vkvm_rev_rc EQUAL 0)
+    set(_vkvm_rev "unknown")
+else()
+    execute_process(COMMAND git -C "${CMAKE_CURRENT_LIST_DIR}" status --porcelain
+                    OUTPUT_VARIABLE _vkvm_dirty ERROR_QUIET)
+    if(NOT _vkvm_dirty STREQUAL "")
+        set(_vkvm_rev "${_vkvm_rev}-dirty")
+    endif()
+endif()
+target_compile_definitions(micromidp PRIVATE VKVM_BUILD_REV="${_vkvm_rev}")
+message(STATUS "micromidp: source ${_vkvm_rev}")
+
 target_compile_definitions(micromidp PRIVATE VKVM_FLASH_KB=${VKVM_FLASH_KB})
 message(STATUS "micromidp: flash ${VKVM_FLASH_KB} KB")
 

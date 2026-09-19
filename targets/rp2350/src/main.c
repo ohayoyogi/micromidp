@@ -159,6 +159,54 @@ static int core0_stack_used(void) {
 }
 
 /*
+ * WHAT THIS IMAGE WAS BUILT WITH, PRINTED AS THE COMPILER SAW IT.
+ *
+ * Four settings in one week reached the build, or did not, without anybody noticing:
+ *
+ *   VKVM_PANEL_BAUD   deleted by its own cache entry; the board asked for 62.5 MHz and got 32
+ *   VKVM_HEAP_KB      passed on the command line and redefined by the board header
+ *   VKVM_AUDIO        added to the CMakeLists and not to the script that forwards options
+ *   PANEL_MADCTL      documented as an override, #defined unconditionally, never applied
+ *
+ * ALL FOUR WERE CAUGHT BY THE BOARD PRINTING A VALUE IT ACTUALLY HELD, and every one had
+ * already cost a hardware round trip by then. So the configuration is now reported on the
+ * way up rather than inferred from behaviour.
+ *
+ * THE VALUES ARE THE MACROS, NOT WHAT CMAKE PASSED, and that distinction is the whole
+ * point. Reporting the CMake side would have shown VKVM_HEAP_KB=256 in the exact build
+ * that ran a 208KB heap -- the header redefined it afterwards, and only the preprocessor
+ * knows who won.
+ *
+ * WHAT IS NOT HERE lives where its macros do and says so itself: the panel reports its
+ * controller, geometry and clock from panel.c once the canvas is known, and the audio its
+ * rate, slot width and block size from audio.c when the device opens. Both already carry
+ * the "[vkvm]" prefix, so grepping the log for one word still collects the lot.
+ */
+static void build_banner(void) {
+    printf("[vkvm] build: %s, source %s, %s\n",
+           VKVM_BOARD_NAME, VKVM_BUILD_REV,
+#ifdef VKVM_BOOT_AMS
+           "boot ams"
+#else
+           "boot midlet"
+#endif
+           );
+    printf("[vkvm] build: canvas %dx%d, heap %d KB, pool %d KB\n",
+           SCREEN_W, SCREEN_H, VKVM_HEAP_KB, VKVM_POOL_KB);
+    printf("[vkvm] build: flash %d KB, filesystem from %d KB\n",
+           VKVM_FLASH_KB, VKVM_FS_OFFSET / 1024);
+    /*
+     * Audio is named even when it is absent, because "no sound" is a configuration here
+     * rather than a fault -- and a silent board that says nothing about why is the one
+     * people file bugs against.
+     */
+    printf("[vkvm] build: audio %s, core 1 stack %d, stack guards %s\n",
+           VKVM_HAS_AUDIO ? "on" : "off",
+           PICO_CORE1_STACK_SIZE,
+           PICO_USE_STACK_GUARDS ? "on" : "off");
+}
+
+/*
  * The two hooks a board with no operating system owes the port. See vkvm_platform.h.
  */
 
@@ -519,6 +567,7 @@ int main(void) {
     }
 
     printf("\n[vkvm] phoneME on RP2350 -- stdout milestone\n");
+    build_banner();
 
 #ifdef VKVM_PIN_WALK
     vkvm_pinwalk();             /* never returns */
