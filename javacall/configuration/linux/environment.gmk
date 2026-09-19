@@ -15,6 +15,11 @@
 # target while being named for a property -- the only directory here that did not say which
 # target it served.
 #
+# THIS DIRECTORY IS A JAVACALL PORT, not "the linux product". A port is defined by what the OS
+# and the toolchain provide, and it may only justify itself by those; the moment it reasons
+# about what some frontend will do at run time it stops being usable by another one. That is
+# why one port serves both the standalone runMidlet and the libretro core.
+#
 # WHAT THE DIRECTORIES DIVIDE BY, since this is easy to get wrong in a project that has both
 # an OS axis and a frontend axis:
 #

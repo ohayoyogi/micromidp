@@ -17,44 +17,15 @@ scripts/check.sh
 
 ### 「何も変えていない」を確かめるとき
 
-**このビルドは再現可能ではありません。** 同じツリーを2回ビルドすると、
-romizeされたROMイメージ（`.data.rel.ro`）の中の5バイトと、それを元に計算される
-GNU build-idの20バイトが変化します。
-
-**使えなくなるのは「md5が一致 ⇒ 影響が無かった」の向きだけです。** 逆向きの
-「md5が変わらない ⇒ 建て直されていない」はむしろ強くなります。建て直せば
-必ず変わるはずだからです。ビルドスクリプトのガード
-（`build-phoneme-linux.sh`のsha256、`build-rp2350.sh`の`-newer`、
-`targets/libretro/Makefile`のフラグスタンプ）は**入力**か**生成したテキスト**を
-比較しており、ここには影響されません。そのまま信頼してください。
-
-振る舞いを変えない変更（設定の分割、ディレクトリの改名など）では、
-**構造を比較します**。
-
 ```sh
-# 基準は「変更前のツリーを今ビルドしたもの」であること。
-# build/ に残っている成果物は古いコミットのものかもしれません。
-git stash -u && git checkout main
-scripts/build-phoneme-linux.sh && cp build/linux/armhf/midp/bin/arm/runMidlet /tmp/before
-git checkout - && git stash pop
-scripts/build-phoneme-linux.sh
-B=build/linux/armhf/midp/bin/arm/runMidlet
-
-ls -l /tmp/before $B | awk '{print $5}'                    # サイズ
-diff <(arm-linux-gnueabihf-nm /tmp/before | awk '{print $NF}' | sort -u) \
-     <(arm-linux-gnueabihf-nm $B | awk '{print $NF}' | sort -u)          # シンボル名
-diff <(arm-linux-gnueabihf-readelf -S /tmp/before | grep -E '^ *\[') \
-     <(arm-linux-gnueabihf-readelf -S $B | grep -E '^ *\[')             # セクション
-cmp -l /tmp/before $B | wc -l                              # 25前後なら上記の非再現分
+scripts/compare-builds.sh <before> <after>
 ```
 
-サイズ・シンボル・セクションが一致し、異なるバイトが25前後であれば、
-振る舞いは変わっていないと言えます。
+**IDENTICAL / EQUIVALENT / DIFFERENT** を返します。設定の分割や改名のように
+「何も変えないことが価値」の変更では、これがいちばん安く強い検査です。
 
-**基準の取り直しを省かないこと。** `build/` に残っていたバイナリを基準にして
-`.text`が432バイト増えた差分を追い、原因が自分の変更ではなく
-「基準が古いコミットのものだった」と判明した例があります。
-シンボル名を比較すれば一目で分かります（設定変更では新しい関数は増えません）。
+**基準は `build/` に残っているものではなく、変更前のツリーを今ビルドしたものです。**
+手順・判定の意味・既知の非決定要因は **[ビルド成果物を比較する](docs/BUILD-COMPARISON.md)**。
 
 ## 文書を更新する
 

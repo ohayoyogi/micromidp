@@ -61,7 +61,7 @@ targets                  esp32s3  libretro                                  rp23
 
 | 場所 | 中身 | 目安 |
 |---|---|---|
-| `javacall/configuration/<名前>/` | ビルド設定 3 ファイル。**ターゲット 1 つにつき 1 つ作る** | 約 160 行 |
+| `javacall/configuration/<名前>/` | **javacall の port**。ターゲット 1 つにつき 1 つ作る | 約 160 行 |
 | `cldc/build/javacall_<名前>/`、`pcsl/` | phoneME 側の設定 | 約 200 行 |
 | `targets/<名前>/` | 「入れ物」（画面・入力・保存を実際の周辺機器に繋ぐ） | **ここが本体** |
 | `targets/common/` | **全ターゲット共有。**`vkvm_ams.c` が MIDP の起こしかたを持つ | 書かない |
@@ -73,9 +73,25 @@ targets                  esp32s3  libretro                                  rp23
 
 ### ★ 2 つのディレクトリは別の軸で分かれている
 
+**`javacall/configuration/<名前>/` が表すのは「javacall の port」です。**
+「その OS 向けの製品」ではありません。**この区別がこのレイヤーの全てです。**
+
+port とは **OS とツールチェーンが何を提供するか**で決まるものです。だから
+port は **frontend を知りません** — 同じ port から runMidlet も libretro コアも出ます。
+
+**port は、OS とツールチェーンが提供するものだけで自分を正当化できます。**
+実行時に frontend が何をするかを根拠に何かを決めた時点で、その port は
+別の frontend から使えなくなります。実例が `configuration/vita` の
+`-DVKVM_NO_FRAMEBUFFER` で、一度「libretro コアが自前の sink を入れるから安全」と
+書かれていました。正しい理由は **VitaSDK に `linux/fb.h` も `sys/mman.h` も無いから
+コンパイルできない**という、ツールチェーンの事実だけです。
+Linux はその区別が効く側で、**`/dev/fb0` を持つので `present_fb.c` を普通に建て、
+libretro コアは実行時に sink を差し替えます。同じ port・2 つの frontend・フラグ不要。**
+実行時の理由を許していたら、Linux はどちらかを選ばされていました。
+
 | | 単位 | 誰が増やすか |
 |---|---|---|
-| `javacall/configuration/` | **ターゲット 1 つ** | 新しい機種を足すとき |
+| `javacall/configuration/` | **port 1 つ**（= ターゲット 1 つ） | 新しい機種を足すとき |
 | `javacall/implementation/` | **能力 1 つ** | 新しい機能を書くとき |
 
 `implementation/common/` と `implementation/midp/` は、linux・vita・rp2350・esp32s3 が
