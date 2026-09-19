@@ -61,10 +61,21 @@ JSR_LIST = COMMON VKVM_MIDP MIDP JSR_120 VKVM_JSR135 JSR_135 JSR_177 JSR_211
 # stand. A Vita build gets its own once there is something to say that differs.
 JAVACALL_PLATFORM_DEFS_DIR=$(JAVACALL_DIR)/implementation/linux_x86
 
-# No /dev/fb0 and no <sys/mman.h>: VitaSDK ships neither, and present_fb.c in
-# implementation/common needs both. The libretro core installs its own sink, so the
-# default presenter is never reached; compiling it out leaves vkvm_fb_present defined as
-# a no-op and lcd.c needs no target-specific branch.
+# present_fb.c in implementation/common includes <linux/fb.h> and <sys/mman.h>, and
+# VitaSDK has neither header (checked, not assumed). It therefore cannot compile here, and
+# that is the whole justification for this line -- a fact about the toolchain, nothing else.
+#
+# NOT A REASON: "the libretro core installs its own sink anyway". That is true and it does
+# not belong in this file. A configuration directory is a javacall PORT, and a port may
+# only justify itself by what the OS and toolchain provide; the moment it reasons about
+# what some frontend will do at run time, the port stops being reusable by another one.
+# Linux is the case in point -- it HAS /dev/fb0, so present_fb.c is compiled in there and
+# the libretro core simply overrides the sink at run time. Same port, two frontends, no
+# flag. If that runtime argument had been allowed to set this flag, Linux would have had
+# to choose.
+#
+# Compiling it out leaves vkvm_fb_present defined as a no-op, so lcd.c needs no
+# target-specific branch of its own.
 #
 # THIS IS THE BUILD THAT COMPILES THAT FILE (#77). targets/libretro/Makefile also defines
 # this flag for platform=vita, which looks like the same thing and is not: the core builds
