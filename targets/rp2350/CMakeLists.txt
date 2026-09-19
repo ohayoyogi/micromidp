@@ -158,6 +158,33 @@ target_compile_definitions(micromidp PRIVATE PICO_MALLOC_PANIC=0)
 #
 # Sound. Three knobs, all of which have a working default; see src/audio.c.
 #
+#
+# WHETHER THIS FIRMWARE HAS SOUND, DECIDED HERE AND NOWHERE ELSE.
+#
+# The board header carries the default and CMake resolves it, so exactly one value reaches
+# the compiler. It matters because the answer has to be compared against the phoneME
+# libraries below: sound needs JSR-135 in libjvm.a, and the two disagreeing is not a
+# wasteful build, it is one that does not fit -- a no-audio firmware against a JSR-135
+# library is 11KB short of a 288KB pool.
+#
+set(VKVM_AUDIO "" CACHE STRING "Sound: ON or OFF. Empty = the board file's default")
+if(VKVM_AUDIO STREQUAL "")
+    # Read the board's own default rather than duplicating it here. The soft-key check
+    # below reads the same file the same way.
+    file(READ "${CMAKE_CURRENT_LIST_DIR}/boards/${VKVM_BOARD}.h" _vkvm_board_audio)
+    if(_vkvm_board_audio MATCHES "#define[ 	]+VKVM_HAS_AUDIO[ 	]+1")
+        set(_vkvm_audio 1)
+    else()
+        set(_vkvm_audio 0)
+    endif()
+elseif(VKVM_AUDIO)
+    set(_vkvm_audio 1)
+else()
+    set(_vkvm_audio 0)
+endif()
+target_compile_definitions(micromidp PRIVATE VKVM_HAS_AUDIO=${_vkvm_audio})
+message(STATUS "micromidp: audio ${_vkvm_audio}")
+
 set(VKVM_AUDIO_TONE_HZ "" CACHE STRING
     "Play this tone for ever instead of MIDlet audio. For testing an amplifier")
 if(VKVM_AUDIO_TONE_HZ)
@@ -540,6 +567,43 @@ if(VKVM_BOOT_MODE STREQUAL "ams")
         "${PME_SRC}/pcsl/types/javacall_arm_gcc"
         # Generated during the MIDP build, not in the source tree.
         "${PME_MIDP}/generated")
+endif()
+
+#
+# THE FIRMWARE AND THE LIBRARIES HAVE TO AGREE ABOUT SOUND.
+#
+# javanotify_on_media_notification only exists in libjvm.a when MIDP was built with
+# USE_JSR_135, and this port's multimedia.c calls it when VKVM_MMAPI_EVENTS is 1. The two
+# are set together by scripts/build-phoneme-rp2350.sh from VKVM_JSR135 -- and nothing has
+# ever checked that the firmware asking for sound is linked against a stack that has it.
+#
+# Getting it wrong is not a warning. An audio firmware against a library without JSR-135
+# does not link. A NO-audio firmware against a library WITH it links perfectly and then
+# does not fit: the 25KB of static RAM JSR-135 costs leaves the 288KB pool 11KB short, and
+# the board reports it as a failure to allocate, which reads as a heap that is too big
+# rather than as a stack that is the wrong one.
+#
+# nm is the honest question, asked of the actual archive about to be linked.
+#
+find_program(_vkvm_nm NAMES arm-none-eabi-nm nm)
+if(_vkvm_nm AND EXISTS "${PME_MIDP}/bin/armthumb/libjvm.a")
+    execute_process(COMMAND "${_vkvm_nm}" "${PME_MIDP}/bin/armthumb/libjvm.a"
+                    OUTPUT_VARIABLE _vkvm_syms ERROR_QUIET)
+    if(_vkvm_syms MATCHES "T javanotify_on_media_notification")
+        set(_vkvm_lib_audio 1)
+    else()
+        set(_vkvm_lib_audio 0)
+    endif()
+    if(NOT _vkvm_audio EQUAL _vkvm_lib_audio)
+        message(FATAL_ERROR
+            "this firmware is being built with audio=${_vkvm_audio} and ${PME_MIDP} was "
+            "built with JSR-135=${_vkvm_lib_audio}. They have to match.\n"
+            "  sound:    VKVM_JSR135=1 scripts/build-phoneme-rp2350.sh\n"
+            "  no sound: VKVM_JSR135=0 scripts/build-phoneme-rp2350.sh\n"
+            "and point MIDP_BUILD/JAVACALL_OUT at the matching output. A no-audio firmware "
+            "against a JSR-135 library LINKS and then runs out of memory, which is why this "
+            "is an error and not a warning.")
+    endif()
 endif()
 
 target_link_libraries(micromidp

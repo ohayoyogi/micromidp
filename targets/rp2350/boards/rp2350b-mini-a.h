@@ -220,7 +220,9 @@
  * Until then this is 0, which is a supported state and not a failure -- MIDlets play
  * everything silently (rule 6 in docs/AUDIO.md) and the board says so once at startup.
  */
+#ifndef VKVM_HAS_AUDIO
 #define VKVM_HAS_AUDIO      0
+#endif
 
 /* ---- status light ---------------------------------------------------------------- */
 /*

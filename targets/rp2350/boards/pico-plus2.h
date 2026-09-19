@@ -72,7 +72,9 @@
  *
  * NOT VERIFIED, like everything else here.
  */
+#ifndef VKVM_HAS_AUDIO
 #define VKVM_HAS_AUDIO      1
+#endif
 #define VKVM_PIN_I2S_BCLK   16
 #define VKVM_PIN_I2S_LRC    17      /* MUST be BCLK + 1 */
 #define VKVM_PIN_I2S_DIN    18

@@ -84,9 +84,17 @@ fi
 if [ -n "${VKVM_HEAP_IN_PSRAM:-}" ]; then
     CMAKE_ARGS+=(-DVKVM_HEAP_IN_PSRAM=ON)
 fi
+#
+# EVERY BUILD OPTION GOES THROUGH THIS LIST, AND FORGETTING ONE IS SILENT.
+#
+# An option missing here does not fail -- the build succeeds with the board's default and
+# reports on a configuration nobody asked for. That happened three times in one day:
+# VKVM_PANEL_BAUD, VKVM_HEAP_KB, and VKVM_AUDIO. Adding an option to the CMakeLists is
+# therefore only half of adding an option.
+#
 for v in VKVM_HEAP_KB VKVM_POOL_KB VKVM_PSRAM_DIV VKVM_BL_LEVEL \
-         VKVM_FS_OFFSET_KB VKVM_AUDIO_TONE_HZ VKVM_I2S_SLOT_BITS VKVM_I2S_BLOCK_FRAMES \
-         VKVM_PANEL_BAUD; do
+         VKVM_FS_OFFSET_KB VKVM_AUDIO VKVM_AUDIO_TONE_HZ \
+         VKVM_I2S_SLOT_BITS VKVM_I2S_BLOCK_FRAMES VKVM_PANEL_BAUD; do
     eval "val=\${$v:-}"
     if [ -n "$val" ]; then
         CMAKE_ARGS+=(-D$v="$val")

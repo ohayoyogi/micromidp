@@ -41,8 +41,10 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PM="${1:-$HERE}"
 JDK8="${JDK8:?set JDK8 to a JDK 8 install; the MIDP sources need -source 1.3 -target 1.1, which only javac 8 still accepts}"
-CLDC_BUILD="${CLDC_BUILD:-/tmp/build-cldc-rp2350}"
-MIDP_BUILD="${MIDP_BUILD:-/tmp/build-midp-rp2350}"
+VKVM_JSR135_EARLY="${VKVM_JSR135:-0}"
+if [ "$VKVM_JSR135_EARLY" = "1" ]; then _sfx="-audio"; else _sfx=""; fi
+CLDC_BUILD="${CLDC_BUILD:-/tmp/build-cldc-rp2350$_sfx}"
+MIDP_BUILD="${MIDP_BUILD:-/tmp/build-midp-rp2350$_sfx}"
 
 if [ ! -d "$PM" ]; then
     echo "no phoneME sources at $PM" >&2
@@ -65,8 +67,8 @@ done
 export JDK_DIR="$JDK8"
 export JVMWorkSpace="$PM/cldc"
 export JVMBuildSpace="$CLDC_BUILD"
-export PCSL_OUTPUT_DIR="$PM/build-pcsl-rp2350"
-export JAVACALL_OUTPUT_DIR="$PM/build-javacall-rp2350"
+export PCSL_OUTPUT_DIR="$PM/build-pcsl-rp2350$_sfx"
+export JAVACALL_OUTPUT_DIR="$PM/build-javacall-rp2350$_sfx"
 export JAVACALL_DIR="$PM/javacall"
 export MICROMIDP_JAVACALL_DIR="$HERE/javacall"
 export TOOLS_DIR="$PM/tools"
@@ -90,7 +92,7 @@ export PATH="$JDK8/bin:$HERE/scripts/bin:$PATH"
 # The firmware has to make room for it too. See VKVM_FS_OFFSET_KB in the board .cmake files;
 # a board that keeps the old 1,344KB ceiling and builds this will not fit under it.
 #
-VKVM_JSR135="${VKVM_JSR135:-1}"
+VKVM_JSR135="${VKVM_JSR135:-0}"
 
 VKVM_TARGET_CFLAGS="-mcpu=cortex-m33 -mthumb -march=armv8-m.main+fp+dsp -mfloat-abi=softfp"
 #
@@ -132,7 +134,7 @@ echo "=== 2/4 pcsl ==="
 run "$PM/pcsl" \
     "make PCSL_PLATFORM=javacall_armthumb_gcc GNU_TOOLS_BINDIR=arm-none-eabi- \
           NETWORK_MODULE=javacall FILE_MODULE=javacall"
-ln -sfn javacall_armthumb "$PM/build-pcsl-rp2350/javacall_c" 2>/dev/null || true
+ln -sfn javacall_armthumb "$PCSL_OUTPUT_DIR/javacall_c" 2>/dev/null || true
 
 #
 # THE HOST PREVERIFIER HAS TO BE IN THE TREE BEFORE romgen, NOT AFTER IT.
@@ -172,8 +174,8 @@ echo
 echo "=== 3/4 CLDC: host generators (armhf), then the RP2350 target ==="
 run "$PM/cldc/build/javacall_rp2350" \
     "JVMWorkSpace=\"$PM/cldc\" JVMBuildSpace=\"$CLDC_BUILD\" \
-     PCSL_OUTPUT_DIR=\"$PM/build-pcsl-rp2350\" \
-     JAVACALL_OUTPUT_DIR=\"$PM/build-javacall-rp2350\" JDK_DIR=\"$JDK8\" \
+     PCSL_OUTPUT_DIR=\"$PCSL_OUTPUT_DIR\" \
+     JAVACALL_OUTPUT_DIR=\"$JAVACALL_OUTPUT_DIR\" JDK_DIR=\"$JDK8\" \
      make romgen ENABLE_PCSL=true NO_STATIC_LINK=true GCC_PREFIX=$HOST_GCC_PREFIX >/dev/null"
 
 mkdir -p "$CLDC_BUILD/javacall_rp2350/dist/bin" "$CLDC_BUILD/javacall_rp2350/dist/lib"
