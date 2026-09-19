@@ -163,6 +163,7 @@ MIDP_BUILD="${MIDP_BUILD:-/tmp/build-midp-esp32s3}"
 # does. See docs/BUILDING.md.
 . "$ROOT/scripts/lib/build-guard.sh"
 vkvm_reexec_deterministic "$0" "$@"
+vkvm_docker_deterministic_init "$IMAGE"
 #
 # Rebuild from scratch when the flags change: make does not track them, and a
 # library with objects compiled two ways links and then behaves differently every
@@ -189,7 +190,7 @@ ARMHF_MOUNTS=(
 
 esp() {
     mkdir -p "$CLDC_BUILD" "$MIDP_BUILD"
-    docker run --rm \
+    docker run --rm "${VKVM_DOCKER_ASLR_FLAGS[@]}" \
         -v "$ROOT:/work" \
         -v "$CLDC_BUILD:$CLDC_BUILD" -v "$MIDP_BUILD:$MIDP_BUILD" \
         -v /usr/lib/jvm:/usr/lib/jvm:ro \
@@ -206,7 +207,7 @@ esp() {
         -e CLDC_DIST_DIR="$CLDC_BUILD/javacall_esp32s3/dist" \
         -e MIDP_OUTPUT_DIR="$MIDP_BUILD" \
         -e AR=xtensa-esp32s3-elf-ar -e RANLIB=xtensa-esp32s3-elf-ranlib \
-        -w "$1" "$IMAGE" bash -c '. $IDF_PATH/export.sh >/dev/null 2>&1
+        -w "$1" "$IMAGE" ${VKVM_DOCKER_ASLR_PREFIX}bash -c '. $IDF_PATH/export.sh >/dev/null 2>&1
             export PATH=$JDK_DIR/bin:/tmp/bin:$PATH
             mkdir -p /tmp/bin
             cp /work/scripts/mergelib /tmp/bin/mergelib && chmod +x /tmp/bin/mergelib
@@ -389,7 +390,7 @@ if [ "$NEED_SET_TARGET" = 1 ]; then
                     set-target esp32s3 >/dev/null &&"
 fi
 
-docker run --rm -v "$ROOT:/work" -u "$(id -u):$(id -g)" -e HOME=/tmp \
+docker run --rm "${VKVM_DOCKER_ASLR_FLAGS[@]}" -v "$ROOT:/work" -u "$(id -u):$(id -g)" -e HOME=/tmp \
     -e MIDP_BUILD="$MIDP_BUILD" \
     -e JAVACALL_OUT=/work/build-javacall-esp32s3 \
     -e PCSL_OUT=/work/build-pcsl-esp32s3 \
@@ -397,7 +398,7 @@ docker run --rm -v "$ROOT:/work" -u "$(id -u):$(id -g)" -e HOME=/tmp \
     -v "$CLDC_BUILD:$CLDC_BUILD" \
     -v "$MIDP_BUILD:$MIDP_BUILD" \
     -w /work/targets/esp32s3 "$IMAGE" \
-    bash -c ". \$IDF_PATH/export.sh >/dev/null 2>&1 && \
+    ${VKVM_DOCKER_ASLR_PREFIX}bash -c ". \$IDF_PATH/export.sh >/dev/null 2>&1 && \
              $SET_TARGET \
              idf.py -DSDKCONFIG_DEFAULTS='sdkconfig.defaults;boards/$BOARD.sdkconfig' \
                     -DVKVM_BOARD=$BOARD -DVKVM_BOOT_MODE=$BOOT -DVKVM_SCREEN=$SCREEN $FORCE build"

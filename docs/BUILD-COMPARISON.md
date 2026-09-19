@@ -69,6 +69,29 @@ scripts/compare-builds.sh /tmp/before build/linux/armhf/midp/bin/arm/runMidlet
 `D` は GNU binutils の拡張です。持たない `ar` を使う環境では
 `VKVM_AR_DETERMINISTIC=` を空にすると外れます（そのぶん再現しなくなります）。
 
+### 3. ESP-IDF がアプリ記述子にビルド日時を書く
+
+**esp32s3 のファームウェアだけの話です。** `CONFIG_APP_REPRODUCIBLE_BUILD=y` を
+`targets/esp32s3/sdkconfig.defaults` に入れてあります。
+
+無いと 2 回のビルドで **67 バイト**ちがいます。**そのうち時刻そのものは 3 バイトだけ**で、
+残り 64 はそこから計算されるハッシュです — 記述子の `app_elf_sha256`（32）と、
+`.bin` の末尾に付く イメージの SHA256（32）。
+
+**`libjvm.a` を含むスタック全体が既にバイト一致していた状態で出た差**なので、
+「スタックが一致していればファームも一致する」とは言えません。**両方見てください。**
+
+## 確認済みの範囲
+
+**4 ターゲットとも、全消しビルド 2 回でバイト一致することを確認しています。**
+
+| ターゲット | 確認した成果物 |
+|---|---|
+| Linux | `libjvm.a`、`runMidlet` |
+| Vita | `libjvm.a`、`micromidp_libretro_vita.a` |
+| rp2350 | `libjvm.a`、`micromidp.uf2`（ファームウェアまで） |
+| esp32s3 | `libjvm.a`、`micromidp_esp32s3.bin`（ファームウェアまで） |
+
 ### 2. romizer がホストのアドレス由来のバイトを書く
 
 romizer が生成する `build/<target>/midp/ROMImage.cpp` の **247,293 行のうち 5 行**が、
