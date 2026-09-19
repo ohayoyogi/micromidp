@@ -71,7 +71,8 @@ scripts/compare-builds.sh /tmp/before build/linux/armhf/midp/bin/arm/runMidlet
 
 ### 2. romizer がホストのアドレス由来のバイトを書く
 
-生成される `midp/ROMImage.cpp` **247,293 行のうち 5 行**が、ビルドのたびに変わります。
+romizer が生成する `build/<target>/midp/ROMImage.cpp` の **247,293 行のうち 5 行**が、
+ビルドのたびに変わります（リポジトリには無い生成物です）。
 いずれも `_rom_data_block_src` の `ROM_BL(...,BBBB)` で、
 
 - 5 箇所の**相対値は毎回同じ**（`base+0, +8, +9, +9, +9`）
@@ -90,8 +91,10 @@ scripts/compare-builds.sh /tmp/before build/linux/armhf/midp/bin/arm/runMidlet
 `vkvm_docker_deterministic_init` が `--security-opt seccomp=unconfined` を付け、
 コンテナ内のコマンドにも `setarch -R` を前置します。
 
-**これは回避であって修正ではありません。** 詳細と、修正が難しいと判断した理由は
-`docs/BACKLOG.md` の該当項目にあります。
+**これは回避であって修正ではありません。** 成果物にはホストのアドレスの残骸が残り、
+`setarch` の無いホストでは非再現のままです。
+詳細と、修正が難しいと判断した理由は
+[Issue #89](https://github.com/ohayoyogi/micromidp/issues/89) にあります。
 
 ## 比較できないもの
 

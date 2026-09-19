@@ -133,8 +133,8 @@ vkvm_check_elf32() {
 #
 # WHY. phoneME's romizer emits a handful of bytes that are derived from a host pointer, so
 # two builds of one tree differ. Measured on the Linux armhf stack: of the 247,293 lines of
-# generated midp/ROMImage.cpp, exactly FIVE differ between runs, all of them BBBB words in
-# _rom_data_block_src. That region is what stream_static_fields() writes after a class's
+# generated build/<target>/midp/ROMImage.cpp, exactly FIVE differ between runs, all of them
+# BBBB words in _rom_data_block_src. That region is what stream_static_fields() writes after
 # static fields -- the instance oopmap, static oopmap and vtable bitmap, copied out of the
 # object a word at a time up to object_size(), which can reach past the end of the map data
 # into bytes nothing set. The five sites keep the SAME relative values every run (+0, +8,
