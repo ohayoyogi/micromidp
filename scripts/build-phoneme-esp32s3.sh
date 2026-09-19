@@ -162,6 +162,7 @@ MIDP_BUILD="${MIDP_BUILD:-/tmp/build-midp-esp32s3}"
 # would need phoneME's CROSS_GENERATOR path; this side-steps it, exactly as the Vita build
 # does. See docs/BUILDING.md.
 . "$ROOT/scripts/lib/build-guard.sh"
+vkvm_reexec_deterministic "$0" "$@"
 #
 # Rebuild from scratch when the flags change: make does not track them, and a
 # library with objects compiled two ways links and then behaves differently every

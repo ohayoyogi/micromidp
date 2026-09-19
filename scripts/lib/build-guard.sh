@@ -127,3 +127,73 @@ vkvm_check_elf32() {
         fi
     done
 }
+
+# Re-run the calling script with address-space randomisation off, so that the build is
+# reproducible.
+#
+# WHY. phoneME's romizer emits a handful of bytes that are derived from a host pointer, so
+# two builds of one tree differ. Measured on the Linux armhf stack: of the 247,293 lines of
+# generated midp/ROMImage.cpp, exactly FIVE differ between runs, all of them BBBB words in
+# _rom_data_block_src. That region is what stream_static_fields() writes after a class's
+# static fields -- the instance oopmap, static oopmap and vtable bitmap, copied out of the
+# object a word at a time up to object_size(), which can reach past the end of the map data
+# into bytes nothing set. The five sites keep the SAME relative values every run (+0, +8,
+# +9, +9, +9) while the base moves (191, 128, 98 on three runs), which is what a single
+# ASLR'd allocation looks like rather than random rubbish.
+#
+# With randomisation off, two from-scratch builds produce an identical ROMImage.cpp, an
+# identical libjvm.a and an identical runMidlet.
+#
+# THIS IS A WORKAROUND, NOT THE FIX. The fix is for the romizer not to copy those bytes at
+# all; until then the image carries host address residue, and on a host without setarch the
+# build is still not reproducible. The bytes appear to be padding past the end of the map,
+# which is why every target has worked all along -- but "appears to be" is why this only
+# pins the environment and does not touch the romizer.
+#
+# Not exported to sub-makes on purpose: the personality is inherited by every child process
+# already, which is what makes this work for generators buried inside make.
+vkvm_reexec_deterministic() {
+    if [ "${VKVM_NO_ASLR:-}" = 1 ]; then
+        return 0
+    fi
+    local self
+    self="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
+    shift
+    if command -v setarch >/dev/null 2>&1 && setarch -R true >/dev/null 2>&1; then
+        VKVM_NO_ASLR=1 exec setarch -R "$self" "$@"
+    fi
+    echo "warning: setarch -R is unavailable, so this build will not be reproducible." >&2
+    echo "         See vkvm_reexec_deterministic in scripts/lib/build-guard.sh." >&2
+    VKVM_NO_ASLR=1
+    export VKVM_NO_ASLR
+}
+
+# The docker half of vkvm_reexec_deterministic.
+#
+# A container does not inherit the host's personality: `docker run` is served by the daemon,
+# so the setarch above stops at the container boundary and the romizer inside is randomised
+# again. Measured, not assumed -- with only the host-side re-exec in place, two from-scratch
+# Vita builds still produced different libjvm.a.
+#
+# Two pieces are needed and they are used together:
+#   VKVM_DOCKER_ASLR_FLAGS   goes on the `docker run` command line
+#   VKVM_DOCKER_ASLR_PREFIX  goes in front of the command inside the container
+#
+# The flag is required because docker's default seccomp profile denies the personality
+# syscall, so setarch fails with "Operation not permitted" even though the binary is there.
+# Relaxing seccomp for a local toolchain container is the cost of a reproducible image; if
+# that is not acceptable somewhere, dropping both leaves the build correct and unreproducible
+# rather than broken.
+vkvm_docker_deterministic_init() {
+    VKVM_DOCKER_ASLR_FLAGS=()
+    VKVM_DOCKER_ASLR_PREFIX=""
+    local image="$1"
+    if docker run --rm --security-opt seccomp=unconfined "$image" \
+            sh -c 'setarch -R true' >/dev/null 2>&1; then
+        VKVM_DOCKER_ASLR_FLAGS=(--security-opt seccomp=unconfined)
+        VKVM_DOCKER_ASLR_PREFIX="setarch -R "
+        return 0
+    fi
+    echo "warning: setarch -R does not work in $image, so this build will not be" >&2
+    echo "         reproducible. See vkvm_docker_deterministic_init in build-guard.sh." >&2
+}

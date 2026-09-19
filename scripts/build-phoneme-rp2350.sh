@@ -80,6 +80,7 @@ export RANLIB=arm-none-eabi-ranlib
 export PATH="$JDK8/bin:$HERE/scripts/bin:$PATH"
 
 . "$HERE/scripts/lib/build-guard.sh"
+vkvm_reexec_deterministic "$0" "$@"
 
 #
 # JSR-135, and therefore whether a MIDlet can make a sound at all.

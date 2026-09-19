@@ -126,7 +126,10 @@ ifeq ($(platform),vita)
 all: $(TARGET)
 $(TARGET): $(OBJS) $(MIDP_OUT)/bin/arm/libjvm.a $(JC_OUT)/lib/libjavacall.a
 	rm -f $@
-	$(AR) rcs $@ $(OBJS)
+	# D: deterministic, so the archive does not carry the build time and the builder's
+	# uid. Without it these five members alone left the .a differing between two builds
+	# whose every object was identical. See gcc.gmk's AR_FLAGS for the rest of the stack.
+	$(AR) rcsD $@ $(OBJS)
 	AR=$(AR) RANLIB=$(PREFIX)ranlib $(ROOT)/scripts/mergelib $@ \
 	    $(MIDP_OUT)/bin/arm/libjvm.a $(JC_OUT)/lib/libjavacall.a
 	@echo "built $@ (whole stack)"
