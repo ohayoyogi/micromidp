@@ -59,7 +59,7 @@ phoneME Feature に含まれる実画面付き Win32 フロントエンドと対
 - `javacall/implementation/win32/midp/main.c`、`lcd.c`、`res/`
 
 `javacall/configuration/stubs/win32_x86/` は使いません。POSIX 前提の
-`javacall/configuration/hosted/` への統合も行いません。CLDC は上流の i386 生成
+`javacall/configuration/linux/` への統合も行いません。CLDC は上流の i386 生成
 アセンブラ VM のままであり、`win32_c` インタープリターへ切り替えていません。
 
 ## 画面サイズと入力の扱い

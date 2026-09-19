@@ -103,7 +103,7 @@ PREVERIFY_NATIVE="$LINUX_OUT/preverifier/preverify"
 
 echo '=== 1/4 javacall ==='
 env CFLAGS="$RUNNER_CFLAGS" CXXFLAGS="$RUNNER_CFLAGS" CPPFLAGS="$RUNNER_CFLAGS" \
-    LDFLAGS="$RUNNER_CFLAGS" make -C "$ROOT/javacall/configuration/hosted" \
+    LDFLAGS="$RUNNER_CFLAGS" make -C "$ROOT/javacall/configuration/linux" \
     GNU_TOOLS_BINDIR="$CROSS_PREFIX"
 
 echo '=== 2/4 PCSL ==='

@@ -34,7 +34,7 @@ phoneME 本体と `javacall_c_linux` 設定はこのリポジトリで直接追�
 |---|---|
 | `cldc/build/javacall_c_linux/` | Linux 用 phoneME 設定。ARM・x86 共通 |
 | `scripts/build-phoneme-linux.sh` / `scripts/lib/linux-config.mk` | Linux スタックのビルド・ABI・パス選択 |
-| `javacall/configuration/hosted/` | OS 上で動く javacall 設定。Linux と Vita が共有し、libretro API には依存しない |
+| `javacall/configuration/linux/` | Linux 用 javacall 設定。libretro API には依存せず、**runMidlet と libretro コアが同じ移植層を使う**（frontend は javacall より上で決まる） |
 | `targets/libretro/` | スタックを libretro API に接続するコアと検証用フロントエンド |
 
 Vita 固有の phoneME 設定は `cldc/build/javacall_vita/` にあります。

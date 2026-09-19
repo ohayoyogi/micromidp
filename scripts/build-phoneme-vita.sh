@@ -82,7 +82,7 @@ vita() {
 }
 
 echo "=== 1/5 javacall (vita) ==="
-vita /work/javacall/configuration/hosted \
+vita /work/javacall/configuration/vita \
      "make GNU_TOOLS_BINDIR=arm-vita-eabi- SUBSYSTEM_EVENTS_MODULES=slave_mode"
 
 echo

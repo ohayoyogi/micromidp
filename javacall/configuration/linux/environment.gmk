@@ -1,8 +1,39 @@
-# Shared javacall configuration for OS-hosted builds (Linux and PS Vita).
+# javacall configuration for Linux.
+#
+# SPLIT OFF FROM hosted/ AND STILL IDENTICAL TO IT. This file is a copy, and the commit
+# that made it changed nothing else, so the Linux build it produces is byte-comparable to
+# the one before. The split exists so the next change can be made to Linux WITHOUT making
+# it to the Vita.
+#
+# WHY THAT NEEDED A WHOLE DIRECTORY. Linux and the Vita shared hosted/, so "implement
+# networking on Linux and leave the Vita stubbed" (#78) had nowhere to put the difference.
+# The RP2350 and the ESP32-S3 already have their own directories; this makes Linux the
+# same shape, and which target uses what is then readable from the directory name instead
+# of from a variable somewhere inside a makefile.
+#
+# hosted/ was renamed to vita/ in the same change, because once Linux left it, it held one
+# target while being named for a property -- the only directory here that did not say which
+# target it served.
+#
+# WHAT THE DIRECTORIES DIVIDE BY, since this is easy to get wrong in a project that has both
+# an OS axis and a frontend axis:
+#
+#   configuration/  is per TARGET -- one directory, one build-phoneme-<target>.sh. It holds
+#                   no implementation of its own; it only names components and orders them.
+#   implementation/ is per CAPABILITY -- common/ and midp/ are shared verbatim by linux,
+#                   vita, rp2350 and esp32s3 alike.
+#
+# libretro is NOT one of these axes and must not become a directory here. The libretro core
+# and the standalone runMidlet link the SAME javacall port and both consume build/linux/.
+# The frontend is chosen above javacall, by which executable gets linked, so it never
+# reaches this layer. Windows is not here either -- it uses phoneMEFeature/win32_x86.
+#
+# That is also where the coming network code goes: an implementation/ directory, named for
+# the capability rather than for Linux, so that the Vita can list it later if VitaSDK's
+# sockets turn out to be enough. This directory only decides WHETHER to list it.
 #
 # Selects this project's port and upstream stubs; it has no libretro API dependency.
 # Linux's standalone runMidlet and the libretro frontend use the same port.
-# Vita also uses this configuration with its own toolchain, so it is not Linux-only.
 #
 # javacall is assembled per component: each of COMMON, MIDP and the JSRs names its own
 # implementation directory, and the build globs *.c out of it. That is what makes an
@@ -78,7 +109,7 @@ FILTER_OBJECTS += sos_network.o
 SOURCE_OUTPUT_LIST += $(foreach jsr,$(JSR_LIST), $(if $(PREFIX_$(USE_$(jsr))), $($(jsr)_JC_IMPL_PATH)/$($(jsr)_JC_DIR) javacall/implementation/hosted))
 SOURCE_OUTPUT_LIST += $(JAVACALL_PLATFORM_DEFS_DIR)/javacall_platform_defs.h javacall/implementation/linux_x86
 SOURCE_OUTPUT_LIST += $(JAVACALL_DIR)/implementation/share/properties javacall/implementation/share
-SOURCE_OUTPUT_LIST += $(MICROMIDP_JAVACALL_DIR)/configuration/hosted javacall/configuration/hosted
+SOURCE_OUTPUT_LIST += $(MICROMIDP_JAVACALL_DIR)/configuration/linux javacall/configuration/linux
 
 UTILITIES =                 \
         javautil_jad_parser \
