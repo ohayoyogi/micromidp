@@ -30,10 +30,33 @@ phoneMEソース直接管理の候補6cb83865を2026-09-14〜15にホスト3構�
 | KDDI / EZplus（.kjx） | 未対応。調査記録あり |
 | DoJa（i-appli） | 未対応 |
 | 音声（playTone・トーン列・MIDI） | Pico 2、ESP32-S3-Nanoで実音声確認。libretroは録音による検証あり。RP2350-USB-AとRP2350B-MINI-Aの既定構成は非対応 |
-| 組み込み向け移植層のネットワーク | 未対応 |
+| ネットワーク | LinuxのHTTP対応を計画中。その他のターゲットは今回の実装対象外（スタブ方針）。下記「ネットワークの対応方針」 |
 | 日本語表示 | VitaはScePvf経由。他機種のUnifont利用は未検証 |
 | フォント | Windowsと実機で異なる。[フォント仕様](FONT.md) |
 | 保存・アプリ一覧 | 機種の容量と入力構成に依存。AMSの確認範囲は上表を参照 |
+
+## ネットワークの対応方針
+
+本プロジェクトはMIDP 2.0のサブセットです。ネットワークAPIの対応はターゲットごとに扱います。
+JavaのAPIクラスが含まれていても、その下の通信処理が使えるとは限りません。
+
+[LinuxのHTTP対応（#78）](https://github.com/ohayoyogi/micromidp/issues/78)を先行して進めます。
+これは実装計画であり、この文書変更でネットワークが利用可能になるわけではありません。
+
+| 対象 | 今回の方針 |
+|---|---|
+| Linux | HTTPのGET・HEAD・POSTと応答の読み取りを実装・検証する |
+| Windows、RP2350、ESP32-S3、PS Vitaなど | スタブとし、通信対応は後続の作業とする |
+| HTTPS、OTA、PushRegistryなど | 今回の最小対応には含めない |
+
+過去のMIDletが利用する外部サービスの稼働状況は、アプリごとに異なります。
+検証はローカルのテストサーバーとMIDletで行い、外部サービスの存続に依存させません。
+自作アプリや代替サーバーとの通信も用途に含めますが、既存サービスの復元は対象外です。
+
+HTTP対応だけで完全なMIDP 2.0準拠を宣言せず、実装後も検証したAPIとターゲットを明記します。
+初回リリースへの採否は[配布構成（#63）](https://github.com/ohayoyogi/micromidp/issues/63)で判断し、
+マイコン版の公開をLinuxネットワーク対応の完了待ちにはしません。
+全体の計画は[ネットワーク対応（#16）](https://github.com/ohayoyogi/micromidp/issues/16)で管理します。
 
 MIDletにはpreverifyが必要です。[開発環境](MIDLET-DEVELOPMENT.md) は
 コンパイルとpreverifyをまとめて行います。

@@ -14,6 +14,7 @@ A Windows development frontend lets you display and interact with a sample MIDle
 
 Compatibility depends on the device and the APIs an application uses.
 **This does not run every mobile phone application unchanged.**
+**This project implements a subset of MIDP 2.0.** Initial HTTP support is planned for Linux; other targets are outside this implementation scope. See [support status](docs/STATUS.md) for verified capabilities and plans.
 KDDI/EZplus (`.kjx`) and DoJa are unsupported. See [support status](docs/STATUS.md) for
 audio support and limitations including networking and Japanese text.
 
