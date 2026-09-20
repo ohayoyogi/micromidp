@@ -45,6 +45,10 @@ verifier（`midp/src/ams/verifier/without_crypto/classes/com/sun/midp/installer/
 **答えるには `VKVM_TEST_KEYS=-7`**（ソフトキー 2 = 画面右下の Yes）。
 `javacall/implementation/midp/main.c:167` の仕組みで、最初のキーまで 8 秒待ちます。
 
+**恒久対応は [#91](https://github.com/ohayoyogi/micromidp/issues/91) で検討します。**
+署名しても解決しないこと（ビルドに入っている verifier が `without_crypto` で、
+ドメインを固定で返す）も、そちらに調査済みとして書いてあります。
+
 ### 2. 名前解決で失敗する（ここが #78 の対象）
 
 ダイアログに答えると、**4 段すべてが同じ 1 つの理由で落ちます。**
