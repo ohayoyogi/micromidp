@@ -7,20 +7,10 @@
 #include "vkvm_net_posix.h"
 #include "../common/vkvm_net.h"
 
-#include <arpa/inet.h>
-#include <errno.h>
-#include <fcntl.h>
-#include <netdb.h>
-#include <netinet/in.h>
-#include <netinet/tcp.h>
-#include <poll.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/ioctl.h>
-#include <sys/socket.h>
-#include <unistd.h>
 
 /*
  * The caller's buffer size for a host name, fixed by the javacall contract rather than by
@@ -129,7 +119,7 @@ void vkvm_socket_destroy(Socket *s) {
         s->resolve = NULL;
     }
     if (s->fd >= 0) {
-        close(s->fd);
+        vkvm_sock_close(s->fd);
         s->fd = -1;
     }
     s->pending = VKVM_OP_NONE;
@@ -230,20 +220,15 @@ static void *resolve_thread(void *arg) {
 /* ------------------------------------------------------------------- helpers */
 
 int vkvm_set_nonblocking(int fd) {
-    int flags = fcntl(fd, F_GETFL, 0);
-
-    if (flags < 0) {
-        return -1;
-    }
-    return fcntl(fd, F_SETFL, flags | O_NONBLOCK);
+    return vkvm_sock_set_nonblocking(fd);
 }
 
 int vkvm_socket_pending_error(int fd) {
     int err = 0;
-    socklen_t len = sizeof(err);
+    vkvm_socklen_t len = sizeof(err);
 
-    if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &len) != 0) {
-        return errno;
+    if (getsockopt(fd, SOL_SOCKET, SO_ERROR, VKVM_SOCKOPT_CAST &err, &len) != 0) {
+        return vkvm_sock_errno();
     }
     return err;
 }
@@ -251,7 +236,7 @@ int vkvm_socket_pending_error(int fd) {
 int vkvm_socket_available(int fd) {
     int n = 0;
 
-    if (ioctl(fd, FIONREAD, &n) != 0) {
+    if (vkvm_sock_available(fd, &n) != 0) {
         return 0;
     }
     return n;
@@ -260,7 +245,7 @@ int vkvm_socket_available(int fd) {
 /* ---------------------------------------------------------------- the pump */
 
 void vkvm_net_pump(void) {
-    struct pollfd fds[16];
+    vkvm_pollfd fds[16];
     Socket *watched[16];
     int n = 0;
     Socket *s;
@@ -327,7 +312,7 @@ void vkvm_net_pump(void) {
     }
 
     if (n > 0) {
-        int rc = poll(fds, (nfds_t) n, 0);
+        int rc = vkvm_sock_poll(fds, n, 0);
 
         vkvm_net_trace("pump watching %d fd=%d events=0x%x -> poll %d revents=0x%x",
                        n, fds[0].fd, (unsigned) fds[0].events, rc,
@@ -381,6 +366,15 @@ void vkvm_net_pump(void) {
 /* -------------------------------------------------------- init and shutdown */
 
 javacall_result javacall_network_init_start(void) {
+    /*
+     * Winsock does nothing until WSAStartup has run, and fails every call with
+     * WSANOTINITIALISED rather than anything that names the cause. A no-op on POSIX, so
+     * the call sits here unconditionally rather than behind an #ifdef at the one place
+     * the VM is guaranteed to reach before it opens a socket.
+     */
+    if (vkvm_sock_startup() != 0) {
+        return JAVACALL_FAIL;
+    }
     vkvm_net_set_pump(vkvm_net_pump);
     return JAVACALL_OK;
 }
@@ -582,7 +576,7 @@ javacall_result javacall_network_gethostbyaddr_finish(int ipn, char *hostname,
 javacall_result javacall_socket_getlocaladdr(javacall_handle handle, char *pAddress) {
     Socket *s = (Socket *) handle;
     struct sockaddr_in addr;
-    socklen_t len = sizeof(addr);
+    vkvm_socklen_t len = sizeof(addr);
 
     if (s == NULL || pAddress == NULL ||
         getsockname(s->fd, (struct sockaddr *) &addr, &len) != 0) {
@@ -595,7 +589,7 @@ javacall_result javacall_socket_getlocaladdr(javacall_handle handle, char *pAddr
 javacall_result javacall_socket_getremoteaddr(javacall_handle handle, char *pAddress) {
     Socket *s = (Socket *) handle;
     struct sockaddr_in addr;
-    socklen_t len = sizeof(addr);
+    vkvm_socklen_t len = sizeof(addr);
 
     if (s == NULL || pAddress == NULL ||
         getpeername(s->fd, (struct sockaddr *) &addr, &len) != 0) {
@@ -608,7 +602,7 @@ javacall_result javacall_socket_getremoteaddr(javacall_handle handle, char *pAdd
 javacall_result javacall_socket_getlocalport(javacall_handle handle, int *pPortNumber) {
     Socket *s = (Socket *) handle;
     struct sockaddr_in addr;
-    socklen_t len = sizeof(addr);
+    vkvm_socklen_t len = sizeof(addr);
 
     if (s == NULL || pPortNumber == NULL ||
         getsockname(s->fd, (struct sockaddr *) &addr, &len) != 0) {
@@ -621,7 +615,7 @@ javacall_result javacall_socket_getlocalport(javacall_handle handle, int *pPortN
 javacall_result javacall_socket_getremoteport(javacall_handle handle, int *pPortNumber) {
     Socket *s = (Socket *) handle;
     struct sockaddr_in addr;
-    socklen_t len = sizeof(addr);
+    vkvm_socklen_t len = sizeof(addr);
 
     if (s == NULL || pPortNumber == NULL ||
         getpeername(s->fd, (struct sockaddr *) &addr, &len) != 0) {
@@ -654,7 +648,7 @@ javacall_result javacall_network_get_local_ip_address_as_string(char *pLocalIPAd
     int fd;
     struct sockaddr_in remote;
     struct sockaddr_in local;
-    socklen_t len = sizeof(local);
+    vkvm_socklen_t len = sizeof(local);
     javacall_result result = JAVACALL_FAIL;
 
     if (pLocalIPAddress == NULL) {
@@ -675,7 +669,7 @@ javacall_result javacall_network_get_local_ip_address_as_string(char *pLocalIPAd
         inet_ntop(AF_INET, &local.sin_addr, pLocalIPAddress, INET_ADDRSTRLEN) != NULL) {
         result = JAVACALL_OK;
     }
-    close(fd);
+    vkvm_sock_close(fd);
     return result;
 }
 
@@ -697,7 +691,7 @@ javacall_result javacall_network_getsockopt(javacall_handle handle,
     Socket *s = (Socket *) handle;
     int level = SOL_SOCKET;
     int name;
-    socklen_t len = sizeof(int);
+    vkvm_socklen_t len = sizeof(int);
     struct linger lin;
 
     if (s == NULL || pOptval == NULL) {
@@ -712,14 +706,14 @@ javacall_result javacall_network_getsockopt(javacall_handle handle,
          */
         level = IPPROTO_TCP;
         name  = TCP_NODELAY;
-        if (getsockopt(s->fd, level, name, pOptval, &len) != 0) {
+        if (getsockopt(s->fd, level, name, VKVM_SOCKOPT_CAST pOptval, &len) != 0) {
             return JAVACALL_FAIL;
         }
         *pOptval = !*pOptval;
         return JAVACALL_OK;
     case JAVACALL_SOCK_LINGER:
         len = sizeof(lin);
-        if (getsockopt(s->fd, SOL_SOCKET, SO_LINGER, &lin, &len) != 0) {
+        if (getsockopt(s->fd, SOL_SOCKET, SO_LINGER, VKVM_SOCKOPT_CAST &lin, &len) != 0) {
             return JAVACALL_FAIL;
         }
         *pOptval = lin.l_onoff ? lin.l_linger : 0;
@@ -730,7 +724,7 @@ javacall_result javacall_network_getsockopt(javacall_handle handle,
     default:
         return JAVACALL_FAIL;
     }
-    return (getsockopt(s->fd, level, name, pOptval, &len) == 0)
+    return (getsockopt(s->fd, level, name, VKVM_SOCKOPT_CAST pOptval, &len) == 0)
         ? JAVACALL_OK : JAVACALL_FAIL;
 }
 
@@ -754,7 +748,7 @@ javacall_result javacall_network_setsockopt(javacall_handle handle,
     case JAVACALL_SOCK_LINGER:
         lin.l_onoff  = (optval > 0);
         lin.l_linger = optval;
-        return (setsockopt(s->fd, SOL_SOCKET, SO_LINGER, &lin, sizeof(lin)) == 0)
+        return (setsockopt(s->fd, SOL_SOCKET, SO_LINGER, VKVM_SOCKOPT_CAST &lin, sizeof(lin)) == 0)
             ? JAVACALL_OK : JAVACALL_FAIL;
     case JAVACALL_SOCK_KEEPALIVE: name = SO_KEEPALIVE; break;
     case JAVACALL_SOCK_RCVBUF:    name = SO_RCVBUF;    break;
@@ -762,7 +756,7 @@ javacall_result javacall_network_setsockopt(javacall_handle handle,
     default:
         return JAVACALL_FAIL;
     }
-    return (setsockopt(s->fd, level, name, &value, sizeof(value)) == 0)
+    return (setsockopt(s->fd, level, name, VKVM_SOCKOPT_CAST &value, sizeof(value)) == 0)
         ? JAVACALL_OK : JAVACALL_FAIL;
 }
 

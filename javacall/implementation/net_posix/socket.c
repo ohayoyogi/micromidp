@@ -37,12 +37,7 @@
 /* Safe on a null handle, which is what a failed open hands back. */
 #define SOCK_FD(h) (((h) == NULL) ? -1 : ((Socket *) (h))->fd)
 
-#include <errno.h>
-#include <netinet/in.h>
-#include <netinet/tcp.h>
 #include <string.h>
-#include <sys/socket.h>
-#include <unistd.h>
 
 /* ------------------------------------------------------------------ opening */
 
@@ -52,6 +47,7 @@ javacall_result javacall_socket_open_start(unsigned char *ipBytes, int port,
     Socket *s;
     struct sockaddr_in addr;
     int rc;
+    int err;
 
     if (pHandle == NULL || ipBytes == NULL) {
         return JAVACALL_FAIL;
@@ -94,13 +90,14 @@ javacall_result javacall_socket_open_start(unsigned char *ipBytes, int port,
         *pHandle = (javacall_handle) s;
         return JAVACALL_OK;
     }
-    if (errno == EINPROGRESS || errno == EALREADY || errno == EWOULDBLOCK) {
+    err = vkvm_sock_errno();
+    if (err == VKVM_EINPROGRESS || err == VKVM_EALREADY || err == VKVM_EWOULDBLOCK) {
         s->pending = VKVM_OP_CONNECT;
         *pHandle = (javacall_handle) s;
         return JAVACALL_WOULD_BLOCK;
     }
 
-    s->last_errno = errno;
+    s->last_errno = err;
     vkvm_socket_destroy(s);
     return JAVACALL_FAIL;
 }
@@ -128,7 +125,7 @@ javacall_result javacall_socket_open_finish(javacall_handle handle, void *contex
         s->pending = VKVM_OP_NONE;
         return JAVACALL_OK;
     }
-    if (err == EINPROGRESS || err == EALREADY) {
+    if (err == VKVM_EINPROGRESS || err == VKVM_EALREADY) {
         return JAVACALL_WOULD_BLOCK;
     }
     s->last_errno = err;
@@ -140,6 +137,7 @@ javacall_result javacall_socket_open_finish(javacall_handle handle, void *contex
 static javacall_result read_once(Socket *s, unsigned char *pData, int len,
                                  int *pBytesRead, javacall_op op) {
     ssize_t n;
+    int err;
 
 
     if (s == NULL || s->closed || pData == NULL || pBytesRead == NULL) {
@@ -147,7 +145,8 @@ static javacall_result read_once(Socket *s, unsigned char *pData, int len,
     }
     *pBytesRead = 0;
 
-    n = recv(s->fd, pData, (size_t) len, 0);
+    n = recv(s->fd, (char *) pData, (int) len, 0);
+    err = vkvm_sock_errno();
     if (n > 0) {
         *pBytesRead = (int) n;
         s->pending = VKVM_OP_NONE;
@@ -163,11 +162,11 @@ static javacall_result read_once(Socket *s, unsigned char *pData, int len,
         s->pending = VKVM_OP_NONE;
         return JAVACALL_OK;
     }
-    if (errno == EWOULDBLOCK || errno == EAGAIN || errno == EINTR) {
+    if (err == VKVM_EWOULDBLOCK || err == VKVM_EAGAIN || err == VKVM_EINTR) {
         s->pending = op;
         return JAVACALL_WOULD_BLOCK;
     }
-    s->last_errno = errno;
+    s->last_errno = err;
     return JAVACALL_FAIL;
 }
 
@@ -200,6 +199,7 @@ javacall_result javacall_socket_read_finish(javacall_handle handle, unsigned cha
 static javacall_result write_once(Socket *s, char *pData, int len, int *pBytesWritten,
                                   javacall_op op) {
     ssize_t n;
+    int err;
 
 
     if (s == NULL || s->closed || pData == NULL || pBytesWritten == NULL) {
@@ -212,17 +212,18 @@ static javacall_result write_once(Socket *s, char *pData, int len, int *pBytesWr
      * whose default action kills the process. A MIDlet writing to a connection that went
      * away has to see an IOException, not take the VM down with it.
      */
-    n = send(s->fd, pData, (size_t) len, MSG_NOSIGNAL);
+    n = send(s->fd, (const char *) pData, (int) len, VKVM_MSG_NOSIGNAL);
+    err = vkvm_sock_errno();
     if (n >= 0) {
         *pBytesWritten = (int) n;
         s->pending = VKVM_OP_NONE;
         return JAVACALL_OK;
     }
-    if (errno == EWOULDBLOCK || errno == EAGAIN || errno == EINTR) {
+    if (err == VKVM_EWOULDBLOCK || err == VKVM_EAGAIN || err == VKVM_EINTR) {
         s->pending = op;
         return JAVACALL_WOULD_BLOCK;
     }
-    s->last_errno = errno;
+    s->last_errno = err;
     return JAVACALL_FAIL;
 }
 
@@ -291,7 +292,7 @@ javacall_result javacall_socket_shutdown_output(javacall_handle handle) {
     if (s == NULL) {
         return JAVACALL_FAIL;
     }
-    return (shutdown(s->fd, SHUT_WR) == 0) ? JAVACALL_OK : JAVACALL_FAIL;
+    return (shutdown(s->fd, VKVM_SHUT_WR) == 0) ? JAVACALL_OK : JAVACALL_FAIL;
 }
 
 /* ------------------------------------------------------------ server sockets */
@@ -307,6 +308,7 @@ javacall_result javacall_server_socket_open_start(int port, void **pHandle,
     Socket *s;
     struct sockaddr_in addr;
     int on = 1;
+    int err;
 
     if (pHandle == NULL) {
         return JAVACALL_FAIL;
@@ -325,7 +327,7 @@ javacall_result javacall_server_socket_open_start(int port, void **pHandle,
         vkvm_socket_free(s);
         return JAVACALL_FAIL;
     }
-    (void) setsockopt(s->fd, SOL_SOCKET, SO_REUSEADDR, &on, sizeof(on));
+    (void) setsockopt(s->fd, SOL_SOCKET, SO_REUSEADDR, VKVM_SOCKOPT_CAST &on, sizeof(on));
     if (vkvm_set_nonblocking(s->fd) != 0) {
         vkvm_socket_destroy(s);
         return JAVACALL_FAIL;
@@ -338,7 +340,8 @@ javacall_result javacall_server_socket_open_start(int port, void **pHandle,
 
     if (bind(s->fd, (struct sockaddr *) &addr, sizeof(addr)) != 0 ||
         listen(s->fd, 5) != 0) {
-        s->last_errno = errno;
+        err = vkvm_sock_errno();
+        s->last_errno = err;
         vkvm_socket_destroy(s);
         return JAVACALL_FAIL;
     }
@@ -357,6 +360,7 @@ javacall_result javacall_server_socket_open_finish(void *handle, void *context) 
 static javacall_result accept_once(Socket *s, javacall_handle *newhandle) {
     Socket *client;
     int fd;
+    int err;
 
     if (s == NULL || newhandle == NULL) {
         return JAVACALL_FAIL;
@@ -364,18 +368,19 @@ static javacall_result accept_once(Socket *s, javacall_handle *newhandle) {
     *newhandle = NULL;
 
     fd = accept(s->fd, NULL, NULL);
+    err = vkvm_sock_errno();
     if (fd < 0) {
-        if (errno == EWOULDBLOCK || errno == EAGAIN || errno == EINTR) {
+        if (err == VKVM_EWOULDBLOCK || err == VKVM_EAGAIN || err == VKVM_EINTR) {
             s->pending = VKVM_OP_ACCEPT;
             return JAVACALL_WOULD_BLOCK;
         }
-        s->last_errno = errno;
+        s->last_errno = err;
         return JAVACALL_FAIL;
     }
 
     client = vkvm_socket_alloc();
     if (client == NULL) {
-        close(fd);
+        vkvm_sock_close(fd);
         return JAVACALL_FAIL;
     }
     client->fd = fd;

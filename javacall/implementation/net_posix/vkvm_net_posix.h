@@ -12,6 +12,9 @@
 #include <javacall_network.h>
 #include <javacall_socket.h>
 
+/* Brings the socket API in, spelled the same on both platforms. See the header. */
+#include "vkvm_net_compat.h"
+
 #include <pthread.h>
 
 /* Which operation a socket is waiting on, so the poll knows which way to watch it. */
