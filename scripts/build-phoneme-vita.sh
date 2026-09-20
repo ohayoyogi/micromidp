@@ -37,6 +37,8 @@ fi
 
 # The armhf runtime, mounted into the container so the host-built generators can run.
 . "$ROOT/scripts/lib/build-guard.sh"
+vkvm_reexec_deterministic "$0" "$@"
+vkvm_docker_deterministic_init "$IMAGE"
 #
 # Rebuild from scratch when the flags change: make does not track them, and a
 # library with objects compiled two ways links and then behaves differently every
@@ -58,7 +60,7 @@ vita() {
     # docker creates missing mount points owned by root and the build then cannot write
     # into its own tree.
     mkdir -p "$CLDC_BUILD" "$MIDP_BUILD"
-    docker run --rm \
+    docker run --rm "${VKVM_DOCKER_ASLR_FLAGS[@]}" \
         -v "$ROOT:/work" \
         -v "$CLDC_BUILD:$CLDC_BUILD" -v "$MIDP_BUILD:$MIDP_BUILD" \
         -v /usr/lib/jvm:/usr/lib/jvm:ro \
@@ -75,14 +77,14 @@ vita() {
         -e CLDC_DIST_DIR="$CLDC_BUILD/javacall_vita/dist" \
         -e MIDP_OUTPUT_DIR="$MIDP_BUILD" \
         -e AR=arm-vita-eabi-ar -e RANLIB=arm-vita-eabi-ranlib \
-        -w "$1" "$IMAGE" bash -c "export PATH=\$JDK_DIR/bin:/tmp/bin:\$PATH
+        -w "$1" "$IMAGE" ${VKVM_DOCKER_ASLR_PREFIX}bash -c "export PATH=\$JDK_DIR/bin:/tmp/bin:\$PATH
             mkdir -p /tmp/bin
             cp /work/scripts/mergelib /tmp/bin/mergelib && chmod +x /tmp/bin/mergelib
             $2"
 }
 
 echo "=== 1/5 javacall (vita) ==="
-vita /work/javacall/configuration/hosted \
+vita /work/javacall/configuration/vita \
      "make GNU_TOOLS_BINDIR=arm-vita-eabi- SUBSYSTEM_EVENTS_MODULES=slave_mode"
 
 echo

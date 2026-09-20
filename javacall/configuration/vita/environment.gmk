@@ -1,8 +1,31 @@
-# Shared javacall configuration for OS-hosted builds (Linux and PS Vita).
+# javacall configuration for the PS Vita.
+#
+# WAS CALLED hosted/ AND WAS SHARED WITH LINUX. Linux moved to configuration/linux/ so that
+# networking could be implemented there and left stubbed here (#78); this directory then held
+# one target while still being named for a property, which is the one naming in the set that
+# did not say which target it was for. Renamed so that every directory under configuration/
+# is exactly one target and the build script that uses it can be found by its name.
+#
+# THIS DIRECTORY IS A JAVACALL PORT, not "the vita product". A port is defined by what the OS
+# and the toolchain provide, and it may only justify itself by those; the moment it reasons
+# about what some frontend will do at run time it stops being usable by another one. That is
+# why one port serves both the standalone runMidlet and the libretro core.
+#
+# WHAT THE DIRECTORIES DIVIDE BY, since this is easy to get wrong in a project that has both
+# an OS axis and a frontend axis:
+#
+#   configuration/  is per TARGET -- one directory, one build-phoneme-<target>.sh. It holds
+#                   no implementation of its own; it only names components and orders them.
+#   implementation/ is per CAPABILITY -- common/ and midp/ are shared verbatim by linux,
+#                   vita, rp2350 and esp32s3 alike.
+#
+# libretro is NOT one of these axes and must not become a directory here. The libretro core
+# and the standalone runMidlet link the SAME javacall port; on Linux both consume
+# build/linux/<arch>/, and on the Vita the core consumes this configuration's output. The
+# frontend is chosen above javacall, by which executable gets linked, so it never reaches
+# this layer. Windows likewise is not here -- it uses upstream's phoneMEFeature/win32_x86.
 #
 # Selects this project's port and upstream stubs; it has no libretro API dependency.
-# Linux's standalone runMidlet and the libretro frontend use the same port.
-# Vita also uses this configuration with its own toolchain, so it is not Linux-only.
 #
 # javacall is assembled per component: each of COMMON, MIDP and the JSRs names its own
 # implementation directory, and the build globs *.c out of it. That is what makes an
@@ -43,6 +66,33 @@ JSR_LIST = COMMON VKVM_MIDP MIDP JSR_120 VKVM_JSR135 JSR_135 JSR_177 JSR_211
 # stand. A Vita build gets its own once there is something to say that differs.
 JAVACALL_PLATFORM_DEFS_DIR=$(JAVACALL_DIR)/implementation/linux_x86
 
+# present_fb.c in implementation/common includes <linux/fb.h> and <sys/mman.h>, and
+# VitaSDK has neither header (checked, not assumed). It therefore cannot compile here, and
+# that is the whole justification for this line -- a fact about the toolchain, nothing else.
+#
+# NOT A REASON: "the libretro core installs its own sink anyway". That is true and it does
+# not belong in this file. A configuration directory is a javacall PORT, and a port may
+# only justify itself by what the OS and toolchain provide; the moment it reasons about
+# what some frontend will do at run time, the port stops being reusable by another one.
+# Linux is the case in point -- it HAS /dev/fb0, so present_fb.c is compiled in there and
+# the libretro core simply overrides the sink at run time. Same port, two frontends, no
+# flag. If that runtime argument had been allowed to set this flag, Linux would have had
+# to choose.
+#
+# Compiling it out leaves vkvm_fb_present defined as a no-op, so lcd.c needs no
+# target-specific branch of its own.
+#
+# THIS IS THE BUILD THAT COMPILES THAT FILE (#77). targets/libretro/Makefile also defines
+# this flag for platform=vita, which looks like the same thing and is not: the core builds
+# only its own sources and links the javacall library built HERE, so its define never
+# reached present_fb.c. The Vita build had been broken since __vita__ was removed from the
+# condition in favour of that define.
+#
+# It could not be fixed before this directory existed. Linux and the Vita shared hosted/,
+# and Linux needs the framebuffer presenter -- the line had nowhere to go that did not
+# also turn it off for Linux.
+SPECIFIC_DEFINITIONS += -DVKVM_NO_FRAMEBUFFER
+
 USE_COMMON=true
 COMMON_JC_IMPL_PATH = $(MICROMIDP_JAVACALL_DIR)/implementation
 
@@ -78,7 +128,7 @@ FILTER_OBJECTS += sos_network.o
 SOURCE_OUTPUT_LIST += $(foreach jsr,$(JSR_LIST), $(if $(PREFIX_$(USE_$(jsr))), $($(jsr)_JC_IMPL_PATH)/$($(jsr)_JC_DIR) javacall/implementation/hosted))
 SOURCE_OUTPUT_LIST += $(JAVACALL_PLATFORM_DEFS_DIR)/javacall_platform_defs.h javacall/implementation/linux_x86
 SOURCE_OUTPUT_LIST += $(JAVACALL_DIR)/implementation/share/properties javacall/implementation/share
-SOURCE_OUTPUT_LIST += $(MICROMIDP_JAVACALL_DIR)/configuration/hosted javacall/configuration/hosted
+SOURCE_OUTPUT_LIST += $(MICROMIDP_JAVACALL_DIR)/configuration/vita javacall/configuration/vita
 
 UTILITIES =                 \
         javautil_jad_parser \

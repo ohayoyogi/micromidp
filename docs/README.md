@@ -23,6 +23,7 @@
 - [移植層](PORTING.md)、[phoneMEソースへの変更](PHONEME-CHANGES.md)、[履歴移行](SOURCE-MIGRATION.md)
 - [Windowsビルドの詳細](WINDOWS-REFERENCE.md)
 - [音声の仕様・実機検証](AUDIO.md)、[JITの調査](JIT.md)
+- [ビルド成果物の比較](BUILD-COMPARISON.md)
 - [貢献・文書更新のルール](../CONTRIBUTING.md)
 
 ## 過去の記録

@@ -61,7 +61,7 @@ targets                  esp32s3  libretro                                  rp23
 
 | 場所 | 中身 | 目安 |
 |---|---|---|
-| `javacall/configuration/<名前>/` | ビルド設定 3 ファイル。**OS があるなら `hosted` を再利用** | 約 160 行 |
+| `javacall/configuration/<名前>/` | **javacall の port**。ターゲット 1 つにつき 1 つ作る | 約 160 行 |
 | `cldc/build/javacall_<名前>/`、`pcsl/` | phoneME 側の設定 | 約 200 行 |
 | `targets/<名前>/` | 「入れ物」（画面・入力・保存を実際の周辺機器に繋ぐ） | **ここが本体** |
 | `targets/common/` | **全ターゲット共有。**`vkvm_ams.c` が MIDP の起こしかたを持つ | 書かない |
@@ -70,6 +70,80 @@ targets                  esp32s3  libretro                                  rp23
 **`javacall/implementation/` は基本的に触りません。** 触るとしたら、
 そのターゲットに無いもの（スレッド、`dirent`、フレームバッファ）を条件で外すときだけで、
 既存の例が `VKVM_NO_THREADS` / `VKVM_NO_DIRENT` / `VKVM_NO_FRAMEBUFFER` です。
+
+### ★ 2 つのディレクトリは別の軸で分かれている
+
+**`javacall/configuration/<名前>/` が表すのは「javacall の port」です。**
+「その OS 向けの製品」ではありません。**この区別がこのレイヤーの全てです。**
+
+port とは **OS とツールチェーンが何を提供するか**で決まるものです。だから
+port は **frontend を知りません** — 同じ port から runMidlet も libretro コアも出ます。
+
+**port は、OS とツールチェーンが提供するものだけで自分を正当化できます。**
+実行時に frontend が何をするかを根拠に何かを決めた時点で、その port は
+別の frontend から使えなくなります。実例が `configuration/vita` の
+`-DVKVM_NO_FRAMEBUFFER` で、一度「libretro コアが自前の sink を入れるから安全」と
+書かれていました。正しい理由は **VitaSDK に `linux/fb.h` も `sys/mman.h` も無いから
+コンパイルできない**という、ツールチェーンの事実だけです。
+Linux はその区別が効く側で、**`/dev/fb0` を持つので `present_fb.c` を普通に建て、
+libretro コアは実行時に sink を差し替えます。同じ port・2 つの frontend・フラグ不要。**
+実行時の理由を許していたら、Linux はどちらかを選ばされていました。
+
+| | 単位 | 誰が増やすか |
+|---|---|---|
+| `javacall/configuration/` | **port 1 つ**（= ターゲット 1 つ） | 新しい機種を足すとき |
+| `javacall/implementation/` | **能力 1 つ** | 新しい機能を書くとき |
+
+`implementation/common/` と `implementation/midp/` は、linux・vita・rp2350・esp32s3 が
+**そのまま共有しています**。機種名でディレクトリを増やす場所ではありません。
+
+**この 2 つを取り違えると、定義したフラグが読まれないまま静かに無視されます。**
+`VKVM_NO_FRAMEBUFFER` を `targets/libretro/Makefile` に書いた例があります（#77）。
+libretro の関心事に見えますが、`implementation/common/` を建てているのは
+**各ターゲットの javacall ビルド**であって frontend の Makefile ではないので、
+定義はフラグが読まれる場所に届きませんでした。**フラグは何も言わずに無効になり**、
+Vita のビルドは `<linux/fb.h>` で失敗し続けました。
+
+**`implementation/` の下のファイルを条件で外すフラグは、必ず
+`configuration/<ターゲット>/environment.gmk` に書きます。**
+
+### frontend が軸にならないのは、slave mode を選んでいるから
+
+**libretro・runMidlet・Windows フロントエンドは `configuration/` に現れません。**
+Linux では libretro コアと runMidlet が**同じ `build/linux/<arch>/` を消費します**。
+
+**ただしこれは自動的に成り立っているのではありません。**
+メインループを誰が所有するかは、れっきとした javacall の設定です:
+
+```sh
+SUBSYSTEM_EVENTS_MODULES=slave_mode    # 5 ターゲット全部がこれ
+```
+
+`javacall/build/common.gmk:102` がこれを見て、`implementation/share/events/events_slave_mode.c`
+を**各ターゲット自身の `events.c` と差し替えます**（`FILTER_OBJECTS+=events.obj`）。
+つまり **master mode を選んだターゲットがあれば、frontend の違いは javacall まで届きます。**
+
+**slave mode は「VM がループを所有しない」形です。** `javanotify_vm_timeslice()` が
+1 スライス実行して戻り、次にいつ呼べばよいかを返します。だから
+
+- libretro コアは `retro_run` から 1 回呼ぶ（`targets/libretro/src/libretro_core.c` 冒頭）
+- runMidlet は自分のループから呼ぶ
+
+というだけの違いになり、**ループは `targets/` の中に閉じます。**
+**ループの持ちかたが frontend ごとに違うことと、それが javacall に届くかどうかは別の話で、
+届かないようにしているのが slave mode です。**
+
+**したがって新しい frontend を足すときに確認すべきは「slave mode で回せるか」です。**
+回せるなら `configuration/` に足すものはありません。回せないなら、それは
+`configuration/` の新項目ではなく**まず設計の再検討**です（master mode は
+このツリーでどのターゲットも使っておらず、実績がありません）。
+
+いま `configuration/` にあるものが全てではありません。たとえば **win32 で libretro
+コアを出す**なら、足すのは `configuration/libretro/` ではなく
+**`configuration/win32/`** です（そしてそれは Windows の単体フロントエンドとも共有されます）。
+その際に書くことになるのは `implementation/common/` の POSIX 依存を外す条件で、
+現状の依存は `file.c` 4 箇所・`present_fb.c` 5 箇所・`dir.c` 2 箇所・`events.c` 1 箇所、
+残る 8 ファイルは依存なしです。**仕組みは上の `VKVM_NO_*` と同じで、新しい軸は要りません。**
 
 ## phoneME 側に足すファイル
 

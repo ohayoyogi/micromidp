@@ -57,8 +57,12 @@ for SRC in "$@"; do
     (cd "$D" && $AR x "$SRC")
     # Nothing to do for an empty archive, and `ar q` with no members is an error.
     if [ -n "$(ls -A "$D")" ]; then
-        (cd "$D" && $AR q "$TARGET" ./*)
+        # qD: deterministic, so the archive does not carry the time of the build. See the
+        # note beside AR_FLAGS in midp/build/common/makefiles/gcc.gmk.
+        (cd "$D" && $AR qD "$TARGET" ./*)
     fi
 done
 
-$RANLIB "$TARGET"
+# -D: ar's deterministic mode does not cover the symbol index, which ranlib rewrites and
+# stamps with the build time. See the note beside RANLIB in gcc.gmk.
+$RANLIB -D "$TARGET"

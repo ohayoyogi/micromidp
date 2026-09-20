@@ -108,10 +108,20 @@ LD_START_GROUP ?= -Xlinker --start-group
 LD_END_GROUP ?= -Xlinker --end-group
 
 AR		= $(GNU_TOOLS_BINDIR)ar
-AR_FLAGS	= -rcs
-CREATE_LIB	= $(AR) -rcs
+# D is deterministic mode: zero the per-member mtime, uid, gid and mode. Without it an
+# archive carries the wall-clock time of the build, so two builds of one tree differ even
+# when every object in them is identical -- which is exactly what happened on the Vita,
+# where libjvm.a came out with the same size and byte-identical members and a different
+# md5. The host's ar defaults to deterministic and hid this; arm-vita-eabi-ar does not.
+# Overridable for an ar without the modifier (it is a GNU binutils extension).
+VKVM_AR_DETERMINISTIC ?= D
+AR_FLAGS	= -rcs$(VKVM_AR_DETERMINISTIC)
+CREATE_LIB	= $(AR) -rcs$(VKVM_AR_DETERMINISTIC)
 LIB_OUTPUT      =
-RANLIB  = $(GNU_TOOLS_BINDIR)ranlib
+# -D for the same reason as AR_FLAGS above. ar's D zeroes the per-member headers, but
+# ranlib rewrites the symbol index afterwards and stamps THAT with the build time, which
+# left exactly four bytes differing between two otherwise identical archives.
+RANLIB  = $(GNU_TOOLS_BINDIR)ranlib $(if $(VKVM_AR_DETERMINISTIC),-D,)
 
 # commands for AR mri script
 MRI_ADD = 'ADDMOD '

@@ -26,3 +26,11 @@ CONFIG_ESP_TASK_WDT_EN=n
 # refuses at build time rather than at runtime, which is the good outcome, but the fix is
 # here rather than by renaming Sun's assets.
 CONFIG_SPIFFS_OBJ_NAME_LEN=64
+
+# Reproducible builds: keep __DATE__ and __TIME__ out of the app descriptor.
+#
+# Without it two builds of one tree differ by 67 bytes -- and only three of those are the
+# clock. The other 64 are hashes computed over it: the app_elf_sha256 field in the
+# descriptor (32) and the image SHA256 appended to the .bin (32). Measured, on a build
+# where everything else including libjvm.a was already byte-identical.
+CONFIG_APP_REPRODUCIBLE_BUILD=y

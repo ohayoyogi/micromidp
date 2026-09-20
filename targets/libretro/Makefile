@@ -11,7 +11,12 @@ CFLAGS      ?= -O2
 ifeq ($(platform),vita)
   PREFIX    ?= arm-vita-eabi-
   VITA_SRC  := vita/font_scepvf.c
-  DEFINES   += -DVKVM_NO_FRAMEBUFFER
+  # No -DVKVM_NO_FRAMEBUFFER here. It was added believing it replaced the __vita__ test in
+  # present_fb.c, but this Makefile does not compile that file -- it compiles its own
+  # sources and links the javacall library built by scripts/build-phoneme-vita.sh. The
+  # define sat here doing nothing while the Vita build failed on <linux/fb.h> (#77). It
+  # now lives in javacall/configuration/vita/environment.gmk, which is the build that
+  # reads it. No source under targets/libretro/ tests this flag.
   TARGET    := micromidp_libretro_vita.a
   OBJ_DIR   := obj/vita
   JC_OUT    := $(PHONEME)/build-javacall-vita
@@ -121,7 +126,10 @@ ifeq ($(platform),vita)
 all: $(TARGET)
 $(TARGET): $(OBJS) $(MIDP_OUT)/bin/arm/libjvm.a $(JC_OUT)/lib/libjavacall.a
 	rm -f $@
-	$(AR) rcs $@ $(OBJS)
+	# D: deterministic, so the archive does not carry the build time and the builder's
+	# uid. Without it these five members alone left the .a differing between two builds
+	# whose every object was identical. See gcc.gmk's AR_FLAGS for the rest of the stack.
+	$(AR) rcsD $@ $(OBJS)
 	AR=$(AR) RANLIB=$(PREFIX)ranlib $(ROOT)/scripts/mergelib $@ \
 	    $(MIDP_OUT)/bin/arm/libjvm.a $(JC_OUT)/lib/libjavacall.a
 	@echo "built $@ (whole stack)"
@@ -150,7 +158,11 @@ $(TARGET): $(OBJS) $(STACK_LIBS)
 	@echo "built $@ (shared)"
 else
 $(TARGET): $(OBJS)
-	$(AR) rcs $@ $(OBJS)
+	# rcsD for the same reason as the vita branch above: deterministic, so the archive
+	# carries no build time or uid. It is a no-op where ar already defaults to
+	# deterministic (this host does) and it is not a no-op everywhere -- a native build
+	# on an SBC uses that distribution's binutils, not this one's.
+	$(AR) rcsD $@ $(OBJS)
 	@echo "built $@"
 endif
 

@@ -60,6 +60,7 @@ for tool in "$HOST_CC" "${CROSS_PREFIX}gcc" "${CROSS_PREFIX}g++" \
 done
 
 . "$ROOT/scripts/lib/build-guard.sh"
+vkvm_reexec_deterministic "$0" "$@"
 probe_dir=$(mktemp -d)
 trap 'rm -rf "$probe_dir"' EXIT
 read -r -a abi_flags <<< "$RUNNER_CFLAGS"
@@ -103,7 +104,7 @@ PREVERIFY_NATIVE="$LINUX_OUT/preverifier/preverify"
 
 echo '=== 1/4 javacall ==='
 env CFLAGS="$RUNNER_CFLAGS" CXXFLAGS="$RUNNER_CFLAGS" CPPFLAGS="$RUNNER_CFLAGS" \
-    LDFLAGS="$RUNNER_CFLAGS" make -C "$ROOT/javacall/configuration/hosted" \
+    LDFLAGS="$RUNNER_CFLAGS" make -C "$ROOT/javacall/configuration/linux" \
     GNU_TOOLS_BINDIR="$CROSS_PREFIX"
 
 echo '=== 2/4 PCSL ==='
