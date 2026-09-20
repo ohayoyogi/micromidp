@@ -32,6 +32,7 @@
 #include <javacall_lifecycle.h>
 #include <javacall_properties.h>
 
+#include "vkvm_net.h"
 #include "vkvm_font.h"
 #include "vkvm_input.h"
 #include "vkvm_lifecycle.h"
@@ -85,6 +86,13 @@ int vkvm_run_vm_loop(void) {
     for (;;) {
         javacall_int64 next;
 
+        /*
+         * The network's pending work, on this thread and only this thread. See
+         * vkvm_net.h: the slave-mode event queue has no locking, so the events a poll
+         * produces cannot be posted from anywhere else. A no-op where no network
+         * implementation is compiled in, which is most targets.
+         */
+        vkvm_net_poll();
         vkvm_clear_timeslice_request();
         next = javanotify_vm_timeslice();
 

@@ -1,4 +1,6 @@
-# ネットワークを直す前の挙動（2026-09-20、Linux armhf）
+# ネットワークの挙動（Linux armhf、2026-09-20）
+
+**直す前と直した後の両方を、同じ手順で測ったものです。**
 
 **これは #78 の作業を始める前の記録です。比較対象が無ければ「直った」と言えません。**
 実装後に同じ手順で取り直し、この文書と並べてください。
@@ -75,19 +77,28 @@ socket   1028ms EXC javax.microedition.io.ConnectionNotFoundException: Could not
 **サーバ側には接続が 1 件も来ません。** `scripts/nettest-server.py` のログに残るのは
 手動の `curl` だけです。**ソケットは作られてすらいません。**
 
-## 直ったと言うための条件
-
-同じ手順で、
+## 直った後（2026-09-20、同じ手順）
 
 ```
-open     ****ms OK
-connect  ****ms OK http 200
-read     ****ms OK 19B hello from nettest
-socket   ****ms OK
+open     8040ms OK
+connect  1112ms OK http 200
+read     1027ms OK 19B hello from nettest
+socket    949ms EXC java.lang.SecurityException: Target port denied to untrusted applications
 ```
 
-となり、**かつサーバのログに 3 件の `GET /hello.txt` が残ること。**
-MIDlet 側だけを見ると、実際には繋がっていないのに成功と読める余地が残ります。
+**サーバのログに MIDlet からの `GET /hello.txt` が 2 件残ります。**
+MIDlet の出力だけでは「繋がった」と「繋がったつもり」が区別できないので、**こちらが本当の合格条件**です。
+
+**2 件であって 3 件ではありません。** `open` は接続しないためで、
+それは直す前の測定（`open` が即座に OK を返していたこと）がそのまま示しています。
+
+**4 段目の `socket://` は失敗したままですが、理由が変わりました。**
+`Could not resolve hostname`（ソケット層が無い）から
+`SecurityException: Target port denied to untrusted applications`
+（**MIDP のセキュリティポリシーが未署名 suite に生ソケットを許さない**）へ。
+**これは正しい動作で、実装の不足ではありません。** 未署名 suite が任意のポートへ
+生ソケットを開けてしまう方が問題です。[#91](https://github.com/ohayoyogi/micromidp/issues/91)
+の署名・ドメインの議論と同じ根です。
 
 ## 再現手順
 

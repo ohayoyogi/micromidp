@@ -72,7 +72,7 @@ ifeq ($(MICROMIDP_JAVACALL_DIR),)
 $(error MICROMIDP_JAVACALL_DIR is not set.)
 endif
 
-JSR_LIST = COMMON VKVM_MIDP MIDP JSR_120 VKVM_JSR135 JSR_135 JSR_177 JSR_211
+JSR_LIST = COMMON VKVM_MIDP VKVM_NET MIDP JSR_120 VKVM_JSR135 JSR_135 JSR_177 JSR_211
 
 # The platform typedefs. linux_x86's are plain ILP32 typedefs with nothing x86 about them
 # (`unsigned long` for uint32 and so on), so they are correct for 32-bit ARM as they
@@ -87,6 +87,23 @@ COMMON_JC_IMPL_PATH = $(MICROMIDP_JAVACALL_DIR)/implementation
 USE_VKVM_MIDP=true
 VKVM_MIDP_JC_DIR := midp
 VKVM_MIDP_JC_IMPL_PATH = $(MICROMIDP_JAVACALL_DIR)/implementation
+
+# Sockets, for Linux only (#78).
+#
+# A capability directory rather than a target one: net_posix is POSIX, not Linux, so the
+# Vita can list this same component if VitaSDK's BSD sockets turn out to be enough. What
+# is target-specific is the DECISION to list it, and that is what this file is for.
+#
+# BEFORE MIDP, and that is the whole mechanism. Components are searched in JSR_LIST order
+# and the build collects source basenames, so socket.c and network.c resolve here and
+# upstream's stubs of the same names are never compiled. Move this line after MIDP and the
+# build still succeeds -- silently using the stubs, which return JAVACALL_FAIL.
+#
+# Shadowing is per FILE. Every symbol the two stub files define is defined in these two,
+# including the optional ones, or the link fails.
+USE_VKVM_NET=true
+VKVM_NET_JC_DIR := net_posix
+VKVM_NET_JC_IMPL_PATH = $(MICROMIDP_JAVACALL_DIR)/implementation
 
 USE_MIDP=true
 MIDP_JC_IMPL_PATH=$(JAVACALL_DIR)/implementation/stubs
