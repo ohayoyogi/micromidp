@@ -30,7 +30,7 @@ phoneMEソース直接管理の候補6cb83865を2026-09-14〜15にホスト3構�
 | KDDI / EZplus（.kjx） | 未対応。調査記録あり |
 | DoJa（i-appli） | 未対応 |
 | 音声（playTone・トーン列・MIDI） | Pico 2、ESP32-S3-Nanoで実音声確認。libretroは録音による検証あり。RP2350-USB-AとRP2350B-MINI-Aの既定構成は非対応 |
-| ネットワーク | **LinuxのHTTPは実装済み・armhfで検証済み**。その他のターゲットはスタブ。下記「ネットワークの対応方針」 |
+| ネットワーク | **LinuxのHTTPは実装済み・armhf と i386 で検証済み**。その他のターゲットはスタブ。下記「ネットワークの対応方針」 |
 | 日本語表示 | VitaはScePvf経由。他機種のUnifont利用は未検証 |
 | フォント | Windowsと実機で異なる。[フォント仕様](FONT.md) |
 | 保存・アプリ一覧 | 機種の容量と入力構成に依存。AMSの確認範囲は上表を参照 |
@@ -45,7 +45,7 @@ JavaのAPIクラスが含まれていても、その下の通信処理が使え�
 | 対象 | 状態 |
 |---|---|
 | Linux（armhf） | **実装済み・検証済み。** 下記の確認範囲 |
-| Linux（i386） | **未確認。** 実装は同じだが、i386 は x86-64 ホストでしか建てられない |
+| Linux（i386） | **実装済み・検証済み**（x86_64 ホストで確認。aarch64 では建てられない） |
 | Windows、RP2350、ESP32-S3、PS Vita | **スタブ。** 通信対応は後続 |
 | HTTPS、OTA、PushRegistry、UDP、サーバー待受 | 対象外 |
 
@@ -66,7 +66,8 @@ JavaのAPIクラスが含まれていても、その下の通信処理が使え�
 | 接続拒否 | **ハングせず例外**（1ms） |
 | 繰り返し | 40 回接続して**FD が増えないこと** |
 
-**未確認**: i386（[#92](https://github.com/ohayoyogi/micromidp/issues/92)）。
+**armhf と i386 の両方で同じ 12 項目が通ります。** 内訳と ABI ごとの環境は
+[MEASUREMENTS.md](../content/nettest/MEASUREMENTS.md)。
 
 ### 確認していないことの扱い
 

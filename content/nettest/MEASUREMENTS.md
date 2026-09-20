@@ -92,6 +92,9 @@ MIDlet の出力だけでは「繋がった」と「繋がったつもり」が�
 **2 件であって 3 件ではありません。** `open` は接続しないためで、
 それは直す前の測定（`open` が即座に OK を返していたこと）がそのまま示しています。
 
+**この「2 件」は nettest の基準です。netsuite には当てはまりません**（そちらは下記）。
+同じ文書に両方があるので取り違えやすく、**実際に取り違えた実例があります。**
+
 ### 名前解決も非同期になりました（同日）
 
 `127.0.0.1` はリテラルなので解決が要りません。**実際に解決が要る名前**でも通ります。
@@ -150,6 +153,24 @@ repeat    PASS 40x
 
 **FD は漏れません。** 40 回接続しても開いているソケットは 2 本のまま（`/proc/<pid>/fd`）。
 
+**netsuite のサーバ側の基準は `GET /hello.txt` が 42 件**です。nettest の 2 件とは別物です。
+
+| | |
+|---|---|
+| `get` | 1 |
+| `header` | 1（`setRequestProperty` の確認にも `/hello.txt` を使うため） |
+| `repeat` | 40 |
+| **計** | **42** |
+
+残る項目もそれぞれ 1 件ずつログに出ます — `HEAD /hello.txt`、`POST /echo`、
+`GET /missing`(404)、`GET /boom`(500)、`GET /chunked`、`GET /binary`、
+`GET /redirect`(302)、`GET /cut`。**`refused` だけは出ません**（ポート 9 宛てで、
+誰も聴いていないのが期待する結果だからです）。
+
+**接続が残っていると計測がおかしくなります。** 中断した前回の実行が接続を掴んだままだと
+`connect` が 14,610ms になった実例があります（サーバ側に `BrokenPipeError` が 1 件残るのが手がかり）。
+プロセスを掃除してからの再実行では 5ms でした。**経路が遅いのではありません。**
+
 **このマトリクスは許可ダイアログのせいで走りませんでした。** `ONESHOT` は
 **1 要求につき 1 回**確認するので、キー 5 個では 5 項目しか通りません（実測）。
 `vkvm.unsigned.domain` を `jwc_properties.ini` の `[internal]` に置くと回避できます。
@@ -162,6 +183,27 @@ vkvm.unsigned.domain = maximum
 **`jwc_properties.ini` はスタックのビルドで再生成されます。** スタックを建て直すたびに
 消えるので、そのつど入れ直してください。**症状は「MIDlet が 1 行も出力しない」**で、
 ネットワークの不具合に見えます（実際に一度そう誤診しました）。
+
+## 確認した ABI
+
+**armhf と i386 の両方で、同じ 12 項目が通ります。**
+
+| | armhf | i386 |
+|---|---|---|
+| 結果 | 12 pass, 0 fail | **12 pass, 0 fail** |
+| 生成物 | `ELF 32-bit LSB, ARM` | `ELF 32-bit LSB pie, Intel 80386` |
+| ホスト | aarch64 / Ubuntu（`arm-linux-gnueabihf-`） | x86_64 / Ubuntu 24.04.4（WSL2、`-m32`） |
+| gcc | 9（クロス） | 13.3.0 |
+| JDK | Temurin 8 | Temurin 8（1.8.0_504） |
+| コミット | `55440e6b` | `55440e6b` |
+
+**i386 は aarch64 のホストでは建てられません** — CLDC はビルド中に生成器を**実行**するので、
+ホストが対象 ABI を実行できる必要があります。`scripts/build-phoneme-linux.sh` が
+`Cannot build i386 generators on aarch64` と明示的に拒否します
+（[#92](https://github.com/ohayoyogi/micromidp/issues/92)）。
+
+**i386 でも `socket://` は `SecurityException` で止まります** — armhf と同じで、
+MIDP のポリシーが未署名 suite に生ソケットを許さないためです。**実装の不足ではありません。**
 
 ## 再現手順
 
