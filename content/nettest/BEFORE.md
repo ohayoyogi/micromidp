@@ -1,0 +1,114 @@
+# ネットワークを直す前の挙動（2026-09-20、Linux armhf）
+
+**これは #78 の作業を始める前の記録です。比較対象が無ければ「直った」と言えません。**
+実装後に同じ手順で取り直し、この文書と並べてください。
+
+測定した構成: `build/linux/armhf` の `runMidlet`、suite ID 2（`nettest.jar`、未署名）、
+応答側は `scripts/nettest-server.py`（127.0.0.1:8080）。
+
+## 結論を 2 つに分ける
+
+**この 2 つは別の問題です。実装で解けるのは後者だけです。**
+
+### 1. 許可ダイアログで止まる（ネットワークの実装とは無関係）
+
+**素の `runMidlet` は `Connector.open()` で永久に止まります。例外は出ません。**
+
+```
+[nettest] url = http://127.0.0.1:8080/hello.txt
+（以降 90 秒間、何も出ない）
+```
+
+止まっている間も **VM は生きています**。スレッドの状態は
+
+```
+tid=577993 state=S wchan=hrtimer_nanosleep    メインスレッド（スライスを回し続けている）
+tid=577995 state=S wchan=futex_wait_queue_me  待たされている側
+```
+
+**画面を見るまで理由は分かりませんでした。** `/dev/fb0` を吸い出すと MIDP の許可ダイアログでした。
+
+```
+Is it OK to Use ...
+nettest wants to send and receive data using the network. This will use airtime
+[No]                                                                      [Yes]
+```
+
+**ヘッドレスの `runMidlet` には答える入力が無いので、ここで永久に待ちます。**
+
+**`jwc_properties.ini` の `security.domain` では変えられません。** crypto 無しの
+verifier（`midp/src/ams/verifier/without_crypto/classes/com/sun/midp/installer/VerifierImpl.java:66`）が
+未署名 suite を `unidentified_third_party` に**固定で返し**、このプロパティを読みません。
+内蔵ポリシー（`_policy.txt.JTWI`）の該当ドメインは `session(session): net_access`、
+つまり**セッションごとに確認を出す**設定です。
+
+**答えるには `VKVM_TEST_KEYS=-7`**（ソフトキー 2 = 画面右下の Yes）。
+`javacall/implementation/midp/main.c:167` の仕組みで、最初のキーまで 8 秒待ちます。
+
+### 2. 名前解決で失敗する（ここが #78 の対象）
+
+ダイアログに答えると、**4 段すべてが同じ 1 つの理由で落ちます。**
+
+```
+open     8036ms OK
+connect  1030ms EXC javax.microedition.io.ConnectionNotFoundException: Could not resolve hostname
+read     1030ms EXC javax.microedition.io.ConnectionNotFoundException: Could not resolve hostname
+socket   1028ms EXC javax.microedition.io.ConnectionNotFoundException: Could not resolve hostname
+```
+
+**読みかた:**
+
+- **`open` は成功します。** プロトコルハンドラは存在し、`Connector.open` 自体は
+  ネットワークに触りません。8,036ms はダイアログを待っていた時間です。
+- **`connect` で初めてソケット層に降り、そこで落ちます。** 1,030ms は
+  「即座に失敗」であって、ハングでも再試行でもありません。
+- **`socket://` も同じ例外です。** HTTP 固有の問題ではなく、その下の層の問題であることを意味します。
+- **例外は `Could not resolve hostname`。** `127.0.0.1` は解決の要らないリテラルなので、
+  **名前解決が試みられて失敗しているのではなく、`javacall_network_gethostbyname_start` が
+  `JAVACALL_FAIL` を返しているだけ**です（`javacall/implementation/stubs/midp/network.c:126`）。
+  **つまり「最初に呼ばれる 1 本」がここだというだけで、他の 27 本は一度も呼ばれていません。**
+
+**サーバ側には接続が 1 件も来ません。** `scripts/nettest-server.py` のログに残るのは
+手動の `curl` だけです。**ソケットは作られてすらいません。**
+
+## 直ったと言うための条件
+
+同じ手順で、
+
+```
+open     ****ms OK
+connect  ****ms OK http 200
+read     ****ms OK 19B hello from nettest
+socket   ****ms OK
+```
+
+となり、**かつサーバのログに 3 件の `GET /hello.txt` が残ること。**
+MIDlet 側だけを見ると、実際には繋がっていないのに成功と読める余地が残ります。
+
+## 再現手順
+
+```sh
+python3 scripts/nettest-server.py &
+JDK8=/path/to/jdk8 scripts/build-content.sh
+
+B=$PWD/build/linux/armhf/midp
+cp out/nettest.jar /tmp/nettest.jar
+VKVM_STORAGE_ROOT=$B/appdb VKVM_CONFIG_ROOT=$B/lib \
+    $B/bin/arm/installMidlet "file:////tmp/nettest.jar"      # ID を控える
+
+cd $B/bin/arm                                                # jwc_properties.ini のある場所
+script -q -c "env VKVM_STORAGE_ROOT=$B/appdb VKVM_CONFIG_ROOT=$B/lib \
+    VKVM_TEST_KEYS=-7,-7,-7,-7 timeout 90 ./runMidlet <ID>" /dev/null
+```
+
+**`script` で pty を与えるのは、phoneME の stdout が非 tty で全バッファリングされ、
+`timeout` で kill すると出力が丸ごと消えるためです。**
+`stdbuf -o0` はこのホストでは使えません（`runMidlet` が 32bit、ホストの libstdbuf が 64bit）。
+
+**`installMidlet` に渡す URL はスラッシュ 4 本です。** `FileInstaller.getUrlPath()` が
+`file:///` を 8 文字まるごと剥がすため、3 本だと絶対パスが相対に落ちます。
+
+画面を確認する場合は `/dev/fb0` を吸い出します（このホストは 1280x800x32、
+MIDP の描画は中央 176x210）。**別の `runMidlet` が動いていると前の画面が残るので、
+`dd if=/dev/zero of=/dev/fb0` で消してから実行してください。**
+実際にこれで 29 日前のプロセスの残像を自分の画面と取り違えました。
