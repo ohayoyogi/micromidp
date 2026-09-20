@@ -41,6 +41,7 @@
 #include <midpCommandState.h>
 #include <suitestore_common.h>
 
+#include "vkvm_net.h"
 #include "vkvm_font.h"
 #include "vkvm_input.h"
 #include "vkvm_javacall.h"
@@ -1552,6 +1553,13 @@ void retro_run(void) {
         }
         poll_input();               /* discarded, but keeps the frontend's poll honest */
         vkvm_timers_poll();
+        /*
+         * The network's pending work, on the thread that drives the slices. A null check
+         * where no network implementation is compiled in, which is every target but
+         * Linux today -- and here anyway, because a driver that forgets it deadlocks the
+         * VM the moment one is: see wait_for_work in javacall/implementation/midp/main.c.
+         */
+        vkvm_net_poll();
         if (javanotify_vm_timeslice() == -2) {
             /*
              * The installer finishing is not the same as the install working: it exits
@@ -1642,6 +1650,13 @@ void retro_run(void) {
          * nothing happens and nothing says why.
          */
         vkvm_media_poll();
+        /*
+         * The network's pending work, on the thread that drives the slices. A null check
+         * where no network implementation is compiled in, which is every target but
+         * Linux today -- and here anyway, because a driver that forgets it deadlocks the
+         * VM the moment one is: see wait_for_work in javacall/implementation/midp/main.c.
+         */
+        vkvm_net_poll();
         if (javanotify_vm_timeslice() == -2) {
             /*
              * Do NOT ask the frontend to shut down.
