@@ -78,11 +78,109 @@ void vkvm_socket_destroy(Socket *s) {
     if (s == NULL) {
         return;
     }
+    /*
+     * A lookup may still be running on its own thread, with a pointer to the Resolve this
+     * token owns. Freeing it here would hand that thread a dangling write. Hand ownership
+     * over instead; see vkvm_resolve_release.
+     */
+    if (s->resolve != NULL) {
+        vkvm_resolve_release(s->resolve);
+        s->resolve = NULL;
+    }
     if (s->fd >= 0) {
         close(s->fd);
         s->fd = -1;
     }
     vkvm_socket_free(s);
+}
+
+/* --------------------------------------------------------- the resolver */
+
+/*
+ * WHY THERE IS A THREAD HERE AFTER ALL, AND WHY IT STILL DOES NOT POST EVENTS
+ *
+ * getaddrinfo() blocks and has no non-blocking form worth using. Calling it on the VM
+ * thread stops every Java thread, because CLDC HI schedules them all inside one OS
+ * thread -- so a name lookup froze the MIDlet's screen for as long as DNS took.
+ *
+ * The javacall API is built for this: javacall_network_gethostbyname_start documents
+ * pHandle and pContext as "set only when this function returns JAVACALL_WOULD_BLOCK",
+ * and JAVACALL_EVENT_NETWORK_GETHOSTBYNAME_COMPLETED exists for nothing else.
+ *
+ * The thread does the lookup and NOTHING ELSE. It never calls javanotify_socket_event:
+ * javacall_event_send() writes a shared array and two counters with no locking at all
+ * (share/events/events_slave_mode.c), so posting from here would corrupt the queue. It
+ * writes a result slot under a mutex, and the pump -- already running on the VM thread
+ * once per slice -- notices and posts the event. That split is the whole design.
+ */
+
+static void resolve_destroy(Resolve *r) {
+    pthread_mutex_destroy(&r->lock);
+    free(r);
+}
+
+/*
+ * Called by the VM thread when it no longer wants the answer. Frees the Resolve if the
+ * thread has finished with it, and otherwise leaves it to the thread.
+ */
+void vkvm_resolve_release(Resolve *r) {
+    int finished;
+
+    if (r == NULL) {
+        return;
+    }
+    pthread_mutex_lock(&r->lock);
+    finished = r->done;
+    if (!finished) {
+        r->abandoned = 1;
+    }
+    pthread_mutex_unlock(&r->lock);
+
+    if (finished) {
+        resolve_destroy(r);
+    }
+}
+
+static void *resolve_thread(void *arg) {
+    Resolve *r = (Resolve *) arg;
+    struct addrinfo hints;
+    struct addrinfo *res = NULL;
+    unsigned char addr[4];
+    int ok = 0;
+    int abandoned;
+
+    memset(&hints, 0, sizeof(hints));
+    hints.ai_family   = AF_INET;      /* MIDP's address buffer is four bytes */
+    hints.ai_socktype = SOCK_STREAM;
+
+    /* r->host is not touched by the VM thread once the thread starts, so no lock here. */
+    if (getaddrinfo(r->host, NULL, &hints, &res) == 0 && res != NULL) {
+        struct sockaddr_in *in = (struct sockaddr_in *) res->ai_addr;
+
+        memcpy(addr, &in->sin_addr.s_addr, 4);
+        ok = 1;
+    }
+    if (res != NULL) {
+        freeaddrinfo(res);
+    }
+
+    pthread_mutex_lock(&r->lock);
+    if (ok) {
+        memcpy(r->addr, addr, 4);
+    }
+    r->ok = ok;
+    r->done = 1;
+    abandoned = r->abandoned;
+    pthread_mutex_unlock(&r->lock);
+
+    /*
+     * The VM thread gave up while this was running, so nobody will read the answer and
+     * nobody else will free it. Last one out.
+     */
+    if (abandoned) {
+        resolve_destroy(r);
+    }
+    return NULL;
 }
 
 /* ------------------------------------------------------------------- helpers */
@@ -129,6 +227,36 @@ void vkvm_net_pump(void) {
      * timeout here would be a sleep taken out of the MIDlet's frame budget, and on a
      * frame-driven frontend that is a dropped frame per slice.
      */
+    /*
+     * Name lookups first, and separately: they have no descriptor to poll. The answer
+     * arrives in a result slot the resolver thread fills, and this is the VM thread, so
+     * this is the only place allowed to turn it into an event.
+     */
+    for (s = sockets; s != NULL; s = s->next) {
+        Resolve *r;
+        int ready;
+        int ok = 0;
+
+        if (s->pending != VKVM_OP_RESOLVE || s->resolve == NULL) {
+            continue;
+        }
+        r = s->resolve;
+        pthread_mutex_lock(&r->lock);
+        ready = r->done;
+        if (ready) {
+            ok = r->ok;
+        }
+        pthread_mutex_unlock(&r->lock);
+
+        if (ready) {
+            /* Cleared before notifying, for the reason given below the poll. */
+            s->pending = VKVM_OP_NONE;
+            javanotify_socket_event(JAVACALL_EVENT_NETWORK_GETHOSTBYNAME_COMPLETED,
+                                    (javacall_handle) s,
+                                    ok ? JAVACALL_OK : JAVACALL_FAIL);
+        }
+    }
+
     for (s = sockets; s != NULL && n < (int) (sizeof(fds) / sizeof(fds[0])); s = s->next) {
         short events;
 
@@ -226,26 +354,18 @@ javacall_result javacall_network_finalize_finish(void) {
 /* ------------------------------------------------------------- name lookup */
 
 /*
- * Synchronous, and that is a deliberate limitation rather than an oversight.
- *
- * getaddrinfo() blocks, and a blocking call in here stops every Java thread because CLDC
- * HI schedules them inside one OS thread. For a literal address -- which is what
- * micromidp's own tests use -- it returns without touching the network. For a real name
- * it consults /etc/hosts and then DNS, and the VM stops for as long as that takes.
- *
- * The asynchronous alternative is getaddrinfo_a() or a resolver thread, and both are a
- * larger change than #78 needs: the thread could not post the completion event itself
- * (the event queue has no locking, see vkvm_net.h), so it would need a result slot the
- * pump polls. Worth doing before this is relied on over a slow link; not worth doing to
- * make the first connection work.
+ * Returns at once for a literal address, and otherwise hands the name to a thread and
+ * answers JAVACALL_WOULD_BLOCK. See the resolver above for why the thread cannot post the
+ * completion itself.
  */
 javacall_result javacall_network_gethostbyname_start(char *hostname,
                                                      unsigned char *pAddress, int maxLen,
                                                      int *pLen, javacall_handle *pHandle,
                                                      void **pContext) {
-    struct addrinfo hints;
-    struct addrinfo *res = NULL;
-    struct sockaddr_in *in;
+    struct in_addr literal;
+    Socket *token;
+    Resolve *r;
+    pthread_t tid;
 
     if (pHandle != NULL) {
         *pHandle = NULL;
@@ -257,34 +377,109 @@ javacall_result javacall_network_gethostbyname_start(char *hostname,
         return JAVACALL_FAIL;
     }
 
-    memset(&hints, 0, sizeof(hints));
-    hints.ai_family   = AF_INET;      /* MIDP's address buffer is four bytes */
-    hints.ai_socktype = SOCK_STREAM;
+    /*
+     * A literal address is not a lookup. Starting a thread to parse "127.0.0.1" would
+     * cost a thread and a slice of latency to answer a question inet_pton answers here,
+     * and it is the common case on a device with no DNS configured at all.
+     */
+    if (inet_pton(AF_INET, hostname, &literal) == 1) {
+        memcpy(pAddress, &literal.s_addr, 4);
+        *pLen = 4;
+        return JAVACALL_OK;
+    }
 
-    if (getaddrinfo(hostname, NULL, &hints, &res) != 0 || res == NULL) {
-        if (res != NULL) {
-            freeaddrinfo(res);
-        }
+    if (strlen(hostname) >= VKVM_MAX_HOST_LENGTH) {
         return JAVACALL_FAIL;
     }
 
-    in = (struct sockaddr_in *) res->ai_addr;
-    memcpy(pAddress, &in->sin_addr.s_addr, 4);
-    *pLen = 4;
-    freeaddrinfo(res);
-    return JAVACALL_OK;
+    /*
+     * The handle is a Socket with no descriptor.
+     *
+     * MIDP passes this handle back to javacall_network_error() and to _finish, and those
+     * take a javacall_handle that every other entry point here treats as a Socket*. A
+     * second kind of handle would make each of them guess which it had been given.
+     */
+    token = vkvm_socket_alloc();
+    if (token == NULL) {
+        return JAVACALL_FAIL;
+    }
+
+    r = (Resolve *) calloc(1, sizeof(Resolve));
+    if (r == NULL) {
+        vkvm_socket_free(token);
+        return JAVACALL_FAIL;
+    }
+    if (pthread_mutex_init(&r->lock, NULL) != 0) {
+        free(r);
+        vkvm_socket_free(token);
+        return JAVACALL_FAIL;
+    }
+    strcpy(r->host, hostname);
+
+    token->resolve = r;
+    token->pending = VKVM_OP_RESOLVE;
+
+    /*
+     * Detached: nothing joins it. The handover in vkvm_resolve_release is what makes that
+     * safe -- whoever finishes last frees the Resolve, so there is no moment where this
+     * side has to wait for the thread in order to reclaim memory.
+     */
+    if (pthread_create(&tid, NULL, resolve_thread, r) != 0) {
+        token->resolve = NULL;
+        resolve_destroy(r);
+        vkvm_socket_free(token);
+        return JAVACALL_FAIL;
+    }
+    pthread_detach(tid);
+
+    if (pHandle != NULL) {
+        *pHandle = (javacall_handle) token;
+    }
+    return JAVACALL_WOULD_BLOCK;
 }
 
 javacall_result javacall_network_gethostbyname_finish(unsigned char *pAddress, int maxLen,
                                                       int *pLen, javacall_handle handle,
                                                       void *context) {
-    (void) pAddress;
-    (void) maxLen;
-    (void) pLen;
-    (void) handle;
+    Socket *token = (Socket *) handle;
+    Resolve *r;
+    int done;
+    int ok = 0;
+
     (void) context;
-    /* Never reached: the start above never answers WOULD_BLOCK. */
-    return JAVACALL_FAIL;
+    if (token == NULL || token->resolve == NULL ||
+        pAddress == NULL || pLen == NULL || maxLen < 4) {
+        return JAVACALL_FAIL;
+    }
+    r = token->resolve;
+
+    pthread_mutex_lock(&r->lock);
+    done = r->done;
+    if (done) {
+        ok = r->ok;
+        if (ok) {
+            memcpy(pAddress, r->addr, 4);
+        }
+    }
+    pthread_mutex_unlock(&r->lock);
+
+    if (!done) {
+        /*
+         * MIDP asked before the pump said so. Legal, and the answer is to keep waiting --
+         * the token is still on the live list with VKVM_OP_RESOLVE, unless the pump has
+         * already cleared it, in which case the next slice would never look again.
+         */
+        token->pending = VKVM_OP_RESOLVE;
+        return JAVACALL_WOULD_BLOCK;
+    }
+
+    *pLen = 4;
+    /*
+     * The token dies with the lookup. It holds no descriptor and MIDP has no other use
+     * for it; keeping it would leak one Socket per name resolved.
+     */
+    vkvm_socket_destroy(token);
+    return ok ? JAVACALL_OK : JAVACALL_FAIL;
 }
 
 javacall_result javacall_network_gethostbyaddr_start(int ipn, char *hostname,

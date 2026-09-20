@@ -12,14 +12,35 @@
 #include <javacall_network.h>
 #include <javacall_socket.h>
 
+#include <pthread.h>
+
 /* Which operation a socket is waiting on, so the poll knows which way to watch it. */
 typedef enum {
     VKVM_OP_NONE = 0,
     VKVM_OP_CONNECT,
     VKVM_OP_READ,
     VKVM_OP_WRITE,
-    VKVM_OP_ACCEPT
+    VKVM_OP_ACCEPT,
+    VKVM_OP_RESOLVE       /* no descriptor: a name lookup running on its own thread */
 } javacall_op;
+
+/*
+ * A name lookup in flight.
+ *
+ * Its lifetime is NOT the Socket's. MIDP may abandon a lookup -- close the connection
+ * while the resolver is still in getaddrinfo() -- and the thread would then write into
+ * freed memory. So whoever is last frees it: the VM thread sets `abandoned` and walks
+ * away, the thread sees it on waking and frees; if the thread finished first, the VM
+ * thread frees. `lock` guards every field below it.
+ */
+typedef struct Resolve {
+    pthread_mutex_t lock;
+    char            host[256];      /* MAX_HOST_LENGTH; see network.c */
+    unsigned char   addr[4];
+    int             done;           /* the thread has finished */
+    int             ok;
+    int             abandoned;      /* the VM thread gave up first */
+} Resolve;
 
 /*
  * A socket.
@@ -35,6 +56,7 @@ typedef struct Socket {
     int             listening;
     int             eof;          /* the peer shut down; recv returned 0 */
     int             last_errno;   /* for javacall_network_error */
+    Resolve        *resolve;      /* set only while pending == VKVM_OP_RESOLVE */
     struct Socket  *next;         /* the live list, walked by the poll */
 } Socket;
 
@@ -45,6 +67,12 @@ void    vkvm_socket_free(Socket *s);      /* never opened, or fd already closed 
 void    vkvm_socket_destroy(Socket *s);   /* close the fd and free */
 
 /* ------------------------------------------------------------------- helpers */
+
+/*
+ * Give up on a lookup. Frees the Resolve if its thread has finished, and otherwise marks
+ * it so the thread frees it instead. Call from the VM thread only.
+ */
+void vkvm_resolve_release(Resolve *r);
 
 int vkvm_set_nonblocking(int fd);
 int vkvm_socket_pending_error(int fd);    /* SO_ERROR, or 0 */

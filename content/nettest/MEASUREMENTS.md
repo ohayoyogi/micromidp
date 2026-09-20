@@ -92,6 +92,27 @@ MIDlet の出力だけでは「繋がった」と「繋がったつもり」が�
 **2 件であって 3 件ではありません。** `open` は接続しないためで、
 それは直す前の測定（`open` が即座に OK を返していたこと）がそのまま示しています。
 
+### 名前解決も非同期になりました（同日）
+
+`127.0.0.1` はリテラルなので解決が要りません。**実際に解決が要る名前**でも通ります。
+
+```
+[nettest] url = http://localhost:8080/hello.txt
+open     8037ms OK
+connect  1399ms OK http 200
+read     1030ms OK 19B hello from nettest
+```
+
+**`connect` がリテラルの 1,035ms に対して 1,399ms なのが、非同期経路を通った証拠です。**
+`localhost` は `/etc/hosts` にあり解決自体は 1ms 未満なので、同期実装なら差は出ません。
+増えた約 360ms は `WOULD_BLOCK` → ポンプ → イベント → `_finish` の往復、
+つまりスライス数回分です。
+
+**VM が止まらないことの根拠は構造です。** `getaddrinfo` はこのディレクトリ全体で
+`network.c` の `resolve_thread()` 内**1 箇所**にしかなく、VM スレッドから到達する経路がありません。
+**遅い解決を実測で示すことはできませんでした** — このホストの DNS は応答が速く
+（存在しない名前でも 18ms）、待たせる手段が無いためです。
+
 **4 段目の `socket://` は失敗したままですが、理由が変わりました。**
 `Could not resolve hostname`（ソケット層が無い）から
 `SecurityException: Target port denied to untrusted applications`
