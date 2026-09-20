@@ -134,10 +134,19 @@ http500   PASS got 500
 chunked   PASS 200 first-second-third
 binary    PASS 256B
 header    PASS seen=abc
+redirect  PASS 302 -> /hello.txt
+cut       PASS threw 0ms java.io.IOException
 refused   PASS 1ms javax.microedition.io.ConnectionNotFoundException
 repeat    PASS 40x
-== 10 pass, 0 fail
+== 12 pass, 0 fail
 ```
+
+**`redirect` は「追わない」ことが正解です。** MIDP は 3xx を自動で追わず、状態と
+`Location` を MIDlet に渡します。**黙って追う実装のほうがバグ**で（通信料がかかり、
+信頼ドメインの外へ出うる）、この項目はその挙動を固定するためにあります。
+
+**`cut` は例外でも短い読み取りでも合格**とし、どちらだったかを表示します。
+どちらも同じ事象の妥当な解釈で、**要点は「待たされない」こと**だからです。
 
 **FD は漏れません。** 40 回接続しても開いているソケットは 2 本のまま（`/proc/<pid>/fd`）。
 
@@ -149,6 +158,10 @@ repeat    PASS 40x
 ```ini
 vkvm.unsigned.domain = maximum
 ```
+
+**`jwc_properties.ini` はスタックのビルドで再生成されます。** スタックを建て直すたびに
+消えるので、そのつど入れ直してください。**症状は「MIDlet が 1 行も出力しない」**で、
+ネットワークの不具合に見えます（実際に一度そう誤診しました）。
 
 ## 再現手順
 

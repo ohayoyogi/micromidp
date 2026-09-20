@@ -62,6 +62,8 @@ public class NetSuite extends MIDlet implements Runnable {
         chunked();
         binary();
         requestHeader();
+        redirect();
+        cut();
         refused();
         repeated();
 
@@ -208,6 +210,63 @@ public class NetSuite extends MIDlet implements Runnable {
         } catch (Throwable e) {
             fail("header", e);
         } finally {
+            close(c);
+        }
+    }
+
+    /*
+     * A 302, which MIDP does NOT follow.
+     *
+     * That is the specified behaviour, not a gap: HttpConnection hands the status and the
+     * Location header to the MIDlet and lets it decide, because following a redirect can
+     * cost airtime and can leave the trusted domain. A stack that followed it silently
+     * would be the bug. This case pins the behaviour down so that a future change to it
+     * cannot pass unnoticed.
+     */
+    private void redirect() {
+        HttpConnection c = null;
+        try {
+            c = open("/redirect", HttpConnection.GET);
+            int code = c.getResponseCode();
+            String loc = c.getHeaderField("Location");
+            check("redirect", code == 302 && loc != null && loc.endsWith("/hello.txt"),
+                  code + " -> " + loc);
+        } catch (Throwable e) {
+            fail("redirect", e);
+        } finally {
+            close(c);
+        }
+    }
+
+    /*
+     * A transfer that stops half way.
+     *
+     * The server promises 1000 bytes, sends ten, and resets the connection. The
+     * requirement is an exception or a short read -- ANYTHING BUT A HANG, and anything but
+     * reporting a truncated body as complete. A MIDlet on a flaky link meets this often
+     * enough that silently returning ten bytes would corrupt whatever it parsed.
+     *
+     * Either outcome passes, and the report says which, because the two are legitimately
+     * different readings of the same event and the point here is that neither is a wait.
+     */
+    private void cut() {
+        HttpConnection c = null;
+        InputStream in = null;
+        long t = System.currentTimeMillis();
+        try {
+            c = open("/cut", HttpConnection.GET);
+            c.getResponseCode();
+            in = c.openInputStream();
+            byte[] got = readBytes(in);
+            long ms = System.currentTimeMillis() - t;
+            check("cut", got.length < 1000, "short read " + got.length + "B " + ms + "ms");
+        } catch (IOException e) {
+            long ms = System.currentTimeMillis() - t;
+            check("cut", true, "threw " + ms + "ms " + e.getClass().getName());
+        } catch (Throwable e) {
+            fail("cut", e);
+        } finally {
+            closeStream(in);
             close(c);
         }
     }

@@ -20,6 +20,8 @@
 # which is a repository, over the network. The routes are fixed and the bodies are inline.
 #
 import argparse
+import socket
+import struct
 import sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
@@ -57,6 +59,39 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("X-Nettest-Seen", seen)
 
     def do_GET(self):
+        if self.path == "/redirect":
+            # MIDP does NOT follow redirects on its own -- the MIDlet is expected to read
+            # the status and the Location header and decide. Serving one is how that gets
+            # checked rather than assumed.
+            self.send_response(302)
+            self.send_header("Location", "/hello.txt")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+
+        if self.path == "/cut":
+            """
+            Promises a body and does not deliver it.
+
+            The point is the client's behaviour when a transfer stops half way: it has to
+            raise, not hang waiting for bytes that will never come and not report a short
+            body as a complete one. Sending an RST rather than a FIN -- SO_LINGER with a
+            zero timeout -- is the harsher of the two cases and the one a MIDlet on a
+            flaky link actually meets.
+            """
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain")
+            self.send_header("Content-Length", "1000")
+            self.end_headers()
+            self.wfile.write(b"0123456789")
+            self.wfile.flush()
+            self.connection.setsockopt(
+                socket.SOL_SOCKET, socket.SO_LINGER,
+                struct.pack("ii", 1, 0))
+            self.close_connection = True
+            self.connection.close()
+            return
+
         if self.path == "/chunked":
             self.send_response(200)
             self.send_header("Content-Type", "text/plain")
