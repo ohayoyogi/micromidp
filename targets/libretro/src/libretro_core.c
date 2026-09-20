@@ -327,6 +327,16 @@ static void core_log(enum retro_log_level level, const char *fmt, ...) {
  * flash rather than RAM.
  */
 static size_t heap_used(void) {
+#if defined(_WIN32)
+    /*
+     * The Windows CRT has no mallinfo and no cheap stand-in: HeapWalk reports individual
+     * blocks and needs the heap locked, which is the wrong shape and the wrong cost for a
+     * number read once a frame. This figure is diagnostic -- it reaches the on-screen
+     * status line and the log, nothing branches on it -- so Windows reports zero rather
+     * than carrying a second implementation that would have to be kept honest.
+     */
+    return 0;
+#else
     struct mallinfo mi = mallinfo();
     /*
      * uordblks AND hblkhd.
@@ -338,6 +348,7 @@ static size_t heap_used(void) {
      * right.
      */
     return (size_t) mi.uordblks + (size_t) mi.hblkhd;
+#endif
 }
 
 static long file_size(const char *path) {
@@ -485,6 +496,21 @@ static void join(char *out, size_t cap, const char *a, const char *b) {
 }
 
 /*
+ * mkdir takes a permission mode everywhere this port has run so far and a single argument
+ * on Windows, whose CRT has no POSIX mode bits to take. Wrapped once rather than
+ * #ifdef'd at both call sites below -- they are the same call, in the loop and after it.
+ *
+ * The component split below stays '/'-only on purpose. A Windows save directory arrives
+ * as C:\...\saves and is concatenated with '/' separators, and the CRT accepts either,
+ * so the mixed path walks correctly without teaching this loop a second separator.
+ */
+#if defined(_WIN32)
+#define vkvm_mkdir(path) mkdir(path)
+#else
+#define vkvm_mkdir(path) mkdir((path), 0777)
+#endif
+
+/*
  * mkdir -p, for the storage tree.
  *
  * Written out rather than shelled out: there is no shell on the targets this is heading
@@ -505,11 +531,11 @@ static int make_dirs(const char *path) {
     for (p = tmp + 1; *p != '\0'; p++) {
         if (*p == '/') {
             *p = '\0';
-            mkdir(tmp, 0777);   /* already-exists is fine and is the common case */
+            vkvm_mkdir(tmp);    /* already-exists is fine and is the common case */
             *p = '/';
         }
     }
-    mkdir(tmp, 0777);
+    vkvm_mkdir(tmp);
     return 0;
 }
 

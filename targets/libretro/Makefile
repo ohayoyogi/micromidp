@@ -1,4 +1,4 @@
-## micromidp -- one static libretro core, Linux (armhf/i386) or PS Vita.
+## micromidp -- one libretro core: Linux (armhf/i386), PS Vita, or Windows (i386 DLL).
 ## Build the stack first with scripts/build-phoneme-linux.sh (Linux).
 .DEFAULT_GOAL := all
 .DELETE_ON_ERROR:
@@ -68,8 +68,35 @@ endif
   MIDP_CPU  := $(RUNNER_CPU)
   override CFLAGS += $(RUNNER_CFLAGS)
   override LDFLAGS += $(RUNNER_CFLAGS)
+else ifeq ($(platform),win)
+  #
+  # A DLL, because a desktop RetroArch dlopen()s its cores -- the third link form in this
+  # file. The Vita folds the whole stack into one .a and the unix frontend links the
+  # pieces itself; Windows needs the stack resolved at link time and sealed into the
+  # shared object, which is what the --start-group below does before -shared sees it.
+  #
+  # MinGW rather than the MSVC that builds runMidlet.exe. Nothing links the two together:
+  # RetroArch loads a core through LoadLibrary and talks to it across the C ABI, so the
+  # core's toolchain is its own business. MinGW also cross-compiles from Linux, which is
+  # what makes this branch testable without a Windows machine in the loop.
+  #
+  PREFIX    ?= i686-w64-mingw32-
+  # Its own tree. build/windows/ belongs to the MSVC build, which compiles the upstream
+  # phoneMEFeature/win32_x86 javacall -- a different port of a different layer, and not
+  # what this core is built on top of.
+  WINDOWS_OUT ?= $(abspath $(ROOT)/build/windows-mingw/i386)
+  LIBRETRO_OUT := $(WINDOWS_OUT)/libretro
+  TARGET    := $(LIBRETRO_OUT)/micromidp_libretro.dll
+  OBJ_DIR   := $(LIBRETRO_OUT)/obj
+  JC_OUT    := $(WINDOWS_OUT)/javacall
+  PCSL_OUT  := $(WINDOWS_OUT)/pcsl/javacall_i386
+  MIDP_OUT  := $(WINDOWS_OUT)/midp
+  CLDC_DIST := $(WINDOWS_OUT)/cldc/javacall_i386_mingw/dist
+  MIDP_CPU  := i386
+  # No -m32: the i686 MinGW compiler is 32-bit, and it rejects the flag rather than
+  # ignoring it.
 else
-  $(error platform must be unix or vita)
+  $(error platform must be unix, vita or win)
 endif
 
 CC := $(PREFIX)gcc
@@ -119,9 +146,37 @@ $(OBJ_DIR)/common/%.o: $(ROOT)/targets/common/%.c $(FLAGS_STAMP) $(HEADERS)
 # --start-group resolves the MIDP <-> VM <-> javacall circular references.
 STACK_LIBS := $(MIDP_OUT)/bin/$(MIDP_CPU)/libjvm.a $(JC_OUT)/lib/libjavacall.a \
     $(addprefix $(PCSL_OUT)/lib/libpcsl_,file.a memory.a network.a print.a string.a escfilenames.a)
+ifeq ($(platform),win)
+# ws2_32 for the sockets under javacall's network layer, winmm for the clock. No
+# -lpthread: the Windows build takes the VKVM_NO_THREADS path that the MCU targets
+# already use, so there is no second thread to link support for.
+LIBS := -Wl,--start-group $(STACK_LIBS) -Wl,--end-group -lws2_32 -lwinmm -lm
+else
 LIBS := -Wl,--start-group $(STACK_LIBS) -Wl,--end-group -lpthread -lm
+endif
 
-ifeq ($(platform),vita)
+ifeq ($(platform),win)
+# One DLL carrying the whole stack, which is what RetroArch loads.
+all: $(TARGET)
+
+$(TARGET): $(OBJS) $(STACK_LIBS)
+	@mkdir -p $(dir $@)
+	$(CC) -shared -o $@ $(OBJS) $(LDFLAGS) $(LIBS)
+	@echo "built $@ (dll)"
+
+# Compiling the adapter without the stack under it, so this branch can be exercised on a
+# machine that has only the cross-compiler. It proves the sources are portable; it does
+# not prove the core loads.
+objs: $(OBJS)
+	@echo "built $(words $(OBJS)) objects for windows"
+
+frontend:
+	@echo "frontend is a Linux verification target; use platform=unix" >&2
+	@exit 1
+
+clean:
+	rm -rf $(OBJ_DIR) $(TARGET)
+else ifeq ($(platform),vita)
 # Vita still ships a single archive containing the complete stack.
 all: $(TARGET)
 $(TARGET): $(OBJS) $(MIDP_OUT)/bin/arm/libjvm.a $(JC_OUT)/lib/libjavacall.a
@@ -186,4 +241,4 @@ print-config:
 	    'TARGET=$(TARGET)' 'MIDP_OUT=$(MIDP_OUT)' 'CLDC_DIST=$(CLDC_DIST)' \
 	    'CFLAGS=$(CFLAGS)' 'LDFLAGS=$(LDFLAGS)'
 
-.PHONY: all frontend clean FORCE print-config
+.PHONY: all objs frontend clean FORCE print-config
