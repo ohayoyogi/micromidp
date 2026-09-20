@@ -30,7 +30,7 @@ phoneMEソース直接管理の候補6cb83865を2026-09-14〜15にホスト3構�
 | KDDI / EZplus（.kjx） | 未対応。調査記録あり |
 | DoJa（i-appli） | 未対応 |
 | 音声（playTone・トーン列・MIDI） | Pico 2、ESP32-S3-Nanoで実音声確認。libretroは録音による検証あり。RP2350-USB-AとRP2350B-MINI-Aの既定構成は非対応 |
-| ネットワーク | LinuxのHTTP対応を計画中。その他のターゲットは今回の実装対象外（スタブ方針）。下記「ネットワークの対応方針」 |
+| ネットワーク | **LinuxのHTTPは実装済み・armhfで検証済み**。その他のターゲットはスタブ。下記「ネットワークの対応方針」 |
 | 日本語表示 | VitaはScePvf経由。他機種のUnifont利用は未検証 |
 | フォント | Windowsと実機で異なる。[フォント仕様](FONT.md) |
 | 保存・アプリ一覧 | 機種の容量と入力構成に依存。AMSの確認範囲は上表を参照 |
@@ -40,14 +40,41 @@ phoneMEソース直接管理の候補6cb83865を2026-09-14〜15にホスト3構�
 本プロジェクトはMIDP 2.0のサブセットです。ネットワークAPIの対応はターゲットごとに扱います。
 JavaのAPIクラスが含まれていても、その下の通信処理が使えるとは限りません。
 
-[LinuxのHTTP対応（#78）](https://github.com/ohayoyogi/micromidp/issues/78)を先行して進めます。
-これは実装計画であり、この文書変更でネットワークが利用可能になるわけではありません。
+[LinuxのHTTP対応（#78）](https://github.com/ohayoyogi/micromidp/issues/78)を先行して進めています。
 
-| 対象 | 今回の方針 |
+| 対象 | 状態 |
 |---|---|
-| Linux | HTTPのGET・HEAD・POSTと応答の読み取りを実装・検証する |
-| Windows、RP2350、ESP32-S3、PS Vitaなど | スタブとし、通信対応は後続の作業とする |
-| HTTPS、OTA、PushRegistryなど | 今回の最小対応には含めない |
+| Linux（armhf） | **実装済み・検証済み。** 下記の確認範囲 |
+| Linux（i386） | **未確認。** 実装は同じだが、i386 は x86-64 ホストでしか建てられない |
+| Windows、RP2350、ESP32-S3、PS Vita | **スタブ。** 通信対応は後続 |
+| HTTPS、OTA、PushRegistry、UDP、サーバー待受 | 対象外 |
+
+### Linux（armhf）で確認したこと
+
+`content/netsuite` を `scripts/nettest-server.py` に対して実行し、**10 項目すべて成功**。
+手順と生の出力は [content/nettest/MEASUREMENTS.md](../content/nettest/MEASUREMENTS.md)。
+
+| 項目 | |
+|---|---|
+| GET / HEAD / POST | 応答コード・本文・`Content-Length` |
+| 4xx / 5xx | 404 と 500 が素通しされること |
+| chunked | `Content-Length` の無い応答 |
+| バイナリ本文 | 0〜255 の全バイトが往復すること |
+| 要求ヘッダ | `setRequestProperty` が実際に届くこと |
+| 接続拒否 | **ハングせず例外**（1ms） |
+| 繰り返し | 40 回接続して**FD が増えないこと** |
+
+**未確認**: リダイレクト、途中切断、i386。
+
+### 確認していないことの扱い
+
+**`socket://`（SocketConnection）は未対応として扱ってください。** 下層の TCP 実装は
+存在しますが、未署名 suite では MIDP のポリシーが生ソケットを拒否します
+（`SecurityException: Target port denied to untrusted applications`）。
+**実装があることと使えることは別です。**
+
+スタブのターゲットでは、未対応の接続は**即座に例外**になります（無期限待ちにはなりません）。
+実測は MEASUREMENTS.md の「直す前」の節で、当時の Linux がスタブ構成でした。
 
 過去のMIDletが利用する外部サービスの稼働状況は、アプリごとに異なります。
 検証はローカルのテストサーバーとMIDletで行い、外部サービスの存続に依存させません。

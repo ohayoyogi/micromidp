@@ -54,6 +54,7 @@
 #include "javacall_memory.h"
 #include "javacall_lifecycle.h"
 
+#include "vkvm_net.h"
 #include "vkvm_video.h"
 #include "vkvm_javacall.h"
 #include "vkvm_path.h"
@@ -242,6 +243,13 @@ static long run_session(const char *what, long limit) {
     long slices = 0;
 
     for (;;) {
+        /*
+         * The network's pending work, on the thread that drives the slices. A null check
+         * where no network implementation is compiled in, which is every target but
+         * Linux today -- and here anyway, because a driver that forgets it deadlocks the
+         * VM the moment one is: see wait_for_work in javacall/implementation/midp/main.c.
+         */
+        vkvm_net_poll();
         int r = javanotify_vm_timeslice();
 
         slices++;
@@ -769,6 +777,13 @@ void app_main(void) {
              * nothing is playing.
              */
             vkvm_media_poll();
+            /*
+             * The network's pending work, on the thread that drives the slices. A null check
+             * where no network implementation is compiled in, which is every target but
+             * Linux today -- and here anyway, because a driver that forgets it deadlocks the
+             * VM the moment one is: see wait_for_work in javacall/implementation/midp/main.c.
+             */
+            vkvm_net_poll();
             r = javanotify_vm_timeslice();
             /*
              * Only when core 1 did not take it. Beating from both would be twice the rate

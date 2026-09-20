@@ -27,6 +27,7 @@
 #include "javacall_defs.h"
 #include "javacall_logging.h"
 
+#include "vkvm_net.h"
 #include "vkvm_log.h"
 #include "vkvm_platform.h"
 #include "vkvm_video.h"
@@ -257,6 +258,13 @@ static long run_session(const char *what, long limit) {
         /* Where core 1's findings become MIDP events, and the only place they may. See the
          * rule at the top of vkvm_core1.h. */
         vkvm_mailbox_drain();
+        /*
+         * The network's pending work, on the thread that drives the slices. A null check
+         * where no network implementation is compiled in, which is every target but
+         * Linux today -- and here anyway, because a driver that forgets it deadlocks the
+         * VM the moment one is: see wait_for_work in javacall/implementation/midp/main.c.
+         */
+        vkvm_net_poll();
         r = javanotify_vm_timeslice();
         slices++;
         if (r == -2) {
@@ -741,6 +749,13 @@ int main(void) {
          * VM makes, happens inside this one call. "timeslice" in a stall report means the
          * fault is above this file. */
         vkvm_vm_mark("timeslice");
+        /*
+         * The network's pending work, on the thread that drives the slices. A null check
+         * where no network implementation is compiled in, which is every target but
+         * Linux today -- and here anyway, because a driver that forgets it deadlocks the
+         * VM the moment one is: see wait_for_work in javacall/implementation/midp/main.c.
+         */
+        vkvm_net_poll();
         r = javanotify_vm_timeslice();
         /* No-ops when core 1 has the heartbeat and the key scan, which is the usual case. */
         vkvm_core1_poll();
