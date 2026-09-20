@@ -55,16 +55,26 @@ typedef struct Socket {
     int             connected;    /* a non-blocking connect has completed */
     int             listening;
     int             eof;          /* the peer shut down; recv returned 0 */
+    int             closed;       /* close_start ran; the struct outlives it, see .c */
     int             last_errno;   /* for javacall_network_error */
     Resolve        *resolve;      /* set only while pending == VKVM_OP_RESOLVE */
     struct Socket  *next;         /* the live list, walked by the poll */
 } Socket;
 
+/*
+ * Tracing, because this layer's failures are silent by construction.
+ *
+ * A missed notification looks like a MIDlet that stopped, with data sitting unread in the
+ * socket and no error anywhere. Nothing in the log says which call was last, and the
+ * answer is never the same twice. Enable with VKVM_NET_TRACE=1.
+ */
+void vkvm_net_trace(const char *fmt, ...);
+
 /* ------------------------------------------------------------- the live list */
 
 Socket *vkvm_socket_alloc(void);
 void    vkvm_socket_free(Socket *s);      /* never opened, or fd already closed */
-void    vkvm_socket_destroy(Socket *s);   /* close the fd and free */
+void    vkvm_socket_destroy(Socket *s);   /* close the fd; the struct stays, see .c */
 
 /* ------------------------------------------------------------------- helpers */
 

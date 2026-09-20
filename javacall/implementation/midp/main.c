@@ -74,6 +74,22 @@ static void wait_for_work(long millis) {
     long waited = 0;
 
     while (millis < 0 || waited < millis) {
+        /*
+         * The network, HERE as well as at the top of the loop, and this is not belt and
+         * braces -- without it the VM deadlocks.
+         *
+         * When every Java thread is blocked on a socket, MIDP has nothing to run and says
+         * "wait indefinitely". The only thing that can end that wait is a socket event,
+         * and the only thing that produces one is this poll. Polling solely before
+         * javanotify_vm_timeslice() means the loop never reaches the poll again once it
+         * is inside this wait, so the event is never posted and the wait never ends.
+         *
+         * It cost an afternoon because it is not reproducible: any other runnable thread
+         * -- a Timer, a repaint -- makes MIDP ask for a short wait instead, the loop comes
+         * round, and the request goes through. A MIDlet that does nothing but fetch hits
+         * it, and where it stops moves from run to run.
+         */
+        vkvm_net_poll();
         if (vkvm_timeslice_requested()) {
             return;
         }

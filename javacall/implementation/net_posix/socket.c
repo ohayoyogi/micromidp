@@ -34,6 +34,9 @@
 
 #include "vkvm_net_posix.h"
 
+/* Safe on a null handle, which is what a failed open hands back. */
+#define SOCK_FD(h) (((h) == NULL) ? -1 : ((Socket *) (h))->fd)
+
 #include <errno.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
@@ -138,7 +141,8 @@ static javacall_result read_once(Socket *s, unsigned char *pData, int len,
                                  int *pBytesRead, javacall_op op) {
     ssize_t n;
 
-    if (s == NULL || pData == NULL || pBytesRead == NULL) {
+
+    if (s == NULL || s->closed || pData == NULL || pBytesRead == NULL) {
         return JAVACALL_FAIL;
     }
     *pBytesRead = 0;
@@ -169,16 +173,26 @@ static javacall_result read_once(Socket *s, unsigned char *pData, int len,
 
 javacall_result javacall_socket_read_start(javacall_handle handle, unsigned char *pData,
                                            int len, int *pBytesRead, void **pContext) {
+    javacall_result r;
+
     if (pContext != NULL) {
         *pContext = NULL;
     }
-    return read_once((Socket *) handle, pData, len, pBytesRead, VKVM_OP_READ);
+    r = read_once((Socket *) handle, pData, len, pBytesRead, VKVM_OP_READ);
+    vkvm_net_trace("read_start  fd=%d -> %d n=%d", SOCK_FD(handle), (int) r,
+                   (pBytesRead == NULL) ? -1 : *pBytesRead);
+    return r;
 }
 
 javacall_result javacall_socket_read_finish(javacall_handle handle, unsigned char *pData,
                                             int len, int *pBytesRead, void *context) {
+    javacall_result r;
+
     (void) context;
-    return read_once((Socket *) handle, pData, len, pBytesRead, VKVM_OP_READ);
+    r = read_once((Socket *) handle, pData, len, pBytesRead, VKVM_OP_READ);
+    vkvm_net_trace("read_finish fd=%d -> %d n=%d", SOCK_FD(handle), (int) r,
+                   (pBytesRead == NULL) ? -1 : *pBytesRead);
+    return r;
 }
 
 /* ------------------------------------------------------------------ writing */
@@ -187,7 +201,8 @@ static javacall_result write_once(Socket *s, char *pData, int len, int *pBytesWr
                                   javacall_op op) {
     ssize_t n;
 
-    if (s == NULL || pData == NULL || pBytesWritten == NULL) {
+
+    if (s == NULL || s->closed || pData == NULL || pBytesWritten == NULL) {
         return JAVACALL_FAIL;
     }
     *pBytesWritten = 0;
@@ -216,7 +231,12 @@ javacall_result javacall_socket_write_start(javacall_handle handle, char *pData,
     if (pContext != NULL) {
         *pContext = NULL;
     }
-    return write_once((Socket *) handle, pData, len, pBytesWritten, VKVM_OP_WRITE);
+    {
+        javacall_result r = write_once((Socket *) handle, pData, len, pBytesWritten,
+                                       VKVM_OP_WRITE);
+        vkvm_net_trace("write_start fd=%d -> %d", SOCK_FD(handle), (int) r);
+        return r;
+    }
 }
 
 javacall_result javacall_socket_write_finish(javacall_handle handle, char *pData, int len,
@@ -233,6 +253,7 @@ javacall_result javacall_socket_close_start(javacall_handle handle, void **pCont
     if (pContext != NULL) {
         *pContext = NULL;
     }
+    vkvm_net_trace("close fd=%d", (s == NULL) ? -1 : s->fd);
     if (s == NULL) {
         return JAVACALL_FAIL;
     }

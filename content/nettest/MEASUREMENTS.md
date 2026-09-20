@@ -121,6 +121,35 @@ read     1030ms OK 19B hello from nettest
 生ソケットを開けてしまう方が問題です。[#91](https://github.com/ohayoyogi/micromidp/issues/91)
 の署名・ドメインの議論と同じ根です。
 
+## 検証マトリクス（content/netsuite、同日）
+
+`nettest` は「そもそも何か起きるか」。その先は `netsuite` が見ます。
+
+```
+get       PASS 200 hello from nettest
+head      PASS 200 len=19
+post      PASS 200 echo:payload
+http404   PASS got 404
+http500   PASS got 500
+chunked   PASS 200 first-second-third
+binary    PASS 256B
+header    PASS seen=abc
+refused   PASS 1ms javax.microedition.io.ConnectionNotFoundException
+repeat    PASS 40x
+== 10 pass, 0 fail
+```
+
+**FD は漏れません。** 40 回接続しても開いているソケットは 2 本のまま（`/proc/<pid>/fd`）。
+
+**このマトリクスは許可ダイアログのせいで走りませんでした。** `ONESHOT` は
+**1 要求につき 1 回**確認するので、キー 5 個では 5 項目しか通りません（実測）。
+`vkvm.unsigned.domain` を `jwc_properties.ini` の `[internal]` に置くと回避できます。
+**出荷される ini には入れないこと** — 未署名 suite にそのドメインの権限を渡す設定です。
+
+```ini
+vkvm.unsigned.domain = maximum
+```
+
 ## 再現手順
 
 ```sh

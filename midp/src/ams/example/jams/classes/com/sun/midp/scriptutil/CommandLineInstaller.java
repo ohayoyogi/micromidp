@@ -29,6 +29,7 @@ package com.sun.midp.scriptutil;
 import javax.microedition.midlet.MIDlet;
 import com.sun.midp.installer.*;
 import com.sun.midp.configurator.Constants;
+import com.sun.midp.main.Configuration;
 
 /**
  * A command-line installer. Allows to install midlet either from
@@ -138,6 +139,36 @@ public class CommandLineInstaller extends MIDlet implements InstallListener,
             System.out.println("ERROR: " + errMsg);
             notifyDestroyed();
             return;
+        }
+
+        /*
+         * microMIDP: the security domain to give an unsigned suite.
+         *
+         * WHY THIS IS HERE. An unsigned suite lands in unidentified_third_party, whose
+         * net_access is ONESHOT -- MIDP asks the user to confirm ONCE PER REQUEST. A
+         * headless runMidlet has nothing to answer with, so a MIDlet that makes more than
+         * a couple of requests cannot be verified at all. Measured: five keypresses let
+         * exactly five requests through and the sixth stopped dead. See issue #91.
+         *
+         * WHY A PROPERTY RATHER THAN AN ARGUMENT. runMidlet passes exactly three
+         * (arg-0..arg-2) and midp_run_midlet_with_args_cp takes exactly three; a fourth
+         * would change that signature and everything under it. A property costs this one
+         * file and reaches every installer path, the libretro core's included.
+         *
+         * Installer.setUnsignedSecurityDomain() was already here and nothing called it.
+         * Signing instead would not help: the verifier in this build is without_crypto,
+         * whose getSecurityDomainName() returns unidentified_third_party without looking
+         * at its argument.
+         *
+         * UNSET MEANS UNCHANGED, and it is unset in every shipped jwc_properties.ini.
+         * Setting it hands an unsigned suite whatever permissions that domain grants, so
+         * it belongs in a test configuration and nowhere else.
+         */
+        String domain = Configuration.getProperty("vkvm.unsigned.domain");
+        if (domain != null && domain.length() > 0) {
+            installer.setUnsignedSecurityDomain(domain);
+            System.out.println("Unsigned suites go into the '" + domain +
+                               "' security domain (vkvm.unsigned.domain).");
         }
 
         // install the suite

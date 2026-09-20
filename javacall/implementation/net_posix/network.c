@@ -14,6 +14,8 @@
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <poll.h>
+#include <stdarg.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
@@ -30,6 +32,28 @@
  * allocated.
  */
 #define VKVM_MAX_HOST_LENGTH 256
+
+/* ----------------------------------------------------------------- tracing */
+
+static int trace_on = -1;
+
+void vkvm_net_trace(const char *fmt, ...) {
+    va_list ap;
+
+    if (trace_on < 0) {
+        const char *v = getenv("VKVM_NET_TRACE");
+        trace_on = (v != NULL && v[0] == '1');
+    }
+    if (!trace_on) {
+        return;
+    }
+    fprintf(stderr, "[net] ");
+    va_start(ap, fmt);
+    vfprintf(stderr, fmt, ap);
+    va_end(ap);
+    fputc('\n', stderr);
+    fflush(stderr);
+}
 
 /* ------------------------------------------------------------- the live list */
 
@@ -74,6 +98,23 @@ void vkvm_socket_free(Socket *s) {
     free(s);
 }
 
+/*
+ * Closed, but not freed.
+ *
+ * MIDP HANDS A CLOSED HANDLE BACK. javacall_socket_close_start answers OK, which means
+ * the socket is gone, and MIDP still calls read on it afterwards -- seen in the trace as
+ * a read_start on a descriptor that close had just released. Freeing the Socket there
+ * made that a use-after-free, and its symptom was not a crash: the read wrote
+ * `pending` into freed memory, so the poll never saw the request and the MIDlet waited
+ * for an event nobody would ever post. The socket had data sitting in its receive queue
+ * the whole time, and where it stopped moved from run to run.
+ *
+ * So a closed socket keeps its struct, with fd = -1 to make every later call fail
+ * honestly instead of touching a descriptor that now belongs to someone else. The structs
+ * are freed together in javacall_network_finalize_start. That holds about fifty bytes per
+ * connection for the life of a VM, which is the price of not guessing when MIDP is done
+ * with a handle -- javacall has no call that says so.
+ */
 void vkvm_socket_destroy(Socket *s) {
     if (s == NULL) {
         return;
@@ -91,7 +132,10 @@ void vkvm_socket_destroy(Socket *s) {
         close(s->fd);
         s->fd = -1;
     }
-    vkvm_socket_free(s);
+    s->pending = VKVM_OP_NONE;
+    s->connected = 0;
+    s->closed = 1;
+    /* Stays on the live list: see above. Freed by javacall_network_finalize_start. */
 }
 
 /* --------------------------------------------------------- the resolver */
@@ -282,7 +326,16 @@ void vkvm_net_pump(void) {
         n++;
     }
 
-    if (n == 0 || poll(fds, (nfds_t) n, 0) <= 0) {
+    if (n > 0) {
+        int rc = poll(fds, (nfds_t) n, 0);
+
+        vkvm_net_trace("pump watching %d fd=%d events=0x%x -> poll %d revents=0x%x",
+                       n, fds[0].fd, (unsigned) fds[0].events, rc,
+                       (unsigned) fds[0].revents);
+        if (rc <= 0) {
+            return;
+        }
+    } else {
         return;
     }
 
@@ -318,6 +371,8 @@ void vkvm_net_pump(void) {
          * operation still cannot complete; clearing afterwards would undo that and the
          * socket would never be polled again.
          */
+        vkvm_net_trace("pump fd=%d revents=0x%x -> event %d", s->fd,
+                       (unsigned) fds[i].revents, (int) type);
         s->pending = VKVM_OP_NONE;
         javanotify_socket_event(type, (javacall_handle) s, result);
     }
@@ -341,7 +396,10 @@ javacall_result javacall_network_finalize_start(void) {
      * keeps running -- the libretro core loads one MIDlet after another in one process.
      */
     while (sockets != NULL) {
-        vkvm_socket_destroy(sockets);
+        Socket *s = sockets;
+
+        vkvm_socket_destroy(s);      /* closes the descriptor if it is still open */
+        vkvm_socket_free(s);         /* and only here does the struct go */
     }
     vkvm_net_set_pump(NULL);
     return JAVACALL_OK;
