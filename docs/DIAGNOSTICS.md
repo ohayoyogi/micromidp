@@ -24,18 +24,19 @@ RMSの合否には専用サンプルを使います。Heap/Benchはメモリ・�
 
 ### Windows
 
-[Windowsの準備](WINDOWS.md)を済ませ、リポジトリ直下のPowerShell 7で実行します。
+[Windowsの準備](WINDOWS.md)を済ませ、リポジトリ直下のWindows PowerShell 5.1で実行できます。
+PowerShell 7を使う場合は、以下の`powershell.exe`を`pwsh`に置き換えます。
 JDK/Cygwinが既定と異なる場合は同ページの引数を指定します。Pythonの実行にはuvを使います。
 uvをPATHに追加するか、`-UvExe 'C:\tools\uv.exe'` のように実在するパスをBuildに追加します。
 MIDI生成用のPython 3はuvが管理します。
 
 ```powershell
-pwsh -File .\scripts\build-phoneme-windows.ps1 -Action Build
+powershell.exe -NoProfile -File .\scripts\build-phoneme-windows.ps1 -Action Build
 $runtime = Join-Path $PWD 'build\windows\i386\diagnostic-runtime'
 foreach ($sample in @('text', 'size', 'rms', 'audiotest')) {
-    pwsh -File .\scripts\run-phoneme-windows.ps1 -Action Install -Sample $sample -RuntimeDir $runtime
+    powershell.exe -NoProfile -File .\scripts\run-phoneme-windows.ps1 -Action Install -Sample $sample -RuntimeDir $runtime
 }
-pwsh -File .\scripts\run-phoneme-windows.ps1 -Action List -RuntimeDir $runtime
+powershell.exe -NoProfile -File .\scripts\run-phoneme-windows.ps1 -Action List -RuntimeDir $runtime
 ```
 
 `build/windows/i386/sample/` の5組のJAR/JADが成果物です。各JARはコンパイル、preverify、
@@ -46,7 +47,7 @@ Windowsではこのページの診断用保存領域を一貫して使ってく�
 Listに出た対象のsuite IDを指定します。次はTextがID 2の場合です。
 
 ```powershell
-pwsh -File .\scripts\run-phoneme-windows.ps1 -Action Run -Sample text -SuiteId 2 -RuntimeDir $runtime
+powershell.exe -NoProfile -File .\scripts\run-phoneme-windows.ps1 -Action Run -Sample text -SuiteId 2 -RuntimeDir $runtime
 ```
 
 Size/RMS/AudioTestも同様に `-Sample` とそのIDを指定し、1本ずつ終了させて起動します。

@@ -44,6 +44,7 @@
 
 
 #include "lcd.h"
+#include "test_interface.h"
 #include "skins.h"
 #include "local_defs.h"
 
@@ -59,6 +60,7 @@
     "%s:%d: (%s)is NOT true\n", __FILE__, __LINE__, #expr)
 
 #define MD_KEY_HOME (KEY_MACHINE_DEP)
+#define MICROMIDP_TEST_TIMER 0x4d49
 
 extern void drawTopbarImage(void);
 
@@ -202,6 +204,7 @@ javacall_result javacall_lcd_init(void) {
 javacall_result javacall_lcd_finalize(void) {
 
     if(initialized) {
+        midp_test_interface_close();
         /* Clean up thread local data */
         void* ptr = (void*) TlsGetValue(tlsId);
 
@@ -734,6 +737,13 @@ WndProc (HWND hwnd, UINT iMsg, WPARAM wParam, LPARAM lParam) {
         // Stop the timer from repeating the WM_TIMER message.
         KillTimer(hwnd, wParam);
 
+        if (wParam == MICROMIDP_TEST_TIMER) {
+            midp_test_interface_poll();
+            if (midp_test_interface_is_enabled()) {
+                SetTimer(hwnd, MICROMIDP_TEST_TIMER, 25, NULL);
+            }
+        }
+
         return 0;
 
     case WM_MOUSEMOVE:
@@ -950,6 +960,7 @@ HBITMAP loadBitmap(ESkin* skin, int* width, int* height) {
 
 static void setupMutex() {
     HANDLE  *mutex;
+    char mutex_name[96];
 
     tlsId = TlsAlloc();
     mutex = malloc(sizeof(HANDLE));
@@ -958,7 +969,9 @@ static void setupMutex() {
     }
 
     TlsSetValue(tlsId, mutex);
-    *mutex = CreateMutex(0, JAVACALL_FALSE, "hPhoneBitmapMutex");
+    sprintf(mutex_name, "Local\\microMIDP-%lu-hPhoneBitmapMutex",
+            (unsigned long)GetCurrentProcessId());
+    *mutex = CreateMutex(0, JAVACALL_FALSE, mutex_name);
 
 
 }
@@ -1142,6 +1155,10 @@ void CreateEmulatorWindow() {
 
     hdc = GetDC(hwnd);
     setupMutex();
+    midp_test_interface_init();
+    if (midp_test_interface_is_enabled()) {
+        SetTimer(hwnd, MICROMIDP_TEST_TIMER, 25, NULL);
+    }
     ReleaseDC(hwnd, hdc);
 
     ShowWindow(hwnd, SW_SHOWNORMAL);
@@ -1156,12 +1173,15 @@ static HDC getBitmapDC(void *imageData) {
     HANDLE  *mutex = (HANDLE*) TlsGetValue(tlsId);
 
     if(mutex == NULL) {
+        char mutex_name[96];
         mutex = (HANDLE*)malloc(sizeof(HANDLE));
         if(mutex == NULL) {
             return NULL;
         }
         TlsSetValue(tlsId, mutex);
-        *mutex = CreateMutex(0, JAVACALL_FALSE, "hPhoneBitmapMutex");
+        sprintf(mutex_name, "Local\\microMIDP-%lu-hPhoneBitmapMutex",
+                (unsigned long)GetCurrentProcessId());
+        *mutex = CreateMutex(0, JAVACALL_FALSE, mutex_name);
     }
 
     if(lastImage != imageData) {
@@ -1425,6 +1445,7 @@ static void RefreshScreen(int x1, int y1, int x2, int y2) {
     DeleteObject(oobj);
     DeleteObject(destHBmp);
     DeleteDC(hdcMem);
+    midp_test_interface_frame(screenBuffer, screenWidth, screenHeight);
     releaseBitmapDC(hdc);
 
     invalidateLCDScreen(x1, y1, x2, y2);

@@ -1,11 +1,12 @@
 # Windowsでサンプルを動かす
 
 phoneMEのWin32フロントエンドをビルドし、Hello MIDletを表示してキー入力を試します。
-追加のマイコンは不要です。以下はリポジトリのルートでPowerShell 7から実行します。入力・画面・音声・RMSの詳細な診断は[診断手順](DIAGNOSTICS.md)を参照してください。
+追加のマイコンは不要です。以下はリポジトリのルートでWindows標準のPowerShell 5.1から実行できます。
+入力・画面・音声・RMSの詳細な診断は[診断手順](DIAGNOSTICS.md)を参照してください。
 
 ## 必要なもの
 
-- Git、PowerShell 7（`pwsh`）
+- Git、Windows PowerShell 5.1（標準搭載）。PowerShell 7も使用可能です。
 - Visual StudioのMSVC x86/x64 C++ツールとWindows SDK
 - Cygwin：Bash、GNU Make、find、sed、awk、grep、diff、tarなどのPOSIXツール
 - JDK 8（64-bit版も使用可能）
@@ -17,6 +18,11 @@ AudioTestのMIDIは `uv run --no-project --managed-python --python 3 python` で
 Pythonはuvが管理するため、個別のPython実行ファイルの指定は不要です。初回はPythonの取得に
 ネットワーク接続が必要になることがあります。uvがPATHにない場合は、ビルドコマンドへ
 `-UvExe 'C:\tools\uv.exe'` のように実在するパスを指定します。
+
+PowerShell 7を使う場合は、以下の`powershell.exe`を`pwsh`に置き換えられます。
+実行ポリシーがRestrictedでローカルのスクリプトも拒否される場合は、環境の管理方針で
+許可される範囲で、起動引数に`-ExecutionPolicy RemoteSigned`を追加してください。
+これはそのプロセスだけの指定で、端末全体の設定は変更しません。
 
 ## 1. ソースを取得する
 
@@ -34,8 +40,8 @@ JDKとCygwinのパスを、自分のインストール先に合わせて変更�
 ```powershell
 $jdkDir = 'C:\Apps\Java\jdk8u504-b01'
 $cygwinDir = 'C:\cygwin64'
-pwsh -File .\scripts\build-phoneme-windows.ps1 -Action CheckEnv -JdkDir $jdkDir -CygwinRoot $cygwinDir
-pwsh -File .\scripts\build-phoneme-windows.ps1 -Action Build -JdkDir $jdkDir -CygwinRoot $cygwinDir
+powershell.exe -NoProfile -File .\scripts\build-phoneme-windows.ps1 -Action CheckEnv -JdkDir $jdkDir -CygwinRoot $cygwinDir
+powershell.exe -NoProfile -File .\scripts\build-phoneme-windows.ps1 -Action Build -JdkDir $jdkDir -CygwinRoot $cygwinDir
 ```
 
 各コマンドが成功してから次へ進んでください。phoneME ソースと microMIDP の変更は
@@ -45,14 +51,14 @@ pwsh -File .\scripts\build-phoneme-windows.ps1 -Action Build -JdkDir $jdkDir -Cy
 ## 3. サンプルをインストールして起動する
 
 ```powershell
-pwsh -File .\scripts\run-phoneme-windows.ps1 -Action Install
-pwsh -File .\scripts\run-phoneme-windows.ps1 -Action List
+powershell.exe -NoProfile -File .\scripts\run-phoneme-windows.ps1 -Action Install
+powershell.exe -NoProfile -File .\scripts\run-phoneme-windows.ps1 -Action List
 ```
 
 一覧のHello MIDletのsuite IDを指定して起動します。次はIDが2の場合です。
 
 ```powershell
-pwsh -File .\scripts\run-phoneme-windows.ps1 -Action Run -SuiteId 2
+powershell.exe -NoProfile -File .\scripts\run-phoneme-windows.ps1 -Action Run -SuiteId 2
 ```
 
 サンプルだけを初めてインストールした環境では、`-Action Run` だけでも起動できます。
@@ -81,3 +87,7 @@ pwsh -File .\scripts\run-phoneme-windows.ps1 -Action Run -SuiteId 2
 ログは `build/windows/i386/logs/` にあります。
 再ビルドは同じBuildコマンドで行えます。`-Clean` はビルド出力、
 `Install -Fresh` は既定の実行用保存領域を削除して作り直すため、通常の手順では不要です。
+# Windows test interface
+
+See [WINDOWS-TEST-INTERFACE.md](WINDOWS-TEST-INTERFACE.md) for the opt-in
+bounded native controller and protocol.
