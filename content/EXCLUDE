@@ -11,6 +11,8 @@
 # Take one out of this file when you need it again.
 
 text.jar    a text-input diagnostic; only interesting when working on input
-size.jar    reports screen and font metrics; only interesting when working on layout
+size.jar    visible geometry/color card; only interesting when working on layout
+rms.jar     explicit RecordStore persistence check; run only during storage diagnostics
+audiotest.jar MMAPI API/event check; audible output still needs a target with audio
 hang.jar    HANGS THE MACHINE ON PURPOSE. The acceptance test for A-02 (the heartbeat must
             outlive the VM). Build with VKVM_CONTENT_INCLUDE=hang.jar when you want it.

@@ -21,7 +21,7 @@ LOG_DIR="$WINDOWS_OUT/logs/${MICROMIDP_BUILD_KIND:-incremental}"
 PM_HOST=$(cygpath -m "$PM")
 WINDOWS_OUT_HOST=$(cygpath -m "$WINDOWS_OUT")
 
-required_tools=(git make bash find java javac jar.exe javap.exe cl.exe link.exe lib.exe rc.exe ml.exe dumpbin.exe cygpath)
+required_tools=(git make bash find java javac jar.exe javap.exe cl.exe link.exe lib.exe rc.exe ml.exe dumpbin.exe cygpath "${MICROMIDP_UV:-uv}")
 for tool in "${required_tools[@]}"; do
     command -v "$tool" >/dev/null || {
         echo "missing tool in build session: $tool" >&2

@@ -2,6 +2,7 @@
 
 phoneMEのWin32フロントエンドをビルドし、Hello MIDletを表示してキー入力を試します。
 追加のマイコンは不要です。以下はリポジトリのルートでWindows標準のPowerShell 5.1から実行できます。
+入力・画面・音声・RMSの詳細な診断は[診断手順](DIAGNOSTICS.md)を参照してください。
 
 ## 必要なもの
 
@@ -9,9 +10,14 @@ phoneMEのWin32フロントエンドをビルドし、Hello MIDletを表示し�
 - Visual StudioのMSVC x86/x64 C++ツールとWindows SDK
 - Cygwin：Bash、GNU Make、find、sed、awk、grep、diff、tarなどのPOSIXツール
 - JDK 8（64-bit版も使用可能）
+- uv（PATHに追加）
 
 確認済みのバージョンと構成の詳細は [Windowsビルドの記録](WINDOWS-REFERENCE.md) にあります。
 VMと補助ツールは32-bit x86としてビルドします。
+AudioTestのMIDIは `uv run --no-project --managed-python --python 3 python` で生成します。
+Pythonはuvが管理するため、個別のPython実行ファイルの指定は不要です。初回はPythonの取得に
+ネットワーク接続が必要になることがあります。uvがPATHにない場合は、ビルドコマンドへ
+`-UvExe 'C:\tools\uv.exe'` のように実在するパスを指定します。
 
 PowerShell 7を使う場合は、以下の`powershell.exe`を`pwsh`に置き換えられます。
 実行ポリシーがRestrictedでローカルのスクリプトも拒否される場合は、環境の管理方針で
@@ -56,7 +62,7 @@ powershell.exe -NoProfile -File .\scripts\run-phoneme-windows.ps1 -Action Run -S
 ```
 
 サンプルだけを初めてインストールした環境では、`-Action Run` だけでも起動できます。
-このランチャーのInstall/Runは付属のHello MIDlet用です。
+`Install`と`Run`は既定ではHelloを使います。`-Sample text|size|rms|audiotest`で診断MIDletを選べます。
 
 ## 成功時の画面と操作
 

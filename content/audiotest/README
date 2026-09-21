@@ -4,10 +4,14 @@ The W3 acceptance list in docs/AUDIO.md as something that runs on a board and re
 the screen, because a diagnostic that only exists in a log cannot be read by whoever is
 holding the hardware.
 
-  AudioTest.java      six checks: createPlayer, END_OF_MEDIA, looping, stop/restart,
-                      twenty players, Manager.playTone
+  AudioTest.java      seven checks: createPlayer, END_OF_MEDIA, looping, stop/restart,
+                      twenty players, Manager.playTone, ToneControl sequence
   demo.mid            the clip it plays
   make-demo-mid.py    what generated demo.mid
+
+Up/Down (or 2/8) scrolls the wrapped results. Exit (or 0) ends the MIDlet.
+API ALL PASS does not prove audible output. Use docs/DIAGNOSTICS.md for the listening,
+build, installation, and result-recording procedure; the default Windows build has no audio.
 
 WHERE THE MUSIC CAME FROM
 
