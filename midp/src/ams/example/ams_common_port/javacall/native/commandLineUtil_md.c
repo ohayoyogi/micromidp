@@ -81,7 +81,7 @@ char* getApplicationDir(char *cmd) {
 
     ret = javautil_unicode_utf16_to_utf8(path, len, 
                                          midpAppDir, MAX_PATH_LEN, 
-                                         (int*)&len);
+                                         (javacall_int32*)&len);
     if ( ret != JAVACALL_OK ) {
         REPORT_ERROR(LC_AMS,"getApplicationDir() << Root path query failed.");
         return NULL;
@@ -109,7 +109,7 @@ char* getConfigurationDir(char *cmd) {
 
     ret = javautil_unicode_utf16_to_utf8(path, len, 
                                          midpConfigDir, MAX_PATH_LEN, 
-                                         (int*)&len);
+                                         (javacall_int32*)&len);
     if ( ret != JAVACALL_OK ) {
         REPORT_ERROR(LC_AMS,"getConfigurationDir() << Root path query failed.");
         return NULL;
