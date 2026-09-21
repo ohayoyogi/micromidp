@@ -28,6 +28,13 @@
 #include <javacall_memory.h>
 #include <pcsl_memory.h>
 
+/*
+ * microMIDP: memcpy is used below and was never declared here. GCC 10 accepted that as a
+ * warning; GCC 14 made an implicit function declaration an error, so the file stopped
+ * compiling the moment the toolchain moved forward. Nothing about the code changed.
+ */
+#include <string.h>
+
 /**
  * Converts the given MIDP error code to the Javacall error code.
  *
@@ -85,7 +92,15 @@ javacall_result midp_error2javacall(MIDPError midpErr) {
 MIDPError
 midp_javacall_str2pcsl_str(javacall_const_utf16_string pSrcStr,
                            pcsl_string* pDstStr) {
-    jsize srcStrLen;
+    /*
+     * microMIDP: javacall_int32, not jsize.
+     *
+     * javautil_unicode_utf16_ulength takes javacall_int32*, and this was a jsize* -- the
+     * same width, a different type. GCC 10 warned; GCC 14 made incompatible pointer types
+     * an error. Passing the type the API asks for is the fix; the value is used below as
+     * a length, where the integer conversion is implicit and harmless.
+     */
+    javacall_int32 srcStrLen;
     pcsl_string_status pcslRes;
 
     if (pDstStr == NULL) {

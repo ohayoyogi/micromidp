@@ -25,7 +25,21 @@ set -euo pipefail
 ROOT="${MICROMIDP_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 PM="$ROOT"
 JDK8="${JDK8:-/usr/lib/jvm/adoptopenjdk-8-hotspot-arm64}"
-IMAGE="${VITASDK_IMAGE:-vitasdk-devcontainer}"
+#
+# The official VitaSDK image, pinned.
+#
+# It used to be `vitasdk-devcontainer`, an image with no recipe anywhere in this
+# repository. It existed on one machine, dated 2023-02-08, and nobody else could build
+# this target at all -- including CI. Worse, docs/SDK-RETRY.md in the predecessor project
+# records "verified against the current SDK" and the SDK it verified against was that
+# 2023 image.
+#
+# PINNED TO A DATED TAG rather than :latest, because a toolchain that changes underneath a
+# build is the same problem in slower motion. 2026.08 is the release series; the date is
+# the image build. Override with VITASDK_IMAGE to try a newer one -- that is how this one
+# was chosen, and the two errors it surfaced are in the commit that introduced it.
+#
+IMAGE="${VITASDK_IMAGE:-vitasdk/vitasdk:2026.08-20260919}"
 
 CLDC_BUILD=/tmp/build-cldc-vita
 MIDP_BUILD=/tmp/build-midp-vita

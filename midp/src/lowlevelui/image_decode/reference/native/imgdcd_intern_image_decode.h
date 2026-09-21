@@ -44,9 +44,16 @@ typedef unsigned char uchar;
 #define FALSE (0)
 #endif
 
-#ifndef bool
-typedef int bool;
-#endif
+/*
+ * microMIDP: bool is a keyword from C23 onwards, and GCC 15 defaults to it, so a typedef
+ * of that name is no longer legal -- "'bool' cannot be defined via 'typedef'". The guard
+ * above never helped: #ifndef only sees macros, and in C23 bool is a keyword rather than
+ * a macro, so it was always taken.
+ *
+ * <stdbool.h> gives the same thing on every dialect this is built with: a macro before
+ * C23, nothing to do after it.
+ */
+#include <stdbool.h>
 
 typedef struct _ids {
     void   *ptr;                  /* pointer to device specific image struct */

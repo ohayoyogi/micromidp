@@ -26,6 +26,7 @@
 - [Windowsビルドの詳細](WINDOWS-REFERENCE.md)
 - [音声の仕様・実機検証](AUDIO.md)、[JITの調査](JIT.md)
 - [ビルド成果物の比較](BUILD-COMPARISON.md)
+- [VitaSDK の版と迂回箇所](VITASDK.md)
 - [貢献・文書更新のルール](../CONTRIBUTING.md)
 
 ## 過去の記録

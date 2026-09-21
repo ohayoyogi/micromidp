@@ -31,7 +31,7 @@ romgen がそのモデルごとヒープイメージを組み立てるからで�
 |---|---|
 | RP2350 | `arm-none-eabi-gcc`、CMake 3.17+、[Pico SDK](https://github.com/raspberrypi/pico-sdk) |
 | Linux スタック（libretro からも利用） | ARM64: armhf 用 GCC/G++、x86_64: `gcc-multilib`・`g++-multilib` |
-| PS Vita | VitaSDK（docker イメージ `vitasdk-devcontainer`） |
+| PS Vita | VitaSDK（docker イメージ `vitasdk/vitasdk:2026.08-20260919`。公式・日付で固定） |
 | ESP32-S3 | ESP-IDF v5.3（docker イメージ `espressif/idf:release-v5.3`） |
 
 ### ツリーを移動しても、手で消す必要はありません
