@@ -30,7 +30,20 @@
 #if ENABLE_FLOAT
 
 #if defined(LINUX) && PROCESSOR_ARCHITECTURE_X86
-#if defined(DARWIN)
+/*
+ * microMIDP: MinGW joins the DARWIN branch, which is not a claim about the OS.
+ *
+ * What the branch actually is: the control-word macros written out with fnstcw/fldcw
+ * instead of taken from <fpu_control.h>. That header is glibc's -- Darwin has no copy and
+ * neither does MinGW -- while the two instructions are plain x86 and assemble under any
+ * GCC. So the branch is already "x86 GCC without glibc", and a MinGW build is another one.
+ *
+ * Reached at all because LINUX is defined for this build: GlobalDefinitions_gcc.hpp
+ * includes <stdint.h> only when it is. See javacall_i386_mingw.cfg. Note that setting a
+ * non-x86 target_arch does NOT steer around this -- PROCESSOR_ARCHITECTURE_X86 does not
+ * follow it -- so the header has to be avoided here rather than in the configuration.
+ */
+#if defined(DARWIN) || defined(__MINGW32__)
 
 #define _FPU_DEFAULT  0x037f
 

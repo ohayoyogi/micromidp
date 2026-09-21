@@ -343,6 +343,18 @@ EXE_SUFFIX_gcc       =
 ifeq ($(host_os), cygwin)
 EXE_SUFFIX_gcc       = .exe
 endif
+#
+# microMIDP: VKVM_TARGET_EXE_SUFFIX -- the same kind of override ASM_CPREP_DEFS is,
+# for the same reason.
+#
+# The test above asks what the BUILD machine is, which answers the question only when the
+# build is native. Cross-compiling to Windows from Linux, host_os is linux and the linker
+# still writes cldc_vm.exe -- so the dist step looks for cldc_vm, does not find it, and
+# reports a missing file after a link that succeeded.
+#
+ifneq ($(VKVM_TARGET_EXE_SUFFIX),)
+EXE_SUFFIX_gcc       = $(VKVM_TARGET_EXE_SUFFIX)
+endif
 
 EXE_SUFFIX           = $(EXE_SUFFIX_$(compiler))
 
@@ -2115,9 +2127,17 @@ Interpreter_$(arch)$(OBJ_SUFFIX): Interpreter_$(arch).s
 	$(A)$(ASM) $(ASM_FLAGS) -o Interpreter_$(arch)$(OBJ_SUFFIX) \
 		$(THIS_DIR)/Interpreter_$(arch).s
 else
+#
+# microMIDP: ASM_CPREP_DEFS -- what a configuration adds to the preprocessing below.
+#
+# -D$(host_os) alone can only describe the machine doing the building, and these stubs
+# need to know about the machine being built FOR -- symbol decoration is a property of the
+# target, not of the host. On a native build the two agree and nothing is needed. On a
+# cross build to Windows they do not: host_os is linux while the output is COFF.
+#
 AsmStubs_$(target_arch)$(OBJ_SUFFIX): $(JVMWorkSpace)/src/vm/cpu/c/AsmStubs_$(target_arch).s
 	$(A)echo "generating CPU stubs $<"
-	$(A)$(CPREP) -D$(host_os) $< > $(THIS_DIR)/AsmStubs_$(target_arch).s
+	$(A)$(CPREP) -D$(host_os) $(ASM_CPREP_DEFS) $< > $(THIS_DIR)/AsmStubs_$(target_arch).s
 	$(A)$(ASM) $(ASM_FLAGS) -o $@ $(THIS_DIR)/AsmStubs_$(target_arch).s
 endif
 
