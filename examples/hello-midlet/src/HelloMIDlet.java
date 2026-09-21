@@ -45,5 +45,13 @@ public final class HelloMIDlet extends MIDlet {
                 HelloMIDlet.this.notifyDestroyed();
             }
         }
+
+        protected void keyReleased(int keyCode) {
+            System.out.println("KEY_RELEASED code=" + keyCode);
+        }
+
+        protected void keyRepeated(int keyCode) {
+            System.out.println("KEY_REPEATED code=" + keyCode);
+        }
     }
 }
