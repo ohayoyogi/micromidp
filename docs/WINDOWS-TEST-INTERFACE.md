@@ -6,10 +6,11 @@ Windowsフロントエンドには、前面ウィンドウやデスクトップ�
 
 ## 実行
 
-[Windowsのビルド手順](WINDOWS.md)でビルドした後、PowerShell 7で実行します。
+[Windowsのビルド手順](WINDOWS.md)でビルドした後、Windows標準のPowerShell 5.1で実行できます。
+PowerShell 7の追加インストールは不要です。7を使う場合は`powershell.exe`を`pwsh`に置き換えます。
 
 ```powershell
-pwsh -File scripts/test-windows-interface.ps1
+powershell.exe -NoProfile -File scripts/test-windows-interface.ps1
 ```
 
 テストごとに新しい保存領域を作り、ビルド済みのHello MIDletをインストールします。
@@ -44,9 +45,9 @@ PPMファイルの寸法とバイト数も検査します。ただし、任意�
 `summary.json`の分類・段階・時間を確認します。
 
 ```powershell
-pwsh -File scripts/test-windows-interface.ps1 -Scenario EarlyExit -TimeoutSec 2
-pwsh -File scripts/test-windows-interface.ps1 -Scenario StartupTimeout -TimeoutSec 2
-pwsh -File scripts/test-windows-interface.ps1 -Scenario ResponseTimeout -TimeoutSec 2
+powershell.exe -NoProfile -File scripts/test-windows-interface.ps1 -Scenario EarlyExit -TimeoutSec 2
+powershell.exe -NoProfile -File scripts/test-windows-interface.ps1 -Scenario StartupTimeout -TimeoutSec 2
+powershell.exe -NoProfile -File scripts/test-windows-interface.ps1 -Scenario ResponseTimeout -TimeoutSec 2
 ```
 
 | 試験 | 期待結果 |
@@ -103,3 +104,9 @@ Win32の描画・イベントキューのmutex名にはPIDを含めています�
 一例ではインストール込み約2.2秒、MIDlet起動確認111ms、要求応答9〜63msでした。
 これはこの環境の観測値で、性能保証ではありません。入力・回転・正常終了の検証と、
 任意のMIDletの互換性や過去に観測されたネイティブクラッシュの解消は別の主張です。
+
+同日にWindows PowerShell 5.1.26100.9444でもビルド、通常VM（約2.4秒）、
+インタープリタ（約2.4秒）、3種類の失敗検出を確認しました。
+空白・引用符・末尾のバックスラッシュ・空文字の引数受け渡しも確認しています。
+この端末では実行ポリシーの既定がRestrictedだったため、検証プロセスにだけ
+`-ExecutionPolicy RemoteSigned`を指定しました。PowerShell 7での実行も引き続き確認済みです。

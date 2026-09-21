@@ -1,4 +1,4 @@
-#requires -Version 7.0
+#requires -Version 5.1
 [CmdletBinding()]
 param(
     [string]$RunMidlet = '',
@@ -35,6 +35,11 @@ $result = [ordered]@{
 function Assert-True([bool]$Condition, [string]$Message) {
     if (-not $Condition) { throw [InvalidOperationException]::new($Message) }
 }
+function ConvertTo-NativeArgument([string]$Value) {
+    # .NET Framework has Arguments, not ArgumentList. Quote using Windows CRT
+    # rules: double backslashes before quotes and before the closing quote.
+    '"' + (($Value -replace '(\\*)"', '$1$1\"') -replace '(\\+)$', '$1$1') + '"'
+}
 function Start-Child([string[]]$ChildArguments, [string]$Name, [bool]$Control) {
     $info = [Diagnostics.ProcessStartInfo]::new()
     $info.FileName = $exe
@@ -43,10 +48,10 @@ function Start-Child([string[]]$ChildArguments, [string]$Name, [bool]$Control) {
     $info.CreateNoWindow = $true
     $info.RedirectStandardOutput = $true
     $info.RedirectStandardError = $true
-    $info.Environment['MIDP_HOME'] = $runtimePath.TrimEnd('\') + '\'
-    [void]$info.Environment.Remove('MICROMIDP_TEST_DIR')
-    if ($Control) { $info.Environment['MICROMIDP_TEST_DIR'] = $runDir }
-    foreach ($value in $ChildArguments) { $info.ArgumentList.Add($value) }
+    $info.EnvironmentVariables['MIDP_HOME'] = $runtimePath.TrimEnd('\') + '\'
+    [void]$info.EnvironmentVariables.Remove('MICROMIDP_TEST_DIR')
+    if ($Control) { $info.EnvironmentVariables['MICROMIDP_TEST_DIR'] = $runDir }
+    $info.Arguments = ($ChildArguments | ForEach-Object { ConvertTo-NativeArgument $_ }) -join ' '
     $script:proc = [Diagnostics.Process]::new()
     $script:proc.StartInfo = $info
     $script:started = $proc.Start()
