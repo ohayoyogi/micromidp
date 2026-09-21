@@ -76,3 +76,7 @@ pwsh -File .\scripts\run-phoneme-windows.ps1 -Action Run -SuiteId 2
 ログは `build/windows/i386/logs/` にあります。
 再ビルドは同じBuildコマンドで行えます。`-Clean` はビルド出力、
 `Install -Fresh` は既定の実行用保存領域を削除して作り直すため、通常の手順では不要です。
+# Windows test interface
+
+See [WINDOWS-TEST-INTERFACE.md](WINDOWS-TEST-INTERFACE.md) for the opt-in
+bounded native controller and protocol.
