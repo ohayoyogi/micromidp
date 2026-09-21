@@ -15,6 +15,7 @@
 #include <javacall_memory.h>
 
 #include "vkvm_log.h"
+#include "vkvm_weak.h"
 
 #include <stdlib.h>
 
@@ -33,7 +34,7 @@ void javacall_free(void *ptr) {
  * of per-machine knowledge. The RP2350 overrides it to hand back PSRAM, which is the whole
  * reason the memory was brought up; every other target leaves it alone.
  */
-__attribute__((weak)) void *vkvm_platform_heap_pool(long size) {
+VKVM_WEAK void *vkvm_platform_heap_pool(long size) {
     (void) size;
     return NULL;
 }

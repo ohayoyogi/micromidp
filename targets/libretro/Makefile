@@ -147,10 +147,22 @@ $(OBJ_DIR)/common/%.o: $(ROOT)/targets/common/%.c $(FLAGS_STAMP) $(HEADERS)
 STACK_LIBS := $(MIDP_OUT)/bin/$(MIDP_CPU)/libjvm.a $(JC_OUT)/lib/libjavacall.a \
     $(addprefix $(PCSL_OUT)/lib/libpcsl_,file.a memory.a network.a print.a string.a escfilenames.a)
 ifeq ($(platform),win)
-# ws2_32 for the sockets under javacall's network layer, winmm for the clock. No
-# -lpthread: the Windows build takes the VKVM_NO_THREADS path that the MCU targets
-# already use, so there is no second thread to link support for.
-LIBS := -Wl,--start-group $(STACK_LIBS) -Wl,--end-group -lws2_32 -lwinmm -lm
+#
+# ws2_32 for the sockets under javacall's network layer, winmm for the clock, and
+# pthread because net_posix resolves host names on a thread of its own.
+#
+# That last one is not VKVM_NO_THREADS territory. That flag is about the VM's own
+# threading, which this build does compile out; the resolver thread is separate and
+# exists precisely so getaddrinfo cannot block the VM. It is one pthread_create in
+# javacall_network_gethostbyname_start, and it is needed on every platform with sockets.
+#
+# Linked statically, with libgcc and libstdc++, because a libretro core is a single file
+# a user drops into a cores directory. A DLL that needs libwinpthread-1.dll beside it
+# fails to load with a message naming the missing DLL and nothing about which core wanted
+# it.
+#
+LIBS := -Wl,--start-group $(STACK_LIBS) -Wl,--end-group -lws2_32 -lwinmm -lpthread -lm
+override LDFLAGS += -static -static-libgcc -static-libstdc++
 else
 LIBS := -Wl,--start-group $(STACK_LIBS) -Wl,--end-group -lpthread -lm
 endif
