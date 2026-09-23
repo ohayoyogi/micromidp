@@ -151,6 +151,10 @@ else
     rm -f "$IDF_DIR/sdkconfig"
 fi
 JDK8="${JDK8:-/usr/lib/jvm/adoptopenjdk-8-hotspot-arm64}"
+# The container gets this directory at the same path, whatever it is. It used to get
+# /usr/lib/jvm, which is where the JDK lives on one machine; on a CI runner it is under
+# /opt/hostedtoolcache and the container reported javac "not found".
+JDK8=$(cd "$JDK8" && pwd -P)
 PM="$ROOT"
 IMAGE="${IDF_IMAGE:-espressif/idf:release-v5.3}"
 
@@ -215,7 +219,7 @@ esp() {
     docker run --rm "${VKVM_DOCKER_ASLR_FLAGS[@]}" \
         -v "$ROOT:/work" \
         -v "$CLDC_BUILD:$CLDC_BUILD" -v "$MIDP_BUILD:$MIDP_BUILD" \
-        -v /usr/lib/jvm:/usr/lib/jvm:ro \
+        -v "$JDK8:$JDK8:ro" \
         "${ARMHF_MOUNTS[@]}" \
         -u "$(id -u):$(id -g)" -e HOME=/tmp \
         -e JDK_DIR="$JDK8" \
