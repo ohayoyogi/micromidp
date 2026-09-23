@@ -155,7 +155,8 @@ Copy-Item -LiteralPath (Join-Path $runtime 'lib\_function_groups.txt.FULL') `
 
 #
 # The applications. Samples from the Windows build, then the extra jars, for which a .jad is
-# written from the jar's own manifest.
+# written from the jar's own manifest. Not AudioTest: the Windows build has USE_JSR_135=false,
+# so every line it shows is a failure, which says nothing useful to somebody trying it out.
 #
 function Read-JarManifest([string]$Jar) {
     $zip = [IO.Compression.ZipFile]::OpenRead($Jar)
@@ -180,8 +181,7 @@ foreach ($s in @(
         @{ key = 'hello'; file = 'hello-midlet' },
         @{ key = 'text'; file = 'text' },
         @{ key = 'size'; file = 'size' },
-        @{ key = 'rms'; file = 'rms' },
-        @{ key = 'audiotest'; file = 'audiotest' })) {
+        @{ key = 'rms'; file = 'rms' })) {
     foreach ($ext in @('jad', 'jar')) {
         Copy-Item -LiteralPath (Join-Path $sampleDir "$($s.file).$ext") -Destination $apps
     }

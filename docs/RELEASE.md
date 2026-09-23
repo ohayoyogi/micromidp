@@ -6,7 +6,7 @@
 | 構成 | 内容 | 作るスクリプト |
 |---|---|---|
 | `pico2` | Raspberry Pi Pico 2、ILI9341、音声なし、単体 MIDlet（PlanetJump） | `scripts/package-release.sh pico2`（Linux） |
-| `windows-x86` | Win32 の `runMidlet.exe`、240×320、PlanetJump と Hello・診断 MIDlet をインストール済み | `scripts/package-release-windows.ps1`（Windows） |
+| `windows-x86` | Win32 の `runMidlet.exe`、240×320、PlanetJump と Hello・診断 MIDlet（Text、Size、RMS）をインストール済み | `scripts/package-release-windows.ps1`（Windows） |
 
 出力は `out/release/` に置かれます。
 

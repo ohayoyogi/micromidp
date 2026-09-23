@@ -21,7 +21,6 @@ Windows で、ケータイ Java（CLDC 1.1 / MIDP 2.0 のサブセット）の�
     micromidp.cmd text         キー入力の診断
     micromidp.cmd size         画面サイズと色の診断
     micromidp.cmd rms          保存（RecordStore）の診断
-    micromidp.cmd audiotest    音声の診断
     micromidp.cmd list         インストール済みのアプリの一覧
     micromidp.cmd manager      アプリ管理画面（試験的）
 
@@ -36,6 +35,7 @@ Windows で、ケータイ Java（CLDC 1.1 / MIDP 2.0 のサブセット）の�
 
 制限
 ----
+  - 音は出ません（Windows 版は音声 API を含めていません）。
   - VM はインタプリタで動かします（-int）。JIT は入っていません。
   - 画面は 240x320（回転時 320x240）です。176x220 などほかのサイズは選べません。
   - 文字は Windows のフォントで描画されるため、マイコン版とは見た目が異なります。
