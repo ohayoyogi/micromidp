@@ -380,11 +380,13 @@ mkdir -p "$OUT"
 rm -f "$OUT/$PKG.zip" "$OUT/$PKG.zip.sha256"
 # Entries sorted and stamped with the commit time, so that the archive differs between two
 # builds of one commit only where the files themselves do.
-python3 - "$STAGE" "$OUT/$PKG.zip" "$commit_date" <<'EOF'
-import os, sys, zipfile, datetime
-stage, dest, when = sys.argv[1], sys.argv[2], datetime.datetime.fromisoformat(sys.argv[3])
+# The commit time as seconds, not as text: git spells UTC as "Z", which Python before 3.11
+# cannot parse (Ubuntu 22.04, where the ESP32-S3 job runs, has 3.10).
+python3 - "$STAGE" "$OUT/$PKG.zip" "$(git -C "$HERE" show -s --format=%ct "$SHA")" <<'EOF'
+import os, sys, zipfile, time
+stage, dest = sys.argv[1], sys.argv[2]
 root = os.path.basename(stage)
-stamp = when.astimezone(datetime.timezone.utc).timetuple()[:6]
+stamp = time.gmtime(int(sys.argv[3]))[:6]
 with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED) as z:
     for dirpath, dirs, files in os.walk(stage):
         dirs.sort()
