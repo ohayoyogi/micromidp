@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
-"""Print the settings an RP2350 firmware build actually holds, as key=value lines.
+"""Print the settings a firmware build actually holds, as key=value lines.
 
-usage: probe-rp2350.py <build>/compile_commands.json <source root>
+usage: probe-firmware.py <target> <build>/compile_commands.json <source root>
 
-The values are what the preprocessor resolves inside main.c and panel.c with the build's
-own flags -- the same macros the boot banner prints -- so a header that redefines what
-CMake passed is reported as the header's value, which is the one the firmware runs with.
+target is rp2350 or esp32s3. The values are what the preprocessor resolves inside the
+target's main.c and panel.c with the build's own flags -- on RP2350 the same macros the
+boot banner prints -- so a header that redefines what CMake passed is reported as the
+header's value, which is the one the firmware runs with.
+
+For esp32s3 run it inside the ESP-IDF container, where the compiler and the /work paths
+in compile_commands.json exist.
 """
 import ast
 import json
@@ -18,20 +22,38 @@ import sys
 import tempfile
 
 PROBES = {
-    "targets/rp2350/src/main.c": {
-        "board": "VKVM_BOARD_NAME",
-        "rev": "VKVM_BUILD_REV",
-        "canvas_w": "SCREEN_W",
-        "canvas_h": "SCREEN_H",
-        "heap_kb": "VKVM_HEAP_KB",
-        "pool_kb": "VKVM_POOL_KB",
-        "flash_kb": "VKVM_FLASH_KB",
-        "fs_offset_kb": "(VKVM_FS_OFFSET / 1024)",
-        "audio": "VKVM_HAS_AUDIO",
+    "rp2350": {
+        "targets/rp2350/src/main.c": {
+            "board": "VKVM_BOARD_NAME",
+            "rev": "VKVM_BUILD_REV",
+            "canvas_w": "SCREEN_W",
+            "canvas_h": "SCREEN_H",
+            "heap_kb": "VKVM_HEAP_KB",
+            "pool_kb": "VKVM_POOL_KB",
+            "flash_kb": "VKVM_FLASH_KB",
+            "fs_offset_kb": "(VKVM_FS_OFFSET / 1024)",
+            "audio": "VKVM_HAS_AUDIO",
+        },
+        "targets/rp2350/src/panel.c": {
+            "panel": "PANEL_NAME",
+            "panel_hz": "PANEL_BAUD",
+        },
     },
-    "targets/rp2350/src/panel.c": {
-        "panel": "PANEL_NAME",
-        "panel_hz": "PANEL_BAUD",
+    # No build banner and no VKVM_BUILD_REV on this target; the package names the commit.
+    "esp32s3": {
+        "targets/esp32s3/main/main.c": {
+            "board": "VKVM_BOARD_NAME",
+            "canvas_w": "SCREEN_W",
+            "canvas_h": "SCREEN_H",
+            "heap_kb": "VKVM_HEAP_KB",
+            "pool_kb": "VKVM_POOL_KB",
+            "audio": "VKVM_HAS_AUDIO",
+            "keypad": "VKVM_HAS_KEYPAD",
+        },
+        "targets/esp32s3/main/panel.c": {
+            "panel": "PANEL_NAME",
+            "panel_hz": "PANEL_BAUD",
+        },
     },
 }
 
@@ -103,13 +125,15 @@ def probe(commands, source, macros):
 
 
 def main():
-    ccj, root = sys.argv[1], sys.argv[2]
+    target, ccj, root = sys.argv[1], sys.argv[2], sys.argv[3]
     commands = json.load(open(ccj))
     values = {}
-    for rel, macros in PROBES.items():
+    for rel, macros in PROBES[target].items():
         values.update(probe(commands, os.path.realpath(os.path.join(root, rel)), macros))
     values["canvas"] = f"{values.pop('canvas_w')}x{values.pop('canvas_h')}"
     values["audio"] = "on" if values["audio"] else "off"
+    if "keypad" in values:
+        values["keypad"] = "mcp23017" if values["keypad"] else "none"
     for key in sorted(values):
         print(f"{key}={values[key]}")
 

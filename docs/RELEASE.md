@@ -7,8 +7,9 @@
 |---|---|---|
 | `pico2` | Raspberry Pi Pico 2、ILI9341、音声なし、単体 MIDlet（PlanetJump） | `scripts/package-release.sh pico2`（Linux） |
 | `windows-x86` | Win32 の `runMidlet.exe`、240×320、PlanetJump と Hello・診断 MIDlet（Text、Size、RMS）をインストール済み | `scripts/package-release-windows.ps1`（Windows） |
+| `esp32s3-nano` | **検証用のみ（配布しない）**。ESP32-S3-Nano、ILI9341、240×320、音声、AMS | `scripts/package-release.sh esp32s3-nano`（Linux、Docker） |
 
-出力は `out/release/` に置かれます。
+出力は `out/release/` に置かれます（`esp32s3-nano` だけは `out/verify/`）。
 
 | ファイル | 内容 |
 |---|---|
@@ -26,10 +27,11 @@
 |---|---|
 | Actions 画面からの手動実行 | 両方のパッケージを作り、Artifact に置く |
 | パッケージ関連ファイルを変えたブランチへの push | 同上 |
-| `v*` タグの push | 同上に加え、パッケージを添付した GitHub Release を**下書き**で作る |
+| `v*` タグの push | 同上に加え、pico2 と windows-x86 を添付した GitHub Release を**下書き**で作る |
 
 Release の公開は人が行います（[#69](https://github.com/ohayoyogi/micromidp/issues/69)）。
 PlanetJump の jar は Linux のジョブで 1 回だけ作り、同じものを Windows 版にも入れます。
+esp32s3-nano は毎回ビルドと照合を行いますが、成果物は Artifact `esp32s3-nano-verify`（14 日で消える）に置くだけで、Release には添付しません。
 
 ## pico2
 
@@ -84,6 +86,29 @@ zip の中身の並びとタイムスタンプはコミット時刻に固定し�
 | uf2 のプログラム部分 | **一致** |
 | `planetjump.jar` | 不一致。jar のエントリに作成時刻が入るため |
 | uf2 のファイルシステム部分 | jar の違いの分だけ不一致（256 バイトのブロックで 12 個） |
+
+## esp32s3-nano（検証用）
+
+```sh
+JDK8=/path/to/jdk8 scripts/package-release.sh esp32s3-nano
+```
+
+ESP-IDF は Docker イメージ（既定 `espressif/idf:release-v5.3`、`IDF_IMAGE` で変更可能）で使います。
+x86-64 ホストでは、CLDC のホスト用ツールを `-m32` でビルドするので gcc-multilib が要ります
+（`HOST_GCC_PREFIX=` は空。aarch64 ホストは armhf のクロスコンパイラ）。
+
+**配布しない理由**: ファームウェアに ESP-IDF がリンクされ、その Espressif 製の部分は Apache License 2.0 です。
+micromidp と phoneME はリンク例外の無い GPLv2 で、FSF は Apache 2.0 を GPLv2 と両立しないとしています。
+OS（FreeRTOS と ESP-IDF）がファームウェアに焼き込まれるので、GPLv2 第 3 条のシステムライブラリの例外にも頼れません。
+**ESP32-S3 版は、利用者がソースからビルドする構成**です（[#63](https://github.com/ohayoyogi/micromidp/issues/63)）。
+それでも毎回ビルドするのは、最大構成がリリース候補でビルドでき、設定が意図どおりであることを確かめるためです。
+
+pico2 と同じく、worktree から作り、実効値（ボード、パネル、キャンバス、音声、起動モード、12 キー、ヒープ、プール）を
+ビルド自身の設定でプリプロセスして読み取り、構成と照合します。ESP32-S3 には起動バナーとソース識別子が無いので、
+ソースとの一致は worktree で担保します。同梱アプリは `out/apps.txt` を構成の一覧（インストール順）に書き換えて決めます。
+
+zip には、書き込み用の単一イメージ（アドレス 0x0）、同梱の jar、MANIFEST、SHA256SUMS、README（検証用である旨）、
+SOURCE、LICENSES（micromidp、phoneME、ESP-IDF の LICENSE と COPYRIGHT）が入ります。
 
 ## windows-x86
 

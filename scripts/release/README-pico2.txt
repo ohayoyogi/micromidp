@@ -8,7 +8,7 @@ Raspberry Pi Pico 2 で、ケータイ Java（CLDC 1.1 / MIDP 2.0 のサブセ�
 
 中身
 ----
-  @UF2@
+  @IMAGE@
       書き込むファイル（プログラムとファイルシステムと PlanetJump）
   @JAR@
       同梱の MIDlet 単体（参考。書き込みには不要）
@@ -32,7 +32,7 @@ Raspberry Pi Pico 2 で、ケータイ Java（CLDC 1.1 / MIDP 2.0 のサブセ�
 書き込み
 --------
   1. Pico 2 の BOOTSEL ボタンを押しながら USB で PC に接続します。
-  2. 現れたドライブ（RP2350）に @UF2@ をコピーします。
+  2. 現れたドライブ（RP2350）に @IMAGE@ をコピーします。
   3. コピーが終わると自動で再起動し、PlanetJump が始まります。
 
   書き込むたびにフラッシュ全体が消えます。セーブデータも消えます。
@@ -59,6 +59,6 @@ English
 
 A ready-to-flash image for the Raspberry Pi Pico 2 that runs PlanetJump, a MIDP 2.0
 game, on an ILI9341 SPI display. Hold BOOTSEL, plug the board in, and copy
-@UF2@ to the drive that appears. Wiring: @SETUP@
+@IMAGE@ to the drive that appears. Wiring: @SETUP@
 No audio and no application manager in this configuration. See MANIFEST.txt for the
 effective settings and SOURCE.txt for the corresponding source.
