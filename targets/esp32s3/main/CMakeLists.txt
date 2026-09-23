@@ -249,6 +249,31 @@ endif()
 # choose; on one without, the frame buffer competes with the VM for internal SRAM and the
 # arithmetic in docs/MEMORY.md applies.
 #
+#
+# Which source this image came from, for the boot banner (main.c). The build script passes
+# it, because inside the container a git worktree's metadata is out of reach; a plain
+# idf.py build in a normal checkout asks git itself, as targets/rp2350/CMakeLists.txt does.
+#
+set(VKVM_BUILD_REV "" CACHE STRING "Source revision the image names. Empty = ask git")
+if(VKVM_BUILD_REV)
+    set(_vkvm_rev "${VKVM_BUILD_REV}")
+else()
+    execute_process(COMMAND git -C "${CMAKE_CURRENT_LIST_DIR}" rev-parse --short HEAD
+                    OUTPUT_VARIABLE _vkvm_rev OUTPUT_STRIP_TRAILING_WHITESPACE
+                    ERROR_QUIET RESULT_VARIABLE _vkvm_rev_rc)
+    if(NOT _vkvm_rev_rc EQUAL 0)
+        set(_vkvm_rev "unknown")
+    else()
+        execute_process(COMMAND git -C "${CMAKE_CURRENT_LIST_DIR}" status --porcelain
+                        OUTPUT_VARIABLE _vkvm_dirty ERROR_QUIET)
+        if(NOT _vkvm_dirty STREQUAL "")
+            set(_vkvm_rev "${_vkvm_rev}-dirty")
+        endif()
+    endif()
+endif()
+target_compile_definitions(${COMPONENT_LIB} PRIVATE VKVM_BUILD_REV="${_vkvm_rev}")
+message(STATUS "micromidp: source ${_vkvm_rev}")
+
 set(VKVM_SCREEN "" CACHE STRING "J2ME canvas, e.g. 240x320. Empty = the target default")
 if(VKVM_SCREEN)
     if(NOT VKVM_SCREEN MATCHES "^([0-9]+)x([0-9]+)$")
