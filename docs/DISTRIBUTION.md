@@ -19,13 +19,13 @@
 |---|---|---|---|---|
 | ボード | Raspberry Pi Pico 2（RP2350A、フラッシュ 4MB、PSRAM 無し） | Waveshare ESP32-S3-Nano（フラッシュ 16MB、PSRAM 8MB） | Raspberry Pi 4、32bit Raspberry Pi OS | Windows 10 / 11 |
 | 液晶・画面 | **ILI9341** 240×320（例: 秋月電子 MSP2807）。ST7735S・ST7789V はオプション（下記） | ILI9341 240×320 | HDMI（RetroArch） | ウィンドウ |
-| キャンバス | 176×220（パネルの一部を使う） | **240×320**（ESP32-S3 の既定にする変更は PR [#102](https://github.com/ohayoyogi/micromidp/pull/102)） | 未決（libretro コアの既定を確認） | 240×320（F3 で 320×240） |
+| キャンバス | 176×220（パネルの一部を使う） | **240×320**（ESP32-S3 の既定、PR [#102](https://github.com/ohayoyogi/micromidp/pull/102)） | 176×210（コアオプションで 240×320 などに変更できる） | 240×320（F3 で 320×240） |
 | 入力 | タクトスイッチ 7 個 | タクトスイッチ 7 個＋MCP23017 の 12 キー | USB ゲームパッド / キーボード（RetroArch） | キーボード |
 | 音声 | なし | **あり**（MAX98357A） | あり（RetroArch 経由、未確認） | なし |
-| 起動 | PlanetJump を直接起動 | **AMS**（アプリの一覧から選ぶ） | RetroArch でコンテンツを読み込む | `micromidp.cmd` から起動（`-int`） |
-| 同梱 MIDlet | PlanetJump | PlanetJump、StarRaid、ManyBalls、診断用の Text・Size・RMS・AudioTest | 未決 | PlanetJump、Hello、Text、Size、RMS |
-| 配布物 | `micromidp-<version>-pico2.zip`（uf2） | **未作成**（[#65](https://github.com/ohayoyogi/micromidp/issues/65) の残り） | **未作成**（PR [#79](https://github.com/ohayoyogi/micromidp/pull/79) が main と競合） | `micromidp-<version>-windows-x86.zip` |
-| 作りかた | [RELEASE.md](RELEASE.md) | ─ | ─ | [RELEASE.md](RELEASE.md) |
+| 起動 | PlanetJump を直接起動 | **AMS**（アプリの一覧から選ぶ） | RetroArch で jar を読み込む。省略すると AMS | `micromidp.cmd` から起動（`-int`） |
+| 同梱 MIDlet | PlanetJump | PlanetJump、StarRaid、ManyBalls、診断用の Text・Size・RMS・AudioTest | PlanetJump、StarRaid、ManyBalls、診断用の Text・Size・RMS・AudioTest、Bench | PlanetJump、Hello、Text、Size、RMS |
+| 配布物 | `micromidp-<version>-pico2.zip`（uf2） | **バイナリは配布しない。ソースからビルド**（下記）。CI は検証用にビルドして照合する | `micromidp-<version>-linux-sbc.tar.gz`（コア `.so`、system データ、`run.sh`） | `micromidp-<version>-windows-x86.zip` |
+| 作りかた | [RELEASE.md](RELEASE.md) | [SETUP-ESP32S3-NANO.md](SETUP-ESP32S3-NANO.md)（検証用パッケージは [RELEASE.md](RELEASE.md)） | [RELEASE.md](RELEASE.md)、[#62](https://github.com/ohayoyogi/micromidp/issues/62) | [RELEASE.md](RELEASE.md) |
 
 ヒープやプールなどの値は、構成ごとの定義が正です（pico2 は `scripts/package-release.sh`、
 esp32s3-nano は `targets/esp32s3/boards/esp32s3-nano.h`）。ここには書き写しません。
@@ -53,6 +53,7 @@ esp32s3-nano は `targets/esp32s3/boards/esp32s3-nano.h`）。ここには書き
 | 全体 | MIDP 2.0 のサブセット。ネットワーク（Linux の HTTP 以外）、JIT、KDDI / DoJa、日本語の追加フォントは含まない | [#37](https://github.com/ohayoyogi/micromidp/issues/37) |
 | pico2 | 音声なし。PSRAM が無いため、ヒープの大きいアプリは動かない | [MEMORY.md](MEMORY.md) |
 | pico2 | 書き込むたびにセーブデータも消える | [SETUP-PICO2.md](SETUP-PICO2.md) |
+| esp32s3-nano | **ビルド済みのバイナリを配布しない。** ファームウェアに ESP-IDF（Apache License 2.0）がリンクされ、GPLv2 と両立しないため。利用者がソースからビルドする（Docker で ESP-IDF を使う） | [RELEASE.md](RELEASE.md) |
 | esp32s3-nano | BOOT ボタンが無く、壊し方によっては復旧にはんだ付けが要る | [SETUP-ESP32S3-NANO.md](SETUP-ESP32S3-NANO.md) |
 | linux-sbc | VM が 32bit なので、RetroArch も 32bit が必要（64bit の RetroArch には読み込めない） | [#62](https://github.com/ohayoyogi/micromidp/issues/62)、[#20](https://github.com/ohayoyogi/micromidp/issues/20) |
 | windows-x86 | インタプリタで動く（既定の VM は異常終了することがある） | [#99](https://github.com/ohayoyogi/micromidp/issues/99) |
@@ -96,5 +97,4 @@ esp32s3-nano は `targets/esp32s3/boards/esp32s3-nano.h`）。ここには書き
 
 ## 未決事項
 
-- **linux-sbc の詳細**: キャンバス、同梱 MIDlet、AMS を使うか、配布物の形（コア `.so` と system データ）
 - **版の名前と位置づけ**（[#69](https://github.com/ohayoyogi/micromidp/issues/69)）
