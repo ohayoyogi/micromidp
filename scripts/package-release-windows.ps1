@@ -1,0 +1,332 @@
+#requires -Version 5.1
+<#
+Build the Windows standalone package from this checkout's commit.
+
+  powershell.exe -NoProfile -File scripts\package-release-windows.ps1 `
+      -JdkDir C:\path\to\jdk8 -CygwinRoot C:\cygwin64 -ExtraJar out\planetjump.jar
+
+Output, under out\release\:
+  micromidp-<version>-windows-x86.zip          what a user downloads
+  micromidp-<version>-windows-x86.zip.sha256   its checksum
+
+The archive runs without a JDK, a compiler or Cygwin: runMidlet.exe, the C runtime DLLs it
+imports, MIDP's data with the bundled MIDlets already installed, and micromidp.cmd to start
+them. docs/RELEASE.md describes it.
+
+WHY THE CHECKOUT MUST BE CLEAN
+
+The package names a commit. An image built from edited sources is one nobody can rebuild,
+so a modified tracked file stops the script instead of producing it. The build itself runs
+with -Clean for the same reason scripts/package-release.sh uses a fresh worktree.
+
+WHY IT RUNS WHAT IT PACKAGED
+
+The zip is extracted somewhere else and started from there, with nothing but its own files:
+the suites it installed must be listed from the relocated storage, and each bundled
+application must start, draw a frame and shut down. The Windows test interface
+(docs/WINDOWS-TEST-INTERFACE.md) is what makes that possible without a screen.
+#>
+[CmdletBinding()]
+param(
+    [string]$JdkDir = 'C:\Apps\Java\jdk8u504-b01',
+    [string]$CygwinRoot = '',
+    [string]$UvExe = 'uv',
+    # Preverified MIDlet jars built elsewhere (scripts/build-content.sh), e.g. out\planetjump.jar.
+    [string[]]$ExtraJar = @(),
+    [string]$Version = '',
+    [string]$RepoUrl = 'https://github.com/ohayoyogi/micromidp',
+    [switch]$SkipVerify
+)
+
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$utf8 = New-Object Text.UTF8Encoding($false)
+
+function Invoke-Git {
+    $old = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $out = & git -C $repoRoot @args 2>&1 | ForEach-Object { "$_" }
+        if ($LASTEXITCODE -ne 0) { throw "git $args failed: $out" }
+        return $out
+    } finally {
+        $ErrorActionPreference = $old
+    }
+}
+
+function Write-Text([string]$Path, [string[]]$Lines) {
+    [IO.File]::WriteAllText($Path, (($Lines -join "`r`n") + "`r`n"), $utf8)
+}
+
+function Get-Sha256([string]$Path) {
+    (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
+}
+
+#
+# Which source.
+#
+$dirty = Invoke-Git status --porcelain --untracked-files=no
+if ($dirty) {
+    throw "tracked files are modified; commit or stash them first:`n$($dirty -join "`n")"
+}
+$sha = (Invoke-Git rev-parse HEAD | Select-Object -First 1).Trim()
+if (-not $Version) {
+    $Version = (Invoke-Git describe --tags --always --abbrev=9 HEAD | Select-Object -First 1).Trim()
+}
+$commitDate = (Invoke-Git show -s --format=%cI HEAD | Select-Object -First 1).Trim()
+$pkg = "micromidp-$Version-windows-x86"
+Write-Host "== $pkg  (commit $sha)"
+
+$extra = @()
+foreach ($jar in $ExtraJar) {
+    $full = [IO.Path]::GetFullPath($jar)
+    if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { throw "missing extra jar: $full" }
+    $extra += $full
+}
+
+#
+# Build. build-phoneme-windows.ps1 loads the x86 developer environment into this process,
+# which is also what finds dumpbin and the C runtime below.
+#
+& (Join-Path $PSScriptRoot 'build-phoneme-windows.ps1') -Action Build -Clean `
+    -JdkDir $JdkDir -CygwinRoot $CygwinRoot -UvExe $UvExe
+
+$windowsOut = Join-Path $repoRoot 'build\windows\i386'
+$midp = Join-Path $windowsOut 'midp'
+$runMidlet = Join-Path $midp 'bin\i386\runMidlet.exe'
+$sampleDir = Join-Path $windowsOut 'sample'
+$dumpbin = Join-Path $env:VCToolsInstallDir 'bin\HostX86\x86\dumpbin.exe'
+foreach ($f in @($runMidlet, $dumpbin, (Join-Path $midp 'appdb\_main.ks'))) {
+    if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { throw "missing build output: $f" }
+}
+
+#
+# Stage.
+#
+$work = Join-Path $repoRoot "build\release\$pkg"
+if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force }
+$stage = Join-Path $work $pkg
+$bin = Join-Path $stage 'bin'
+$runtime = Join-Path $stage 'runtime'
+$apps = Join-Path $stage 'apps'
+$licenses = Join-Path $stage 'LICENSES'
+New-Item -ItemType Directory -Path $bin, $runtime, $apps, $licenses -Force | Out-Null
+
+Copy-Item -LiteralPath $runMidlet -Destination $bin
+Get-ChildItem -LiteralPath (Split-Path -Parent $runMidlet) -Filter '*.dll' |
+    ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $bin }
+
+#
+# The C runtime. MIDP builds with -MD, so runMidlet.exe imports the Visual C++ runtime DLLs;
+# a machine without the redistributable installed would refuse to start it. Every import
+# that the toolset's redistributable directory provides is copied beside the executable
+# (app-local deployment, which the redistributable's licence permits). The UCRT itself is
+# part of Windows 10 and later.
+#
+$deps = & $dumpbin /nologo /dependents $runMidlet |
+    ForEach-Object { $_.Trim() } | Where-Object { $_ -match '(?i)^[\w.-]+\.dll$' }
+$crtDir = Get-ChildItem -LiteralPath (Join-Path $env:VCToolsRedistDir 'x86') -Directory |
+    Where-Object { $_.Name -match '^Microsoft\.VC\d+\.CRT$' } | Select-Object -First 1
+if (-not $crtDir) { throw "no x86 CRT under $env:VCToolsRedistDir" }
+$bundled = @()
+foreach ($dll in $deps) {
+    $candidate = Join-Path $crtDir.FullName $dll
+    if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+        Copy-Item -LiteralPath $candidate -Destination $bin
+        $bundled += $dll
+    }
+}
+Write-Host "imports: $($deps -join ', ')"
+Write-Host "bundled from $($crtDir.Name): $($bundled -join ', ')"
+
+# Runtime storage, as run-phoneme-windows.ps1 initialises it.
+Copy-Item -LiteralPath (Join-Path $midp 'appdb') -Destination $runtime -Recurse
+Copy-Item -LiteralPath (Join-Path $midp 'lib') -Destination $runtime -Recurse
+Copy-Item -LiteralPath (Join-Path $runtime 'lib\_policy.txt.FULL') -Destination (Join-Path $runtime 'lib\_policy.txt')
+Copy-Item -LiteralPath (Join-Path $runtime 'lib\_function_groups.txt.FULL') `
+    -Destination (Join-Path $runtime 'lib\_function_groups.txt')
+
+#
+# The applications. Samples from the Windows build, then the extra jars, for which a .jad is
+# written from the jar's own manifest.
+#
+function Read-JarManifest([string]$Jar) {
+    $zip = [IO.Compression.ZipFile]::OpenRead($Jar)
+    try {
+        $entry = $zip.GetEntry('META-INF/MANIFEST.MF')
+        if (-not $entry) { throw "no manifest in $Jar" }
+        $reader = New-Object IO.StreamReader($entry.Open())
+        try { $text = $reader.ReadToEnd() } finally { $reader.Dispose() }
+    } finally {
+        $zip.Dispose()
+    }
+    $map = @{}
+    foreach ($line in ($text -replace "`r", '' -replace "`n ", '') -split "`n") {
+        $i = $line.IndexOf(':')
+        if ($i -gt 0) { $map[$line.Substring(0, $i).Trim()] = $line.Substring($i + 1).Trim() }
+    }
+    return $map
+}
+
+$appList = @()
+foreach ($s in @(
+        @{ key = 'hello'; file = 'hello-midlet' },
+        @{ key = 'text'; file = 'text' },
+        @{ key = 'size'; file = 'size' },
+        @{ key = 'rms'; file = 'rms' },
+        @{ key = 'audiotest'; file = 'audiotest' })) {
+    foreach ($ext in @('jad', 'jar')) {
+        Copy-Item -LiteralPath (Join-Path $sampleDir "$($s.file).$ext") -Destination $apps
+    }
+    $appList += @{ key = $s.key; jad = Join-Path $apps "$($s.file).jad"; jar = Join-Path $apps "$($s.file).jar" }
+}
+foreach ($jar in $extra) {
+    $name = [IO.Path]::GetFileNameWithoutExtension($jar)
+    $dest = Join-Path $apps "$name.jar"
+    Copy-Item -LiteralPath $jar -Destination $dest
+    $m = Read-JarManifest $dest
+    foreach ($k in @('MIDlet-Name', 'MIDlet-Version', 'MIDlet-Vendor', 'MIDlet-1')) {
+        if (-not $m.ContainsKey($k)) { throw "$jar has no $k in its manifest" }
+    }
+    $jad = Join-Path $apps "$name.jad"
+    Write-Text $jad @(
+        "MIDlet-Name: $($m['MIDlet-Name'])",
+        "MIDlet-Version: $($m['MIDlet-Version'])",
+        "MIDlet-Vendor: $($m['MIDlet-Vendor'])",
+        "MIDlet-1: $($m['MIDlet-1'])",
+        "MIDlet-Jar-URL: $name.jar",
+        "MIDlet-Jar-Size: $((Get-Item -LiteralPath $dest).Length)",
+        'MicroEdition-Profile: MIDP-2.0',
+        'MicroEdition-Configuration: CLDC-1.1')
+    $appList += @{ key = $name.ToLowerInvariant(); jad = $jad; jar = $dest }
+}
+
+function Invoke-RunMidlet([string]$Exe, [string]$MidpHome, [string[]]$Arguments) {
+    $old = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    $env:MIDP_HOME = $MidpHome.TrimEnd('\') + '\'
+    Push-Location (Split-Path -Parent $Exe)
+    try {
+        $out = & $Exe @Arguments 2>&1 | ForEach-Object { "$_" }
+        $code = $LASTEXITCODE
+    } finally {
+        Pop-Location
+        Remove-Item Env:\MIDP_HOME -ErrorAction SilentlyContinue
+        $ErrorActionPreference = $old
+    }
+    return @{ out = $out; code = $code }
+}
+
+$index = @()
+foreach ($a in $appList) {
+    $url = ([Uri]$a.jad).AbsoluteUri
+    $r = Invoke-RunMidlet (Join-Path $bin 'runMidlet.exe') $runtime `
+        @('-1', 'com.sun.midp.scriptutil.CommandLineInstaller', 'I', $url)
+    $text = $r.out -join "`n"
+    if ($r.code -ne 0 -or $text -notmatch 'installed, ID:\s*(\S+)') {
+        throw "installing $($a.key) failed (exit $($r.code)):`n$text"
+    }
+    $id = $Matches[1]
+    $class = ((Read-JarManifest $a.jar)['MIDlet-1'] -split ',')[2].Trim()
+    $index += "$($a.key)`t$id`t$class"
+    Write-Host "installed $($a.key) as suite $id ($class)"
+}
+Write-Text (Join-Path $bin 'apps.txt') $index
+
+#
+# Launcher.
+#
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'release\micromidp.ps1') -Destination $bin
+Write-Text (Join-Path $stage 'micromidp.cmd') @(
+    '@echo off',
+    'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0bin\micromidp.ps1" %*',
+    'if errorlevel 1 pause')
+
+#
+# Licences, source, manifest, checksums.
+#
+Copy-Item -LiteralPath (Join-Path $repoRoot 'LICENSE') -Destination (Join-Path $licenses 'micromidp-GPL-2.0.txt')
+$pmLegal = Join-Path $licenses 'phoneME'
+New-Item -ItemType Directory -Path $pmLegal -Force | Out-Null
+Copy-Item -Path (Join-Path $repoRoot 'legal\*') -Destination $pmLegal
+Write-Text (Join-Path $licenses 'Microsoft-Visual-C++-runtime.txt') @(
+    "$($bundled -join ', ') are the Microsoft Visual C++ runtime from $($crtDir.Name),",
+    "Visual Studio $env:VSCMD_VER, redistributed app-locally as Microsoft permits for the",
+    'files listed in the Visual Studio redistribution list. They are not covered by the GPL.')
+
+$envLog = Join-Path $windowsOut 'logs\clean\environment.log'
+$toolLines = @()
+if (Test-Path -LiteralPath $envLog) {
+    foreach ($line in Get-Content -LiteralPath $envLog) {
+        if ($line -match '^(Visual Studio|MSVC tools|Windows SDK|Cygwin|GNU make|Java|javac): (.*)$') {
+            $toolLines += "toolchain.$(($Matches[1] -replace ' ', '-').ToLowerInvariant())=$($Matches[2])"
+        }
+    }
+}
+$manifest = @(
+    '# micromidp release manifest. key=value.',
+    "package=$pkg",
+    "version=$Version",
+    'config=windows-x86',
+    "source.commit=$sha",
+    "source.date=$commitDate",
+    "source.url=$RepoUrl/tree/$sha",
+    "built.at=$([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ'))",
+    "built.host=$([Environment]::OSVersion.VersionString)",
+    'effective.screen=240x320 (F3 rotates to 320x240)',
+    'effective.vm=CLDC HI i386, x86 PE',
+    "runtime.imports=$($deps -join ' ')",
+    "runtime.bundled=$($bundled -join ' ')"
+) + $toolLines
+foreach ($line in $index) {
+    $f = $line -split "`t"
+    $manifest += "app.$($f[0])=suite $($f[1]), $($f[2])"
+}
+Write-Text (Join-Path $stage 'MANIFEST.txt') $manifest
+
+Write-Text (Join-Path $stage 'SOURCE.txt') @(
+    'runMidlet.exe and the MIDP data in this package are built from micromidp, which includes',
+    'phoneME, under the GNU General Public License version 2 (LICENSES\micromidp-GPL-2.0.txt).',
+    '',
+    'The complete corresponding source is the commit this package names:',
+    '',
+    "  $RepoUrl/tree/$sha",
+    '',
+    'and is rebuilt with scripts\package-release-windows.ps1 (see docs\WINDOWS.md for the tools).')
+
+$readme = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'release\README-windows.txt'), $utf8)
+$readme = $readme.Replace('@PKG@', $pkg).Replace('@SHA@', $sha).Replace("`r`n", "`n").Replace("`n", "`r`n")
+[IO.File]::WriteAllText((Join-Path $stage 'README.txt'), $readme, $utf8)
+
+$sums = Get-ChildItem -LiteralPath $stage -Recurse -File |
+    Sort-Object FullName |
+    ForEach-Object {
+        $rel = $_.FullName.Substring($stage.Length + 1).Replace('\', '/')
+        "$(Get-Sha256 $_.FullName)  $rel"
+    }
+Write-Text (Join-Path $stage 'SHA256SUMS') $sums
+
+$outDir = Join-Path $repoRoot 'out\release'
+New-Item -ItemType Directory -Path $outDir -Force | Out-Null
+$zip = Join-Path $outDir "$pkg.zip"
+if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
+[IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip, [IO.Compression.CompressionLevel]::Optimal, $true)
+Write-Text "$zip.sha256" @("$(Get-Sha256 $zip)  $pkg.zip")
+
+#
+# Run what was packaged, from somewhere else.
+#
+if (-not $SkipVerify) {
+    & (Join-Path $PSScriptRoot 'release\verify-windows-package.ps1') -Zip $zip `
+        -Evidence (Join-Path $work 'verify')
+    if ($LASTEXITCODE -ne 0) { throw "the package did not pass verification" }
+}
+
+Write-Host ''
+Get-Content -LiteralPath (Join-Path $stage 'MANIFEST.txt') | Where-Object { $_ -notmatch '^#' }
+Write-Host ''
+Write-Host "package: $zip"
+Get-Content -LiteralPath "$zip.sha256"

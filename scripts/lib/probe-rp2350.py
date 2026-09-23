@@ -53,8 +53,6 @@ def evaluate(text):
             return ev(node.body)
         if isinstance(node, ast.Constant) and isinstance(node.value, int):
             return node.value
-        if isinstance(node, ast.Num):
-            return node.n
         if isinstance(node, ast.BinOp) and type(node.op) in OPS:
             return OPS[type(node.op)](ev(node.left), ev(node.right))
         if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
