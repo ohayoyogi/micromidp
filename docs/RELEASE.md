@@ -8,8 +8,10 @@
 | `pico2` | Raspberry Pi Pico 2、ILI9341、音声なし、単体 MIDlet（PlanetJump） | `scripts/package-release.sh pico2`（Linux） |
 | `windows-x86` | Win32 の `runMidlet.exe`、240×320、PlanetJump と Hello・診断 MIDlet（Text、Size、RMS）をインストール済み | `scripts/package-release-windows.ps1`（Windows） |
 | `esp32s3-nano` | **検証用のみ（配布しない）**。ESP32-S3-Nano、ILI9341、240×320、音声、AMS | `scripts/package-release.sh esp32s3-nano`（Linux、Docker） |
+| `linux-sbc` | Raspberry Pi 4 / Pi 2 の 32bit RetroArch 用 libretro コア（ARMv7 hard-float）と system データ | `scripts/package-release.sh linux-sbc`（ARM Linux、または x86-64 と qemu-user） |
 
 出力は `out/release/` に置かれます（`esp32s3-nano` だけは `out/verify/`）。
+`linux-sbc` は実行権限を保つため `.tar.gz` です。
 
 | ファイル | 内容 |
 |---|---|
@@ -27,7 +29,7 @@
 |---|---|
 | Actions 画面からの手動実行 | 両方のパッケージを作り、Artifact に置く |
 | パッケージ関連ファイルを変えたブランチへの push | 同上 |
-| `v*` タグの push | 同上に加え、pico2 と windows-x86 を添付した GitHub Release を**下書き**で作る |
+| `v*` タグの push | 同上に加え、pico2・linux-sbc・windows-x86 を添付した GitHub Release を**下書き**で作る |
 
 Release の公開は人が行います（[#69](https://github.com/ohayoyogi/micromidp/issues/69)）。
 PlanetJump の jar は Linux のジョブで 1 回だけ作り、同じものを Windows 版にも入れます。
@@ -109,6 +111,37 @@ pico2 と同じく、worktree から作り、実効値（ボード、パネル�
 
 zip には、書き込み用の単一イメージ（アドレス 0x0）、同梱の jar、MANIFEST、SHA256SUMS、README（検証用である旨）、
 SOURCE、LICENSES（micromidp、phoneME、ESP-IDF の LICENSE と COPYRIGHT）が入ります。
+
+## linux-sbc
+
+```sh
+JDK8=/path/to/jdk8 scripts/package-release.sh linux-sbc
+```
+
+ARM64 Linux では `arm-linux-gnueabihf-gcc` / `g++` と armhf の実行環境、32bit ARM Linux ではネイティブの gcc を使います。
+x86-64 では、クロスコンパイラに加えて qemu-user（binfmt）と `QEMU_LD_PREFIX=/usr/arm-linux-gnueabihf` が要ります。
+ビルド中に armhf の生成ツールを実行するためで、CI はこの形です。導入手順と実機での確認は [Linux SBC](LINUX-SBC.md) にあります。
+
+### このスクリプトが保証すること
+
+- pico2 と同じく、worktree から全体をビルドします。
+- **コアの ELF を構成と照合します**: ELF32、ARM、共有オブジェクト（DYN）、`Tag_CPU_arch: v7`、`Tag_ABI_VFP_args: VFP registers`。
+  ARM64・ARMv6・静的アーカイブが混ざると止まります。
+- **配布物に入れたコアを、配布物の中から dlopen して動かします。** 別の場所に置いた配布物で、
+  配布物の tools フォルダにある `test_frontend_dynamic` が PlanetJump を 300 フレーム動かし、異なるフレームを 2 枚以上描かなければ止まります。
+  結果は `MANIFEST.txt` の `smoke.*` に残ります。**実機（HDMI・USB 入力・実出音）の確認ではありません。**
+
+### 配布物の中身
+
+| ファイル | 内容 |
+|---|---|
+| `cores/micromidp_libretro.so` | コア |
+| `info/micromidp_libretro.info` | RetroArch のコア情報 |
+| `system/micromidp/` | MIDP のデータ（`lib/`、`appdb/`、`jwc_properties.ini`、`manager.jad`） |
+| `samples/` | PlanetJump、StarRaid、ManyBalls、Text、Size、RMS、AudioTest、Bench |
+| `test_frontend_dynamic`（配布物の tools フォルダ） | RetroArch を使わずにコアを動かす確認用 |
+| `run.sh` | 同梱のコアと system データを指定して RetroArch を起動する |
+| `MANIFEST.txt`、`SHA256SUMS`、`README.txt`、`SOURCE.txt`、`LICENSES/` | ほかの構成と同じ役割（README の雛形は `scripts/release/README-linux-sbc.txt`） |
 
 ## windows-x86
 

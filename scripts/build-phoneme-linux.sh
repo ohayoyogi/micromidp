@@ -30,8 +30,13 @@ done <<< "$config"
 
 [ "$(uname -s)" = Linux ] || { echo 'This script requires Linux.' >&2; exit 1; }
 # Arbitrary cross-host generators are out of scope: they execute during the build.
+#
+# x86_64:armhf is the exception, for CI: the armhf generators run there through qemu-user
+# (binfmt_misc, with QEMU_LD_PREFIX pointing at the cross sysroot). Nothing here arranges
+# that; the execution probe below either runs an armhf binary or stops the build, so a
+# host without it fails with the probe's message rather than halfway through romgen.
 case "$(uname -m):$LINUX_ARCH" in
-    x86_64:i386|i?86:i386|aarch64:armhf|arm64:armhf|armv7l:armhf|armv8l:armhf) ;;
+    x86_64:i386|i?86:i386|aarch64:armhf|arm64:armhf|armv7l:armhf|armv8l:armhf|x86_64:armhf) ;;
     *) echo "Cannot build $LINUX_ARCH generators on $(uname -m); use RUNNER_ARCH=auto." >&2; exit 1 ;;
 esac
 [ -d "$PM/cldc" ] || { echo "missing phoneME sources under $PM" >&2; exit 1; }
@@ -72,7 +77,8 @@ if ! "${CROSS_PREFIX}g++" -std=c++11 "${abi_flags[@]}" "$ROOT/scripts/lib/probe-
 fi
 vkvm_check_elf32 "$CROSS_PREFIX" "$RUNNER_CPU" "$probe_dir/probe"
 if ! "$probe_dir/probe"; then
-    echo 'Cannot execute 32-bit binaries. Check the loader/kernel (ARM64 needs armhf execution support).' >&2
+    echo 'Cannot execute 32-bit binaries. Check the loader/kernel (ARM64 needs armhf execution support;' >&2
+    echo 'x86-64 building armhf needs qemu-user-static with binfmt and QEMU_LD_PREFIX=/usr/arm-linux-gnueabihf).' >&2
     exit 1
 fi
 
