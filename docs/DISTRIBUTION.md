@@ -18,8 +18,8 @@
 | | **pico2**（最小） | **esp32s3-nano**（最大） | **linux-sbc**（Pi 4） | windows-x86（補助） |
 |---|---|---|---|---|
 | ボード | Raspberry Pi Pico 2（RP2350A、フラッシュ 4MB、PSRAM 無し） | Waveshare ESP32-S3-Nano（フラッシュ 16MB、PSRAM 8MB） | Raspberry Pi 4、32bit Raspberry Pi OS | Windows 10 / 11 |
-| 液晶・画面 | **ILI9341** 240×320（例: 秋月電子 MSP2807）。代替は下記 | ILI9341 240×320 | HDMI（RetroArch） | ウィンドウ |
-| キャンバス | 176×220（パネルの一部を使う） | **240×320** | 未決（libretro コアの既定を確認） | 240×320（F3 で 320×240） |
+| 液晶・画面 | **ILI9341** 240×320（例: 秋月電子 MSP2807）。ST7735S・ST7789V はオプション（下記） | ILI9341 240×320 | HDMI（RetroArch） | ウィンドウ |
+| キャンバス | 176×220（パネルの一部を使う） | **240×320**（ESP32-S3 の既定にする変更は PR [#102](https://github.com/ohayoyogi/micromidp/pull/102)） | 未決（libretro コアの既定を確認） | 240×320（F3 で 320×240） |
 | 入力 | タクトスイッチ 7 個 | タクトスイッチ 7 個＋MCP23017 の 12 キー | USB ゲームパッド / キーボード（RetroArch） | キーボード |
 | 音声 | なし | **あり**（MAX98357A） | あり（RetroArch 経由、未確認） | なし |
 | 起動 | PlanetJump を直接起動 | **AMS**（アプリの一覧から選ぶ） | RetroArch でコンテンツを読み込む | `micromidp.cmd` から起動（`-int`） |
@@ -86,6 +86,13 @@ esp32s3-nano は `targets/esp32s3/boards/esp32s3-nano.h`）。ここには書き
 - この組み合わせは [STATUS.md](STATUS.md) に実機確認の記録が無い
 
 一方で、小さいキャンバスはヒープの消費が減る利点があります（[MEMORY.md](MEMORY.md) の 128×160 の実測）。
+
+**ST7789V（2.0 インチ IPS 240×320）もオプションとして使えます**が、配布物には含めません。
+使う場合は、ソースから `VKVM_PANEL=ST7789` でビルドします（7 ピン品は `VKVM_BL_LEVEL=-1` も付ける。[SETUP-PICO2.md](SETUP-PICO2.md)）。
+
+- 初期化とバックライトの扱いが違うので、ILI9341 用の uf2 はそのまま使えない
+- 同じチップで 240×320・240×240・170×320 の品が売られている
+- この組み合わせは [STATUS.md](STATUS.md) に実機確認の記録が無い
 
 ## 未決事項
 
