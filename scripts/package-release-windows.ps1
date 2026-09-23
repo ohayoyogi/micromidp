@@ -204,30 +204,49 @@ foreach ($jar in $extra) {
     $appList += @{ key = $name.ToLowerInvariant(); jad = $jad; jar = $dest }
 }
 
+# The way scripts/test-windows-interface.ps1 starts it: an explicit working directory, and
+# stdout and stderr read separately. Push-Location would not do -- it moves PowerShell's
+# location, not the process's current directory.
 function Invoke-RunMidlet([string]$Exe, [string]$MidpHome, [string[]]$Arguments) {
-    $old = $ErrorActionPreference
-    $ErrorActionPreference = 'Continue'
-    $env:MIDP_HOME = $MidpHome.TrimEnd('\') + '\'
-    Push-Location (Split-Path -Parent $Exe)
-    try {
-        $out = & $Exe @Arguments 2>&1 | ForEach-Object { "$_" }
-        $code = $LASTEXITCODE
-    } finally {
-        Pop-Location
-        Remove-Item Env:\MIDP_HOME -ErrorAction SilentlyContinue
-        $ErrorActionPreference = $old
+    $info = New-Object Diagnostics.ProcessStartInfo
+    $info.FileName = $Exe
+    $info.WorkingDirectory = Split-Path -Parent $Exe
+    $info.UseShellExecute = $false
+    $info.CreateNoWindow = $true
+    $info.RedirectStandardOutput = $true
+    $info.RedirectStandardError = $true
+    $info.EnvironmentVariables['MIDP_HOME'] = $MidpHome.TrimEnd('\') + '\'
+    [void]$info.EnvironmentVariables.Remove('MICROMIDP_TEST_DIR')
+    $info.Arguments = ($Arguments | ForEach-Object { '"' + $_ + '"' }) -join ' '
+    $p = New-Object Diagnostics.Process
+    $p.StartInfo = $info
+    [void]$p.Start()
+    $out = $p.StandardOutput.ReadToEndAsync()
+    $err = $p.StandardError.ReadToEndAsync()
+    if (-not $p.WaitForExit(60000)) {
+        $p.Kill()
+        throw "runMidlet $($Arguments -join ' ') did not finish in 60 s"
     }
-    return @{ out = $out; code = $code }
+    return @{ out = $out.Result; err = $err.Result; code = $p.ExitCode }
 }
+
+# The build's own check first, so that a failure below is about packaging and not the build.
+& (Join-Path $PSScriptRoot 'test-windows-interface.ps1')
+if ($LASTEXITCODE -ne 0) { throw 'the Windows test interface smoke test failed on the build' }
 
 $index = @()
 foreach ($a in $appList) {
     $url = ([Uri]$a.jad).AbsoluteUri
     $r = Invoke-RunMidlet (Join-Path $bin 'runMidlet.exe') $runtime `
         @('-1', 'com.sun.midp.scriptutil.CommandLineInstaller', 'I', $url)
-    $text = $r.out -join "`n"
+    $text = $r.out
     if ($r.code -ne 0 -or $text -notmatch 'installed, ID:\s*(\S+)') {
-        throw "installing $($a.key) failed (exit $($r.code)):`n$text"
+        Write-Host "--- stdout ---`n$($r.out)`n--- stderr ---`n$($r.err)"
+        Write-Host "--- $bin"
+        Get-ChildItem -LiteralPath $bin | ForEach-Object { Write-Host "  $($_.Name) $($_.Length)" }
+        Write-Host "--- $(Split-Path -Parent $runMidlet)"
+        Get-ChildItem -LiteralPath (Split-Path -Parent $runMidlet) | ForEach-Object { Write-Host "  $($_.Name) $($_.Length)" }
+        throw "installing $($a.key) from $url failed (exit $($r.code))"
     }
     $id = $Matches[1]
     $class = ((Read-JarManifest $a.jar)['MIDlet-1'] -split ',')[2].Trim()

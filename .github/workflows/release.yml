@@ -152,6 +152,7 @@ jobs:
           name: windows-x86-logs
           path: |
             build/windows/i386/logs/
+            build/windows/i386/test-interface/
             build/release/*/verify/
           if-no-files-found: ignore
 

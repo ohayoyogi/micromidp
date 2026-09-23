@@ -48,11 +48,7 @@ switch ($App) {
 
 # getMidpHome appends appdb and lib directly, so MIDP_HOME must end in a separator.
 $env:MIDP_HOME = $runtime.TrimEnd('\') + '\'
-Push-Location $bin
-try {
-    & $exe @arguments
-    $code = $LASTEXITCODE
-} finally {
-    Pop-Location
-}
-exit $code
+# The process's current directory, which Push-Location would not change.
+[Environment]::CurrentDirectory = $bin
+& $exe @arguments
+exit $LASTEXITCODE
