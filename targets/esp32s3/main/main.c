@@ -89,17 +89,23 @@ extern void JVM_Initialize(void);
  *
  * The two worth having are different things, not better and worse:
  *
- *   176x220   a real Series 40 size. MIDlets of the period were drawn for screens like
- *             this, and one that places things by hand rather than by getWidth() lands
- *             where it meant to.
  *   240x320   exactly the ILI9341's own resolution, so the canvas fills the glass with no
  *             border. Two and a half times the pixels, which the display bus pays for.
+ *   176x220   a real Series 40 size. MIDlets of the period were drawn for screens like
+ *             this, and one that places things by hand rather than by getWidth() lands
+ *             where it meant to. -DVKVM_SCREEN=176x220 selects it.
+ *
+ * microMIDP: 240x320 is the default. It used to be 176x220, the RP2350's number, which there
+ * is set by 520KB of SRAM; every board here has PSRAM, so nothing forced it, and the
+ * maximum distribution configuration (#63) asked for 240x320 on every
+ * build. A default that the shipped configuration overrides is how the standard procedure
+ * and the package came apart on Pico 2 (#64).
  */
 #ifndef SCREEN_W
-#define SCREEN_W 176
+#define SCREEN_W 240
 #endif
 #ifndef SCREEN_H
-#define SCREEN_H 220
+#define SCREEN_H 320
 #endif
 
 /* ---- what ESP-IDF's newlib does not have -------------------------------------------- */

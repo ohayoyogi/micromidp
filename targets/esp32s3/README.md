@@ -259,7 +259,7 @@ ESP-IDF の 4 分割で焼く場合は `idf.py -p /dev/ttyUSB0 flash monitor` �
 ヘッダのピン番号は Arduino 版と完全に一致します（回路図のネット名で確認済み）。
 
 ```sh
-VKVM_BOARD=esp32s3-nano VKVM_SCREEN=240x320 VKVM_BOOT_MODE=ams \
+VKVM_BOARD=esp32s3-nano VKVM_BOOT_MODE=ams \
     scripts/build-phoneme-esp32s3.sh
 python3 scripts/make-esp32s3-image.py targets/esp32s3/build out/micromidp-nano.bin
 esptool.py --chip esp32s3 write_flash 0x0 out/micromidp-nano.bin
@@ -478,16 +478,18 @@ VKVM_BOARD=yd-esp32-23 VKVM_BOOT_MODE=ams scripts/build-phoneme-esp32s3.sh
 ### 画面サイズ（ビルド時に選択）
 
 ```sh
-VKVM_SCREEN=240x320 VKVM_BOOT_MODE=ams scripts/build-phoneme-esp32s3.sh
+VKVM_SCREEN=176x220 VKVM_BOOT_MODE=ams scripts/build-phoneme-esp32s3.sh
 ```
+
+**既定は 240x320 です**（2026-09-23 に 176x220 から変更）。上は 176x220 を選ぶ例です。
 
 **PSRAM がある基板ではフレームバッファは制約になりません**（150KB を 8MB から取るだけ）。
 RP2350 のように内蔵 SRAM を VM と奪い合う関係ではないので、**選択の問題**です。
 
 | | フレームバッファ | 性格 |
 |---|---|---|
-| **176x220**（既定） | 77KB | **当時の実機のサイズ。** MIDlet が座標直書きでもそこに収まる |
-| **240x320** | 150KB | **ILI9341 の実解像度そのもの。** 余白なく画面いっぱいになる。画素は 2.5 倍 |
+| **240x320**（既定） | 150KB | **ILI9341 の実解像度そのもの。** 余白なく画面いっぱいになる。画素は 2.5 倍 |
+| **176x220** | 77KB | **当時の実機のサイズ。** MIDlet が座標直書きでもそこに収まる |
 
 **画素が 2.5 倍になる分は SPI が払います。** 描画系のベンチ（CLR / IMG）は落ちますが、
 **CPU 項目は変わらないはず**です ── そこがインタプリタ単体を見ている項目なので。
