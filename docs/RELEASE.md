@@ -110,11 +110,16 @@ powershell.exe -NoProfile -File .\scripts\package-release-windows.ps1 `
   保存した描画バッファとログは、CI では Artifact `windows-x86-logs` に残ります。
   **見た目が正しいことまでは判定しません。** 判定するのは起動・描画・終了です。
 
+**起動はインタプリタ（`-int`）です。** 既定の i386 VM は動的コンパイラ付きで、診断 MIDlet で
+ネイティブクラッシュ（終了コード `0xC0000029`）を起こしたことがあります（#97 に記録、原因は未解決）。
+このパッケージの検証でも、既定の VM では Size が同じコードで終了しました（2026-09-23、CI）。
+初回リリースは JIT を含めない方針です（[#37](https://github.com/ohayoyogi/micromidp/issues/37)）。
+
 ### 配布物の中身
 
 | ファイル | 内容 |
 |---|---|
-| `micromidp.cmd` | 起動用。引数なしで PlanetJump、名前を渡すとそのアプリ |
+| `micromidp.cmd` | 起動用。引数なしで PlanetJump、名前を渡すとそのアプリ。VM はインタプリタ（`-int`）で起動する |
 | `bin\runMidlet.exe`、`bin\jwc_properties.ini` | VM と MIDP、javacall の設定（exe と同じフォルダから読まれる） |
 | `bin\*.dll` | `runMidlet.exe` が読み込む Visual C++ ランタイム（`dumpbin /dependents` で判定し、再頒布用フォルダから同梱） |
 | `bin\micromidp.ps1`、`bin\apps.txt` | 起動スクリプトと、アプリ名と suite ID の対応 |

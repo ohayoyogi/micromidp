@@ -300,7 +300,7 @@ $manifest = @(
     "built.at=$([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ'))",
     "built.host=$([Environment]::OSVersion.VersionString)",
     'effective.screen=240x320 (F3 rotates to 320x240)',
-    'effective.vm=CLDC HI i386, x86 PE',
+    'effective.vm=CLDC HI i386, x86 PE, started with -int (interpreter)',
     "runtime.imports=$($deps -join ' ')",
     "runtime.bundled=$($bundled -join ' ')"
 ) + $toolLines

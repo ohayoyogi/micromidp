@@ -130,7 +130,8 @@ foreach ($a in $apps) {
     $test = Join-Path $scratch "t$n"
     New-Item -ItemType Directory -Path $test | Out-Null
     $storage = New-Storage "s$n"
-    $run = Start-RunMidlet $storage @($a[1], $a[2]) (Join-Path $Evidence "$name.log") $test
+    # -int, as micromidp.cmd starts it.
+    $run = Start-RunMidlet $storage @('-int', $a[1], $a[2]) (Join-Path $Evidence "$name.log") $test
     $state = Join-Path $test 'state.json'
     $drawn = Wait-Until { $s = Read-Json $state; if ($s -and $s.ready -and $s.frame -ge 1) { $s } } ($TimeoutSec * 1000)
     if (-not $drawn) {
