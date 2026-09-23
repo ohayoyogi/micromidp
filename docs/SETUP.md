@@ -5,7 +5,7 @@
 
 | 基板 | 手順 | 選ぶときの目安 |
 |---|---|---|
-| Raspberry Pi Pico 2 | [セットアップ](SETUP-PICO2.md) | 176×220でPlanetJumpの操作・音声出力を確認。音ありAMSは未確認 |
+| Raspberry Pi Pico 2 | [セットアップ](SETUP-PICO2.md) | **既定の配布構成**。176×220でPlanetJumpの操作を確認。**音声は既定オフ**（`VKVM_AUDIO=ON` で有効。その構成でも実機で音声出力を確認済み）。音ありAMSは未確認 |
 | RP2350B-MINI-A | [セットアップ](SETUP-RP2350B-MINI-A.md) | PSRAM 8MB。AMSと数字キーパッドを確認。音声はピン配置に制約 |
 | ESP32-S3-Nano | [セットアップ](SETUP-ESP32S3-NANO.md) | 240×320・AMS・音声出力を確認。数字キーパッドはピンに制約 |
 | RP2350-USB-A | [配線](SETUP-RP2350-USB-A.md)、[ビルド](BUILDING.md) | フラッシュ2MB。音声・AMSに制約 |

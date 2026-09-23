@@ -63,14 +63,14 @@ JDK8=/path/to/jdk8 scripts/build-phoneme-rp2350.sh
 # 2. littlefs を取得（RP2350 のみ）
 git clone https://github.com/littlefs-project/littlefs vendor/littlefs
 
-# 3. ファームウェア本体
+# 3. ファームウェア本体（既定は Pico 2。他の基板は VKVM_BOARD=<名前>）
 export PICO_SDK_PATH=/path/to/pico-sdk
 scripts/build-rp2350.sh
 
-# 4. デモ MIDlet -> out/starraid.jar
+# 4. デモ MIDlet -> out/planetjump.jar ほか
 JDK8=/path/to/jdk8 scripts/build-content.sh
 
-# 5. ファームウェアと MIDlet を 1 つの .uf2 に -> out/micromidp-rp2350.uf2
+# 5. ファームウェアと MIDlet を 1 つの .uf2 に -> out/micromidp-pico2.uf2
 scripts/make-rp2350-image.sh
 
 # 6. BOOTSEL を押しながら USB 接続、現れるドライブにコピー

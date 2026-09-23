@@ -28,7 +28,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # So the build writes vkvm-image.env and this reads it. An explicit environment variable
 # still wins, for the case of building an image for a firmware that is not in this tree.
 #
-BOARD="${VKVM_BOARD:-rp2350-usb-a}"
+BOARD="${VKVM_BOARD:-pico2}"
 ENV_FILE="$HERE/build/rp2350-$BOARD/vkvm-image.env"
 if [ -f "$ENV_FILE" ]; then
     # shellcheck disable=SC1090
@@ -53,7 +53,14 @@ FS_SIZE=$(( ${VKVM_FS_KB:-0} > 0 ? ${VKVM_FS_KB:-0} * 1024 \
                                  : FLASH_SIZE - FS_OFFSET - 4096 ))
 XIP_BASE=$((0x10000000))
 
-JAR="${1:-$HERE/out/starraid.jar}"
+#
+# PlanetJump, because that is the MIDlet the shipped configuration was verified with.
+#
+# It used to be StarRaid, and the two disagreed: docs/SETUP.md records Pico 2's hardware
+# result for PlanetJump at 176x220, while typing nothing produced a StarRaid image. The
+# standard procedure and the evidence now name the same thing (#64).
+#
+JAR="${1:-$HERE/out/planetjump.jar}"
 LIB_SRC="${LIB_SRC:-${MIDP_BUILD:-/tmp/build-midp-rp2350}/bin/armthumb/jwc_properties.ini}"
 
 if [ ! -f "$LIB_SRC" ]; then
