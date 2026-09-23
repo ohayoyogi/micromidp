@@ -40,6 +40,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
@@ -336,7 +337,21 @@ $outDir = Join-Path $repoRoot 'out\release'
 New-Item -ItemType Directory -Path $outDir -Force | Out-Null
 $zip = Join-Path $outDir "$pkg.zip"
 if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
-[IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip, [IO.Compression.CompressionLevel]::Optimal, $true)
+# Entry by entry, not ZipFile.CreateFromDirectory: on .NET Framework (Windows PowerShell 5.1)
+# that writes backslashes into entry names, which the zip format does not allow and which
+# unzip elsewhere turns into files named "pkg\bin\runMidlet.exe".
+$stream = [IO.File]::Open($zip, [IO.FileMode]::CreateNew)
+$archive = New-Object IO.Compression.ZipArchive($stream, [IO.Compression.ZipArchiveMode]::Create)
+try {
+    Get-ChildItem -LiteralPath $stage -Recurse -File | Sort-Object FullName | ForEach-Object {
+        $entry = "$pkg/" + $_.FullName.Substring($stage.Length + 1).Replace('\', '/')
+        [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+            $archive, $_.FullName, $entry, [IO.Compression.CompressionLevel]::Optimal)
+    }
+} finally {
+    $archive.Dispose()
+    $stream.Dispose()
+}
 Write-Text "$zip.sha256" @("$(Get-Sha256 $zip)  $pkg.zip")
 
 #

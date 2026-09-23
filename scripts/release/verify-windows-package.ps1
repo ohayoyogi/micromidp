@@ -6,6 +6,7 @@ but its own files.
   powershell.exe -NoProfile -File scripts\release\verify-windows-package.ps1 -Zip <package.zip>
 
 Checks, each separately:
+  - every zip entry uses '/' (a '\' unpacks as one flat file name outside Windows)
   - SHA256SUMS matches every file
   - the suites installed at packaging time are listed from the relocated storage
   - every application in bin\apps.txt starts, draws a frame, saves it, and shuts down,
@@ -38,6 +39,14 @@ $Zip = [IO.Path]::GetFullPath($Zip)
 $scratch = Join-Path ([IO.Path]::GetTempPath()) ('mmv' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
 if (-not $Evidence) { $Evidence = Join-Path $scratch 'evidence' }
 New-Item -ItemType Directory -Path $scratch, $Evidence -Force | Out-Null
+
+$archive = [IO.Compression.ZipFile]::OpenRead($Zip)
+try {
+    $bad = @($archive.Entries | Where-Object { $_.FullName.Contains('\') })
+} finally {
+    $archive.Dispose()
+}
+if ($bad.Count) { Fail "$($bad.Count) zip entries use '\' as a separator, e.g. $($bad[0].FullName)" }
 
 [IO.Compression.ZipFile]::ExtractToDirectory($Zip, (Join-Path $scratch 'x'))
 $pkg = Get-ChildItem -LiteralPath (Join-Path $scratch 'x') -Directory | Select-Object -First 1
