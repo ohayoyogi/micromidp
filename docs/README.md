@@ -9,6 +9,7 @@
 | Windowsでサンプルを操作する | [Windowsで試す](WINDOWS.md) |
 | Windowsのboundedネイティブテストを実行する | [Windows test interface](WINDOWS-TEST-INTERFACE.md) |
 | Linuxでビルドする | [Linuxスタック](LINUX.md)、[libretro検証フロントエンド](../targets/libretro/README.md) |
+| Raspberry Pi 2 / Pi 4で使う | [Linux SBC向け配布・実機確認](LINUX-SBC.md) |
 | ソース移行候補を別環境で検証する | [Windows/MSVC](VALIDATE-MIGRATION-WINDOWS.md)、[ARM64 Linux/armhf](VALIDATE-MIGRATION-ARM64.md) |
 | マイコンを組んで動かす | [基板の選択・配線](SETUP.md)、[ファームウェアビルド](BUILDING.md) |
 | PS Vita向けにビルドする | [libretroコア](../targets/libretro/README.md) |

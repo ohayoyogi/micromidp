@@ -34,10 +34,22 @@ ifeq ($(LINUX_ARCH),i386)
   CROSS_PREFIX ?=
 else ifeq ($(LINUX_ARCH),armhf)
   RUNNER_CPU := arm
-  RUNNER_CFLAGS :=
+  # One conservative artifact for Pi 2 and Pi 4. Do not inherit a distribution compiler's
+  # ARMv6 baseline (Raspberry Pi OS historically used one) or an ARMv8 host default.
+  RUNNER_CFLAGS := -march=armv7-a -mfpu=vfpv3-d16 -mfloat-abi=hard
   # This stub is an architecture-neutral marker, also used by the armhf C VM.
   CLDC_ASM_ARCH := aarch64
-  CROSS_PREFIX ?= arm-linux-gnueabihf-
+  # A 32-bit Raspberry Pi is already the target ABI. Requiring Debian's cross prefix
+  # there makes a clean Pi 2/Pi 4 checkout fail before compilation even though its native
+  # gcc is exactly the compiler we need. ARM64 hosts still cross-compile and execute the
+  # resulting armhf generators through the compatibility loader.
+  ifeq ($(origin CROSS_PREFIX),undefined)
+    ifneq ($(filter armv7l armv8l,$(LINUX_HOST_ARCH)),)
+      CROSS_PREFIX :=
+    else
+      CROSS_PREFIX := arm-linux-gnueabihf-
+    endif
+  endif
 else
   $(error RUNNER_ARCH must be auto, i386 or armhf; got $(RUNNER_ARCH))
 endif

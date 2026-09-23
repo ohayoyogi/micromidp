@@ -13,7 +13,8 @@ PATH 上の javac の順で探します。
 | ホスト | 生成する ABI | C/C++ ツールチェーン |
 |---|---|---|
 | x86_64 / i386 | i386 | GCC/G++。x86_64 は `gcc-multilib`・`g++-multilib` |
-| ARM64 / ARM Linux | armhf | `gcc-arm-linux-gnueabihf`・`g++-arm-linux-gnueabihf` |
+| ARM64 Linux | armhf | `gcc-arm-linux-gnueabihf`・`g++-arm-linux-gnueabihf` |
+| 32-bit ARM Linux（Pi 2 / Pi 4） | armhf | ネイティブのGCC/G++ |
 
 VM は 32-bit 固定です。ARM64 では armhf ローダー・ライブラリと、32-bit バイナリを
 実行できるカーネル/CPU が必要です。生成器も実行するため、ビルド前に実行プローブで検査します。
@@ -27,6 +28,8 @@ scripts/build-phoneme-linux.sh --print-config
 `RUNNER_ARCH=auto`（既定）/ `i386` / `armhf` で選択します。
 `CROSS_PREFIX` の明示指定は空文字も尊重します。
 phoneME 本体と `javacall_c_linux` 設定はこのリポジトリで直接追跡しています。
+Pi 2 / Pi 4向けの共有コアとJDK不要の実行パッケージは[Linux SBC手順](LINUX-SBC.md)を
+使用してください。
 
 ## 名前と責務
 
