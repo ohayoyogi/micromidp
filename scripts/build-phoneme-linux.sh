@@ -120,9 +120,15 @@ env CFLAGS="$RUNNER_CFLAGS" CPPFLAGS="$RUNNER_CFLAGS" make -C "$PM/pcsl" \
 ln -sfn "javacall_$RUNNER_CPU" "$PCSL_OUTPUT_DIR/javacall_c"
 
 echo '=== 3/4 CLDC C interpreter ==='
+# jvm.make adds -m32 to the generators whenever the HOST is x86. That is right for an i386
+# build and wrong for armhf on an x86-64 host, where the generators come from the ARM cross
+# compiler and run through qemu-user; there it is an unknown option. Empty it for armhf,
+# where on an ARM host it is empty already.
+CLDC_M32=()
+[ "$LINUX_ARCH" != armhf ] || CLDC_M32=(M32_linux=)
 make -C "$PM/cldc/build/$CLDC_CONFIG" ENABLE_PCSL=true NO_STATIC_LINK=true \
     GCC_PREFIX="$CROSS_PREFIX" target_arch="$CLDC_ASM_ARCH" USER_CFLAGS="$RUNNER_CFLAGS" \
-    PREVERIFY_ORIGINAL="$PREVERIFY_NATIVE"
+    PREVERIFY_ORIGINAL="$PREVERIFY_NATIVE" "${CLDC_M32[@]}"
 
 echo '=== 4/4 MIDP ==='
 # Command-line EXTRA_CFLAGS would discard upstream include paths. The dedicated
