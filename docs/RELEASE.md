@@ -115,7 +115,7 @@ powershell.exe -NoProfile -File .\scripts\package-release-windows.ps1 `
 | ファイル | 内容 |
 |---|---|
 | `micromidp.cmd` | 起動用。引数なしで PlanetJump、名前を渡すとそのアプリ |
-| `bin\runMidlet.exe` | VM と MIDP |
+| `bin\runMidlet.exe`、`bin\jwc_properties.ini` | VM と MIDP、javacall の設定（exe と同じフォルダから読まれる） |
 | `bin\*.dll` | `runMidlet.exe` が読み込む Visual C++ ランタイム（`dumpbin /dependents` で判定し、再頒布用フォルダから同梱） |
 | `bin\micromidp.ps1`、`bin\apps.txt` | 起動スクリプトと、アプリ名と suite ID の対応 |
 | `runtime\` | MIDP のデータ。同梱アプリはインストール済み。セーブデータもここに保存される |

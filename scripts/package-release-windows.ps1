@@ -116,6 +116,10 @@ $licenses = Join-Path $stage 'LICENSES'
 New-Item -ItemType Directory -Path $bin, $runtime, $apps, $licenses -Force | Out-Null
 
 Copy-Item -LiteralPath $runMidlet -Destination $bin
+# javacall reads its configuration from the executable's own directory. Without it
+# runMidlet.exe exits 0 having done nothing, and says why only through javacall_print,
+# which is not stdout -- the first CI run installed nothing and reported success.
+Copy-Item -LiteralPath (Join-Path (Split-Path -Parent $runMidlet) 'jwc_properties.ini') -Destination $bin
 Get-ChildItem -LiteralPath (Split-Path -Parent $runMidlet) -Filter '*.dll' |
     ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $bin }
 
