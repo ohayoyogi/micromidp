@@ -30,6 +30,14 @@ on:
       - 'scripts/package-release-windows.ps1'
       - 'scripts/release/**'
       - 'scripts/lib/probe-firmware.py'
+      # What the packages are built with: a change here changes what they contain.
+      - 'scripts/build-phoneme-rp2350.sh'
+      - 'scripts/build-phoneme-esp32s3.sh'
+      - 'scripts/build-phoneme-windows.*'
+      - 'scripts/build-rp2350.sh'
+      - 'scripts/build-content.sh'
+      - 'scripts/make-rp2350-image.sh'
+      - 'scripts/make-esp32s3-image.py'
 
 permissions:
   contents: read
