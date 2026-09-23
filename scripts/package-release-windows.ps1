@@ -62,6 +62,12 @@ function Write-Text([string]$Path, [string[]]$Lines) {
     [IO.File]::WriteAllText($Path, (($Lines -join "`r`n") + "`r`n"), $utf8)
 }
 
+# Checksum files are sha256sum's format, LF included: with CRLF, `sha256sum -c` elsewhere
+# looks for a file whose name ends in a carriage return.
+function Write-Lf([string]$Path, [string[]]$Lines) {
+    [IO.File]::WriteAllText($Path, (($Lines -join "`n") + "`n"), $utf8)
+}
+
 function Get-Sha256([string]$Path) {
     (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
 }
@@ -331,7 +337,7 @@ $sums = Get-ChildItem -LiteralPath $stage -Recurse -File |
         $rel = $_.FullName.Substring($stage.Length + 1).Replace('\', '/')
         "$(Get-Sha256 $_.FullName)  $rel"
     }
-Write-Text (Join-Path $stage 'SHA256SUMS') $sums
+Write-Lf (Join-Path $stage 'SHA256SUMS') $sums
 
 $outDir = Join-Path $repoRoot 'out\release'
 New-Item -ItemType Directory -Path $outDir -Force | Out-Null
@@ -352,7 +358,7 @@ try {
     $archive.Dispose()
     $stream.Dispose()
 }
-Write-Text "$zip.sha256" @("$(Get-Sha256 $zip)  $pkg.zip")
+Write-Lf "$zip.sha256" @("$(Get-Sha256 $zip)  $pkg.zip")
 
 #
 # Run what was packaged, from somewhere else.

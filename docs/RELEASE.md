@@ -102,6 +102,7 @@ powershell.exe -NoProfile -File .\scripts\package-release-windows.ps1 `
 - **追跡対象のファイルに変更があれば停止します。** ビルドは `-Clean` で行います。
 - **パッケージを別の場所に展開して、同梱のファイルだけで動かします**
   （`scripts/release/verify-windows-package.ps1`）。
+  - zip のエントリ名の区切りがすべて `/` であること（`\` だと Windows 以外で展開できない）
   - `SHA256SUMS` が全ファイルと一致すること
   - 移動後の保存領域から、インストール済みの suite が一覧に出ること
   - `bin\apps.txt` のすべてのアプリが起動し、最初の描画をし、描画バッファを保存し、
