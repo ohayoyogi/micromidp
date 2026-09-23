@@ -9,9 +9,9 @@ Output, under out\release\:
   micromidp-<version>-windows-x86.zip          what a user downloads
   micromidp-<version>-windows-x86.zip.sha256   its checksum
 
-The archive runs without a JDK, a compiler or Cygwin: runMidlet.exe, the C runtime DLLs it
-imports, MIDP's data with the bundled MIDlets already installed, and micromidp.cmd to start
-them. docs/RELEASE.md describes it.
+The archive runs without a JDK, a compiler or Cygwin: runMidlet.exe, MIDP's data with the
+bundled MIDlets already installed, and micromidp.cmd to start them. It needs the Visual C++
+Redistributable (x86), which it does not carry; see below. docs/RELEASE.md describes it.
 
 WHY THE CHECKOUT MUST BE CLEAN
 
@@ -127,31 +127,26 @@ Copy-Item -LiteralPath $runMidlet -Destination $bin
 # runMidlet.exe exits 0 having done nothing, and says why only through javacall_print,
 # which is not stdout -- the first CI run installed nothing and reported success.
 Copy-Item -LiteralPath (Join-Path (Split-Path -Parent $runMidlet) 'jwc_properties.ini') -Destination $bin
-Get-ChildItem -LiteralPath (Split-Path -Parent $runMidlet) -Filter '*.dll' |
-    ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $bin }
-
 #
-# The C runtime. MIDP builds with -MD, so runMidlet.exe imports the Visual C++ runtime DLLs;
-# a machine without the redistributable installed would refuse to start it. Every import
-# that the toolset's redistributable directory provides is copied beside the executable
-# (app-local deployment, which the redistributable's licence permits). The UCRT itself is
-# part of Windows 10 and later.
+# The Visual C++ runtime is required, not shipped.
+#
+# MIDP builds with -MD, so runMidlet.exe imports VCRUNTIME140.dll. Microsoft's terms would
+# let it sit beside the executable, but GPLv2 section 3 exempts system libraries from the
+# source requirement only "unless that component itself accompanies the executable", and
+# phoneME and micromidp are plain GPLv2 with no linking exception. So the package names what
+# it needs (bin\requires.txt, MANIFEST.txt), micromidp.cmd checks for it before starting, and
+# the user installs the Visual C++ Redistributable (x86). The api-ms-win-crt-* imports are
+# the UCRT, which is part of Windows 10 and later.
 #
 $deps = & $dumpbin /nologo /dependents $runMidlet |
     ForEach-Object { $_.Trim() } | Where-Object { $_ -match '(?i)^[\w.-]+\.dll$' }
 $crtDir = Get-ChildItem -LiteralPath (Join-Path $env:VCToolsRedistDir 'x86') -Directory |
     Where-Object { $_.Name -match '^Microsoft\.VC\d+\.CRT$' } | Select-Object -First 1
 if (-not $crtDir) { throw "no x86 CRT under $env:VCToolsRedistDir" }
-$bundled = @()
-foreach ($dll in $deps) {
-    $candidate = Join-Path $crtDir.FullName $dll
-    if (Test-Path -LiteralPath $candidate -PathType Leaf) {
-        Copy-Item -LiteralPath $candidate -Destination $bin
-        $bundled += $dll
-    }
-}
+$requires = @($deps | Where-Object { Test-Path -LiteralPath (Join-Path $crtDir.FullName $_) -PathType Leaf })
+Write-Text (Join-Path $bin 'requires.txt') $requires
 Write-Host "imports: $($deps -join ', ')"
-Write-Host "bundled from $($crtDir.Name): $($bundled -join ', ')"
+Write-Host "requires the Visual C++ Redistributable for: $($requires -join ', ') (not bundled)"
 
 # Runtime storage, as run-phoneme-windows.ps1 initialises it.
 Copy-Item -LiteralPath (Join-Path $midp 'appdb') -Destination $runtime -Recurse
@@ -282,10 +277,6 @@ Copy-Item -LiteralPath (Join-Path $repoRoot 'LICENSE') -Destination (Join-Path $
 $pmLegal = Join-Path $licenses 'phoneME'
 New-Item -ItemType Directory -Path $pmLegal -Force | Out-Null
 Copy-Item -Path (Join-Path $repoRoot 'legal\*') -Destination $pmLegal
-Write-Text (Join-Path $licenses 'Microsoft-Visual-C++-runtime.txt') @(
-    "$($bundled -join ', ') are the Microsoft Visual C++ runtime from $($crtDir.Name),",
-    "Visual Studio $env:VSCMD_VER, redistributed app-locally as Microsoft permits for the",
-    'files listed in the Visual Studio redistribution list. They are not covered by the GPL.')
 
 $envLog = Join-Path $windowsOut 'logs\clean\environment.log'
 $toolLines = @()
@@ -309,7 +300,7 @@ $manifest = @(
     'effective.screen=240x320 (F3 rotates to 320x240)',
     'effective.vm=CLDC HI i386, x86 PE, started with -int (interpreter)',
     "runtime.imports=$($deps -join ' ')",
-    "runtime.bundled=$($bundled -join ' ')"
+    "runtime.requires=$($requires -join ' ') (Visual C++ Redistributable x86; not bundled)"
 ) + $toolLines
 foreach ($line in $index) {
     $f = $line -split "`t"
@@ -338,6 +329,10 @@ $sums = Get-ChildItem -LiteralPath $stage -Recurse -File |
         "$(Get-Sha256 $_.FullName)  $rel"
     }
 Write-Lf (Join-Path $stage 'SHA256SUMS') $sums
+
+# Nothing that is not ours to put under the GPL goes in -- see "required, not shipped" above.
+$dlls = @(Get-ChildItem -LiteralPath $stage -Recurse -File -Filter '*.dll')
+if ($dlls.Count) { throw "the package would ship $($dlls.Name -join ', ')" }
 
 $outDir = Join-Path $repoRoot 'out\release'
 New-Item -ItemType Directory -Path $outDir -Force | Out-Null

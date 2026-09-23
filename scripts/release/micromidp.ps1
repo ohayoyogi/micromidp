@@ -6,7 +6,8 @@
 #   micromidp.cmd <name>       one of the names in bin\apps.txt
 #   micromidp.cmd list         what is installed
 #   micromidp.cmd manager      phoneME's application manager
-param([string]$App = '')
+#   micromidp.ps1 -CheckOnly   only check the prerequisites (used by the package verification)
+param([string]$App = '', [switch]$CheckOnly)
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -15,6 +16,38 @@ $bin = $PSScriptRoot
 $root = Split-Path -Parent $bin
 $runtime = Join-Path $root 'runtime'
 $exe = Join-Path $bin 'runMidlet.exe'
+
+#
+# The Visual C++ runtime, which the package does not carry (GPLv2 section 3 does not exempt a
+# system library that accompanies the executable; scripts/package-release-windows.ps1).
+# runMidlet.exe is x86, so on 64-bit Windows the loader looks in SysWOW64, not System32.
+# Without this check a missing DLL is a system error dialog that names the DLL but not what
+# to install.
+#
+$systemDir = if ([Environment]::Is64BitOperatingSystem) {
+    Join-Path $env:WINDIR 'SysWOW64'
+} else {
+    Join-Path $env:WINDIR 'System32'
+}
+$missing = @()
+foreach ($dll in Get-Content -LiteralPath (Join-Path $bin 'requires.txt')) {
+    $dll = $dll.Trim()
+    if (-not $dll) { continue }
+    if (-not (Test-Path -LiteralPath (Join-Path $bin $dll)) -and
+        -not (Test-Path -LiteralPath (Join-Path $systemDir $dll))) { $missing += $dll }
+}
+if ($missing.Count) {
+    Write-Host "Missing: $($missing -join ', ') (looked in $systemDir)"
+    Write-Host ''
+    Write-Host 'Install the Microsoft Visual C++ Redistributable for Visual Studio 2015-2022, x86:'
+    Write-Host '  https://aka.ms/vs/17/release/vc_redist.x86.exe'
+    Write-Host 'The x86 version is needed even on 64-bit Windows. See README.txt.'
+    exit 1
+}
+if ($CheckOnly) {
+    Write-Host 'prerequisites present'
+    exit 0
+}
 
 $apps = [ordered]@{}
 foreach ($line in Get-Content -LiteralPath (Join-Path $bin 'apps.txt')) {
@@ -36,14 +69,14 @@ try {
 
 switch ($App) {
     'list'    { $arguments = @('-1', 'com.sun.midp.scriptutil.SuiteLister') }
-    'manager' { $arguments = @('manager') }
+    'manager' { $arguments = @('-int', 'manager') }
     default {
         if (-not $apps.Contains($App)) {
             Write-Host "Unknown application '$App'. Available: $($apps.Keys -join ', '), list, manager"
             exit 1
         }
         # -int: the interpreter. The default i386 VM compiles, and has crashed natively with
-        # 0xC0000029 on diagnostics that pass under -int (#97); #37 leaves the JIT out of the
+        # 0xC0000029 on diagnostics that pass under -int (#99); #37 leaves the JIT out of the
         # first release in any case.
         $arguments = @('-int', $apps[$App][0], $apps[$App][1])
     }

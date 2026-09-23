@@ -8,6 +8,7 @@ but its own files.
 Checks, each separately:
   - every zip entry uses '/' (a '\' unpacks as one flat file name outside Windows)
   - SHA256SUMS matches every file
+  - no DLL is shipped, and the launcher finds the Visual C++ runtime it requires
   - the suites installed at packaging time are listed from the relocated storage
   - every application in bin\apps.txt starts, draws a frame, saves it, and shuts down,
     through the test interface (docs/WINDOWS-TEST-INTERFACE.md)
@@ -63,6 +64,16 @@ foreach ($line in Get-Content -LiteralPath (Join-Path $root 'SHA256SUMS')) {
     $got = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
     if ($got -ne $want) { Fail "checksum of $($Matches[2])" }
 }
+
+# Nothing that is not ours to put under the GPL, and the launcher's own prerequisite check.
+$dlls = @(Get-ChildItem -LiteralPath $root -Recurse -File -Filter '*.dll')
+if ($dlls.Count) { Fail "the package ships $($dlls.Name -join ', ')" }
+$ErrorActionPreference = 'Continue'
+$check = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'bin\micromidp.ps1') -CheckOnly 2>&1 |
+    ForEach-Object { "$_" }
+$checkCode = $LASTEXITCODE
+$ErrorActionPreference = 'Stop'
+if ($checkCode -ne 0) { Fail "micromidp.ps1 -CheckOnly: $($check -join ' ')" } else { Write-Host "launcher: $check" }
 
 $apps = @()
 foreach ($line in Get-Content -LiteralPath (Join-Path $root 'bin\apps.txt')) {

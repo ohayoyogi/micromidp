@@ -10,6 +10,14 @@ Windows で、ケータイ Java（CLDC 1.1 / MIDP 2.0 のサブセット）の�
 --------
   Windows 10 / 11（x86 または x64）。32bit の x86 プログラムとして動作します。
 
+  Microsoft Visual C++ 再頒布可能パッケージ（Visual Studio 2015-2022、x86 版）が必要です。
+  64bit の Windows でも x86 版が必要です。入っていない場合は、次からインストールしてください:
+    https://aka.ms/vs/17/release/vc_redist.x86.exe
+  入っていないまま起動すると、micromidp.cmd が不足している DLL 名とこの URL を表示して止まります。
+
+  このパッケージにランタイムを同梱していないのは、micromidp が GPLv2 で配布されており、
+  実行ファイルと一緒にランタイムを配ると GPLv2 第 3 条の例外が適用されなくなるためです。
+
 使いかた
 --------
   1. zip を、書き込みができるフォルダ（例: ドキュメント）に展開します。
@@ -44,7 +52,7 @@ Windows で、ケータイ Java（CLDC 1.1 / MIDP 2.0 のサブセット）の�
 中身
 ----
   micromidp.cmd   起動用
-  bin\            runMidlet.exe、Visual C++ ランタイム、起動スクリプト
+  bin\            runMidlet.exe、設定ファイル、起動スクリプト
   runtime\        MIDP のデータ（インストール済みアプリとセーブデータ）
   apps\           同梱アプリの jar / jad
   MANIFEST.txt    ビルド元のコミット、ツールの版、同梱アプリ
@@ -56,6 +64,8 @@ Windows で、ケータイ Java（CLDC 1.1 / MIDP 2.0 のサブセット）の�
 English
 
 Runs MIDP 2.0 (subset) applications on Windows 10/11 without Java or a compiler.
-Extract to a writable folder and double-click micromidp.cmd to start PlanetJump;
+Requires the Microsoft Visual C++ Redistributable 2015-2022, x86 (also on 64-bit Windows):
+https://aka.ms/vs/17/release/vc_redist.x86.exe -- it is not bundled, to keep the GPLv2
+system-library exception applicable. Extract to a writable folder and double-click micromidp.cmd to start PlanetJump;
 "micromidp.cmd list" shows the other bundled applications, which start by name.
 Arrows move, Enter selects, F1/F2 are the soft keys, F3 rotates the 240x320 screen.

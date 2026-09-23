@@ -104,6 +104,7 @@ powershell.exe -NoProfile -File .\scripts\package-release-windows.ps1 `
   （`scripts/release/verify-windows-package.ps1`）。
   - zip のエントリ名の区切りがすべて `/` であること（`\` だと Windows 以外で展開できない）
   - `SHA256SUMS` が全ファイルと一致すること
+  - DLL が 1 つも入っていないこと、起動スクリプトのランタイム確認（`micromidp.ps1 -CheckOnly`）が通ること
   - 移動後の保存領域から、インストール済みの suite が一覧に出ること
   - `bin\apps.txt` のすべてのアプリが起動し、最初の描画をし、描画バッファを保存し、
     shutdown で正常終了すること（[テスト用インターフェース](WINDOWS-TEST-INTERFACE.md) を使用）
@@ -112,7 +113,7 @@ powershell.exe -NoProfile -File .\scripts\package-release-windows.ps1 `
   **見た目が正しいことまでは判定しません。** 判定するのは起動・描画・終了です。
 
 **起動はインタプリタ（`-int`）です。** 既定の i386 VM は動的コンパイラ付きで、診断 MIDlet で
-ネイティブクラッシュ（終了コード `0xC0000029`）を起こしたことがあります（#97 に記録、原因は未解決）。
+ネイティブクラッシュ（終了コード `0xC0000029`）を起こしたことがあります（[#99](https://github.com/ohayoyogi/micromidp/issues/99)、原因は未解決）。
 このパッケージの検証でも、既定の VM では Size が同じコードで終了しました（2026-09-23、CI）。
 初回リリースは JIT を含めない方針です（[#37](https://github.com/ohayoyogi/micromidp/issues/37)）。
 
@@ -122,14 +123,30 @@ powershell.exe -NoProfile -File .\scripts\package-release-windows.ps1 `
 |---|---|
 | `micromidp.cmd` | 起動用。引数なしで PlanetJump、名前を渡すとそのアプリ。VM はインタプリタ（`-int`）で起動する |
 | `bin\runMidlet.exe`、`bin\jwc_properties.ini` | VM と MIDP、javacall の設定（exe と同じフォルダから読まれる） |
-| `bin\*.dll` | `runMidlet.exe` が読み込む Visual C++ ランタイム（`dumpbin /dependents` で判定し、再頒布用フォルダから同梱） |
 | `bin\micromidp.ps1`、`bin\apps.txt` | 起動スクリプトと、アプリ名と suite ID の対応 |
+| `bin\requires.txt` | 必要だが同梱しない DLL（下記）。起動スクリプトが起動前に有無を確かめる |
 | `runtime\` | MIDP のデータ。同梱アプリはインストール済み。セーブデータもここに保存される |
 | `apps\` | 同梱アプリの jar / jad |
 | `MANIFEST.txt` | コミット、ツールの版、読み込む DLL、同梱アプリ |
 | `SHA256SUMS`、`README.txt`、`SOURCE.txt`、`LICENSES\` | pico2 と同じ役割（README の雛形は `scripts/release/README-windows.txt`） |
 
+### Visual C++ ランタイムを同梱しない理由
+
+MIDP は `-MD` でビルドされるので、`runMidlet.exe` は `VCRUNTIME140.dll` を読み込みます
+（それ以外の依存は Windows 10 以降に標準の UCRT と OS の DLL。`dumpbin /dependents` で判定。
+Win32 の実装に `LoadLibrary` は無いので、実行時に増えることもありません）。
+
+Microsoft の条件では、この DLL を exe の隣に置いて配布できます。しかし、micromidp と phoneME は
+リンク例外の無い GPLv2 です。GPLv2 第 3 条のシステムライブラリの例外は、その部品が
+**"itself accompanies the executable"** のときは適用されません。同梱すると、ソースを出せない
+DLL を GPL の実行ファイルと一緒に配ることになるため、同梱しません。`/MT` の静的リンクも、
+ランタイムが実行ファイルの中に入るので同じ扱いです。
+
+代わりに、利用者に Visual C++ 再頒布可能パッケージ（x86）のインストールを求めます。
+`micromidp.cmd` は起動前に `bin\requires.txt` の DLL を探し、無ければ DLL 名と入手先を表示して止まります。
+パッケージ作成と検証の両方で、zip に DLL が入っていないことを確かめます。
+
 ## まだ無いもの
 
 - 配布物の実機・実環境での確認。これは [#67](https://github.com/ohayoyogi/micromidp/issues/67) で行います
-- Visual C++ ランタイムが入っていない Windows での起動確認（CI のランナーにはランタイムが入っているため、同梱した DLL が使われたことまでは確かめられません）
+- Visual C++ ランタイムが入っていない Windows で、`micromidp.cmd` が案内を表示して止まることの確認（CI のランナーにはランタイムが入っているため、確かめられるのは「ある場合に通る」ことだけです）
