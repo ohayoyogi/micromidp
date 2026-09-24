@@ -84,7 +84,10 @@ switch ($App) {
 
 # getMidpHome appends appdb and lib directly, so MIDP_HOME must end in a separator.
 $env:MIDP_HOME = $runtime.TrimEnd('\') + '\'
-# The process's current directory, which Push-Location would not change.
-[Environment]::CurrentDirectory = $bin
+# javacall opens jwc_properties.ini by a RELATIVE name, so runMidlet.exe has to start with
+# bin\ as its working directory. PowerShell gives a native command its own location ($PWD),
+# not [Environment]::CurrentDirectory -- setting only the latter left a double-clicked
+# micromidp.cmd running in the package root, where the file is not.
+Set-Location -LiteralPath $bin
 & $exe @arguments
 exit $LASTEXITCODE

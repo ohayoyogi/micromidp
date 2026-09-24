@@ -133,6 +133,10 @@ powershell.exe -NoProfile -File .\scripts\package-release-windows.ps1 `
   - 移動後の保存領域から、インストール済みの suite が一覧に出ること
   - `bin\apps.txt` のすべてのアプリが起動し、最初の描画をし、描画バッファを保存し、
     shutdown で正常終了すること（[テスト用インターフェース](WINDOWS-TEST-INTERFACE.md) を使用）
+  - **利用者と同じ経路**で起動できること: パッケージの最上位を作業ディレクトリにして
+    `micromidp.cmd planetjump` を実行し（ダブルクリックと同じ）、描画と正常終了まで確かめる。
+    `runMidlet.exe` は `jwc_properties.ini` を作業ディレクトリから相対名で開くので、
+    起動スクリプトが `bin\` に移り忘れると、ここで失敗する
 
   保存した描画バッファとログは、CI では Artifact `windows-x86-logs` に残ります。
   **見た目が正しいことまでは判定しません。** 判定するのは起動・描画・終了です。

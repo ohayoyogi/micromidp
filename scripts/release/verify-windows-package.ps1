@@ -12,6 +12,7 @@ Checks, each separately:
   - the suites installed at packaging time are listed from the relocated storage
   - every application in bin\apps.txt starts, draws a frame, saves it, and shuts down,
     through the test interface (docs/WINDOWS-TEST-INTERFACE.md)
+  - micromidp.cmd, run from the package root as a double-click runs it, starts PlanetJump
 
 Each application runs against its own copy of the package's storage, so the package that
 was checked is not the one that was changed. Frames and logs go to -Evidence.
@@ -171,6 +172,46 @@ foreach ($a in $apps) {
     if (-not $r.exited) { Fail "$name did not exit after shutdown" }
     elseif ($r.code -ne 0) { Fail "$name exited with $($r.code)" }
     else { Write-Host "ok: $name drew $($drawn.width)x$($drawn.height) and shut down" }
+}
+
+#
+# The way a user starts it: micromidp.cmd, from the package root, which is where a
+# double-click leaves the working directory. Everything above starts runMidlet.exe directly
+# with bin\ as its working directory, and so passed while the launcher itself could not find
+# jwc_properties.ini. This runs last because the launcher uses the package's own runtime\.
+#
+$test = Join-Path $scratch 'tl'
+New-Item -ItemType Directory -Path $test | Out-Null
+$info = New-Object Diagnostics.ProcessStartInfo
+$info.FileName = $env:ComSpec
+$info.Arguments = '/d /c "' + (Join-Path $root 'micromidp.cmd') + '" planetjump'
+$info.WorkingDirectory = $root
+$info.UseShellExecute = $false
+$info.CreateNoWindow = $true
+$info.RedirectStandardInput = $true     # so that the .cmd's "pause" on failure returns
+$info.RedirectStandardOutput = $true
+$info.RedirectStandardError = $true
+[void]$info.EnvironmentVariables.Remove('MIDP_HOME')
+$info.EnvironmentVariables['MICROMIDP_TEST_DIR'] = $test
+$p = New-Object Diagnostics.Process
+$p.StartInfo = $info
+[void]$p.Start()
+$p.StandardInput.Close()
+$launch = @{ proc = $p; out = $p.StandardOutput.ReadToEndAsync(); err = $p.StandardError.ReadToEndAsync();
+             log = (Join-Path $Evidence 'launcher.log') }
+$state = Join-Path $test 'state.json'
+$drawn = Wait-Until { $s = Read-Json $state; if ($s -and $s.ready -and $s.frame -ge 1) { $s } } ($TimeoutSec * 1000)
+if (-not $drawn) {
+    $null = & $env:ComSpec /d /c "taskkill /T /F /PID $($p.Id) >nul 2>&1"
+    $r = Stop-RunMidlet $launch 5000
+    Fail "micromidp.cmd did not draw a frame within $TimeoutSec s: $($r.text -replace '\s+', ' ')"
+} else {
+    [IO.File]::WriteAllText((Join-Path $test 'command-00000001.tmp'), "shutdown`n")
+    Rename-Item -LiteralPath (Join-Path $test 'command-00000001.tmp') -NewName 'command-00000001.cmd'
+    $r = Stop-RunMidlet $launch 15000
+    if (-not $r.exited) { $null = & $env:ComSpec /d /c "taskkill /T /F /PID $($p.Id) >nul 2>&1"; Fail 'micromidp.cmd did not exit after shutdown' }
+    elseif ($r.code -ne 0) { Fail "micromidp.cmd exited with $($r.code)" }
+    else { Write-Host "ok: micromidp.cmd from the package root drew $($drawn.width)x$($drawn.height) and shut down" }
 }
 
 Write-Host "evidence: $Evidence"
