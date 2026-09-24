@@ -2,9 +2,11 @@
 
 [日本語](README.md)
 
-**Run J2ME (MIDP 2.0) applications on RP2350 and ESP32-S3 microcontrollers, and on PS Vita.**
-Built on Sun's phoneME (CLDC HI + MIDP), micromidp connects the runtime to each environment's display, input and storage.
-A Windows development frontend lets you display and interact with a sample MIDlet.
+**Feature-phone Java on a breadboard.**
+
+micromidp runs J2ME (CLDC 1.1 / MIDP 2.0) applications on microcontrollers such as the Raspberry Pi Pico 2 and the ESP32-S3, and on a Raspberry Pi.
+Built on Sun's phoneME (CLDC HI + MIDP), it connects the runtime to each environment's display, input, sound and storage.
+It targets standard MIDP 2.0 (a subset of it); the proprietary APIs of Japanese i-appli (DoJa) and EZ apps (KDDI) are not supported.
 
 ## What you can do
 
@@ -14,24 +16,39 @@ A Windows development frontend lets you display and interact with a sample MIDle
 
 Compatibility depends on the device and the APIs an application uses.
 **This does not run every mobile phone application unchanged.**
-**This project implements a subset of MIDP 2.0.** Initial HTTP support is planned for Linux; other targets are outside this implementation scope. See [support status](docs/STATUS.md) for verified capabilities and plans.
+**This project implements a subset of MIDP 2.0.** Networking is HTTP on Linux only; other targets have stubs. See [support status](docs/STATUS.md) for verified capabilities and plans.
 KDDI/EZplus (`.kjx`) and DoJa are unsupported. See [support status](docs/STATUS.md) for
 audio support and limitations including networking and Japanese text.
 
-## Try it
+## Try it without building
 
-The detailed guides below are currently in Japanese.
+Download a package from [Releases](https://github.com/ohayoyogi/micromidp/releases).
+What each package contains and its limits are in the [distribution table](docs/DISTRIBUTION.md).
+The detailed guides are currently in Japanese.
+
+| What to try | Package | Shortest path | Guide |
+|---|---|---|---|
+| **Raspberry Pi Pico 2** (minimum) | `micromidp-<version>-pico2.zip` | Wire an ILI9341 display and seven buttons → hold BOOTSEL and plug in USB → copy `micromidp-pico2.uf2` to the drive that appears → PlanetJump starts | [Pico 2 setup](docs/SETUP-PICO2.md) |
+| **Raspberry Pi 4 / Pi 2** (32-bit RetroArch) | `micromidp-<version>-linux-sbc.tar.gz` | Extract → `./run.sh samples/planetjump.jar` | [Linux SBC](docs/LINUX-SBC.md) |
+| **Windows** (a look before buying parts) | `micromidp-<version>-windows-x86.zip` | Install the Visual C++ Redistributable (x86) → extract to a writable folder → double-click `micromidp.cmd` | [Windows guide](docs/WINDOWS.md) |
+| **ESP32-S3-Nano** (maximum) | Not distributed; build from source | With Docker, `scripts/package-release.sh esp32s3-nano` → write the `.bin` at 0x0 with esptool | [ESP32-S3-Nano setup](docs/SETUP-ESP32S3-NANO.md) |
+
+The ESP32-S3 firmware links ESP-IDF, which is under the Apache License 2.0 and not compatible with this project's GPLv2, so no ESP32-S3 binary is distributed.
+
+## Build and run from source
 
 | Goal | Start here | Result |
 |---|---|---|
 | Display and interact with a sample on a PC | **[Windows guide](docs/WINDOWS.md)** | Hello MIDlet with key input |
+| Try it on a Raspberry Pi 4 / Pi 2 | **[Linux SBC](docs/LINUX-SBC.md)** | Core for 32-bit RetroArch and install steps (not yet verified on hardware) |
 | Check startup and rendering on Linux | [Linux stack](docs/LINUX.md) → [test frontend](targets/libretro/README.md) | Headless execution, separate from interactive use |
+| Find out what to buy | **[Parts list](docs/PARTS.md)** | Parts per stage, substitutes, and what not to buy |
 | Run on a microcontroller | **[Choose and set up a board](docs/SETUP.md)** | Wiring, build and flashing |
 | Run on PS Vita | [Build the libretro core](targets/libretro/README.md) | VPK with the core integrated into RetroArch |
 | Write a MIDlet | [MIDlet development](docs/MIDLET-DEVELOPMENT.md) | Compile, preverify and package a JAR |
 
-The Windows guide includes building from source. Building the container also requires phoneME build outputs.
-Each guide lists its tools and CPU requirements.
+How the packages are built is described in [building the packages](docs/RELEASE.md).
+Building the container also requires phoneME build outputs. Each guide lists its tools and CPU requirements.
 
 ## Supported environments
 

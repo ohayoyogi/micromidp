@@ -16,7 +16,7 @@ phoneMEソース直接管理の候補6cb83865を2026-09-14〜15にホスト3構�
 | PS Vita / RetroArch | render-testの表示・キー入力（2026-08-21） | アプリ一覧（AMS）・ベンチマークは未確認 | [libretro](../targets/libretro/README.md) |
 | RP2350-USB-A | StarRaid、5ボタン入力（2026-08-26） | 2MBフラッシュ構成でAMSは起動せず | [配線](SETUP-RP2350-USB-A.md) |
 | RP2350B-MINI-A | MIDlet・AMS（2026-08-30）、数字キー・テキスト入力（2026-09-01まで） | PSRAM付き構成 | [セットアップ](SETUP-RP2350B-MINI-A.md) |
-| Pico 2 | PlanetJumpの176×220表示・操作・音声出力、24.2 fps（2026-09-14）。**ILI9225パネルでのPlanetJump実行（2026-09-15）**。**VMを意図的に停止させた状態で心拍が継続（2026-09-16、`hang.jar`）** | 音ありAMSは未確認。既定の音あり176×220構成ではStarRaidに必要なメモリが不足。ILI9225は32MHz・1フレーム27.2msで確認反転はILI9225で確認、他コントローラは未確認 | [セットアップ](SETUP-PICO2.md) |
+| Pico 2 | PlanetJumpの176×220表示・操作・音声出力、24.2 fps（2026-09-14）。**ILI9225パネルでのPlanetJump実行（2026-09-15）**。**VMを意図的に停止させた状態で心拍が継続（2026-09-16、`hang.jar`）** | 音ありAMSは未確認。音あり176×220構成ではStarRaidに必要なメモリが不足。ILI9225は32MHz・1フレーム27.2msで確認反転はILI9225で確認、他コントローラは未確認 | [セットアップ](SETUP-PICO2.md) |
 | Pico Plus 2 | ボード定義 | 実機動作は未確認 | [ボード定義](../targets/rp2350/boards/README.md) |
 | YD-ESP32-23 | StarRaidの実行・描画（2026-08-27） | N16R8・ILI9341構成で確認 | [ESP32-S3](../targets/esp32s3/README.md) |
 | ESP32-S3-Nano | MIDlet・AMS・240×320表示、PlanetJumpの音声、audiotest（2026-09-11まで） | 数字キーパッドはピンの制約あり。機能対応表を参照 | [セットアップ](SETUP-ESP32S3-NANO.md) |
