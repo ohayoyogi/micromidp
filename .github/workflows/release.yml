@@ -42,6 +42,7 @@ on:
       - 'scripts/lib/linux-config.mk'
       - 'targets/libretro/Makefile'
       - 'targets/libretro/linux-sbc/**'
+      - 'docker/linux-sbc-build/**'
 
 permissions:
   contents: read
