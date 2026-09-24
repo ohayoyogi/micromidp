@@ -259,8 +259,9 @@ EOF
 then
     exit 1
 fi
-if [ "$TARGET" = rp2350 ]; then
-    # The same spelling targets/rp2350/CMakeLists.txt uses, so "-dirty" cannot hide in a prefix.
+if [ "$TARGET" = rp2350 ] || [ "$TARGET" = esp32s3 ]; then
+    # The same spelling the firmware's build uses -- targets/rp2350/CMakeLists.txt, and
+    # scripts/build-phoneme-esp32s3.sh for ESP32-S3 -- so "-dirty" cannot hide in a prefix.
     want_rev=$(git -C "$SRC" rev-parse --short HEAD)
     if ! grep -qx "rev=$want_rev" "$EFFECTIVE"; then
         echo "the firmware names source '$(sed -n 's/^rev=//p' "$EFFECTIVE")', not $want_rev" >&2
