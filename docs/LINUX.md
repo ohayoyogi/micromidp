@@ -54,6 +54,30 @@ Vita 固有の phoneME 設定は `cldc/build/javacall_vita/` にあります。
 libretro コアをビルドする場合も、同じ `LINUX_BUILD_ROOT` を make に渡してください。
 接続層の `.a`・フロントエンド・オブジェクトは別の `build/libretro/<arch>/` に置きます。
 
+## ARMv6（初代 Raspberry Pi・Pi Zero）
+
+```sh
+scripts/build-phoneme-armv6.sh
+# → build/armv6/armhf/  （Tag_CPU_arch: v6）
+```
+
+**コンテナの中で `build-phoneme-linux.sh` を走らせるだけ**で、設定に armv6 の分岐はありません。
+Raspberry Pi OS の userland では `arm-linux-gnueabihf-gcc` という**同じ名前のコンパイラが
+ARMv6 を既定にしている**ためです。イメージの定義は `docker/armv6.Dockerfile`。
+
+**`armhf` は ABI の名前であって CPU の下限ではありません。**
+Debian の armhf は libc が `Tag_CPU_arch: v7` なので、**自分のコードだけ v6 で建てても
+初代 Pi では動きません**（実測: `libjvm.a` の 203 オブジェクトが v6KZ、リンク後は v7）。
+Raspberry Pi OS は名前を共有したまま下限が v6 で、libc も v6 です。
+
+出力先を `build/armv6/` に分けているのは意図的です。**どちらも ABI 上は armhf で、
+オブジェクトは互換ではない**ため、同じツリーに置くと v6 と v7 が混ざったライブラリができます。
+リンクは通り、原因とは似ても似つかない形で壊れます。
+
+**これは「ARMv6 対応済み」ではありません。** 全てのオブジェクトが ARMv6 であることは
+確認済みですが、**700MHz シングルコア・RAM 256MB で実用になるかは実機でしか分かりません**
+（[#62](https://github.com/ohayoyogi/micromidp/issues/62)）。
+
 ## 従来の手順との互換性
 
 - `scripts/build-phoneme-libretro.sh` は新スクリプトへ委譲します。
