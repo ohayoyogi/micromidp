@@ -34,9 +34,13 @@ ifeq ($(LINUX_ARCH),i386)
   CROSS_PREFIX ?=
 else ifeq ($(LINUX_ARCH),armhf)
   RUNNER_CPU := arm
-  # One conservative artifact for Pi 2 and Pi 4. Do not inherit a distribution compiler's
-  # ARMv6 baseline (Raspberry Pi OS historically used one) or an ARMv8 host default.
-  RUNNER_CFLAGS := -march=armv7-a -mfpu=vfpv3-d16 -mfloat-abi=hard
+  # The CPU floor is the caller's, not this file's. Empty keeps the compiler's own default:
+  # Debian/Ubuntu's arm-linux-gnueabihf is ARMv7 + VFPv3-D16 already, and the ARMv6
+  # container build (#93) relies on Raspberry Pi OS's compiler defaulting to ARMv6 + VFP --
+  # forcing ARMv7 here overrode that and failed its v6 check. The linux-sbc package, which
+  # promises ARMv7 hard-float, passes LINUX_ARMHF_CFLAGS itself (scripts/package-release.sh).
+  LINUX_ARMHF_CFLAGS ?=
+  RUNNER_CFLAGS := $(LINUX_ARMHF_CFLAGS)
   # This stub is an architecture-neutral marker, also used by the armhf C VM.
   CLDC_ASM_ARCH := aarch64
   # A 32-bit Raspberry Pi is already the target ABI. Requiring Debian's cross prefix
