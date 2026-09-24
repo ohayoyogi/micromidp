@@ -7,6 +7,9 @@ param(
 
     [string]$SuiteId = '',
 
+    [ValidateSet('hello', 'text', 'size', 'rms', 'audiotest')]
+    [string]$Sample = 'hello',
+
     [switch]$Fresh
 )
 
@@ -22,8 +25,14 @@ $defaultRuntimePath = [IO.Path]::GetFullPath(
     (Join-Path $repoRoot 'build\windows\i386\runtime'))
 $midpOutput = Join-Path $repoRoot 'build\windows\i386\midp'
 $runMidlet = Join-Path $midpOutput 'bin\i386\runMidlet.exe'
-$sampleJad = Join-Path $repoRoot 'build\windows\i386\sample\hello-midlet.jad'
+$sampleDir = Join-Path $repoRoot 'build\windows\i386\sample'
+$sampleJad = Join-Path $sampleDir ($(if ($Sample -eq 'hello') { 'hello-midlet.jad' } else { "$Sample.jad" }))
+$sampleClass = @{ hello = 'HelloMIDlet'; text = 'TextMIDlet'; size = 'SizeMIDlet'; rms = 'RMSMIDlet'; audiotest = 'AudioTest' }[$Sample]
 $logDir = Join-Path $repoRoot 'build\windows\i386\logs'
+
+if ($Action -eq 'Run' -and $Sample -ne 'hello' -and -not $SuiteId) {
+    throw 'Diagnostic Run requires -SuiteId from -Action List.'
+}
 
 foreach ($file in @(
     $runMidlet,
@@ -111,11 +120,11 @@ switch ($Action) {
             -LogName 'runtime-list.log'
     }
     'Run' {
-        Write-Host 'Press a phone key to update the MIDlet display; press 0 to exit.'
+        Write-Host "Running $Sample; use the sample's Exit command or 0 where documented."
         $arguments = if ($SuiteId) {
-            @($SuiteId, 'HelloMIDlet')
+            @($SuiteId, $sampleClass)
         } else {
-            @('-ordinal', '1', 'HelloMIDlet')
+            @('-ordinal', '1', $sampleClass)
         }
         Invoke-RunMidlet -Arguments $arguments -LogName 'runtime-run.log'
     }

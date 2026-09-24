@@ -13,7 +13,8 @@ PATH 上の javac の順で探します。
 | ホスト | 生成する ABI | C/C++ ツールチェーン |
 |---|---|---|
 | x86_64 / i386 | i386 | GCC/G++。x86_64 は `gcc-multilib`・`g++-multilib` |
-| ARM64 / ARM Linux | armhf | `gcc-arm-linux-gnueabihf`・`g++-arm-linux-gnueabihf` |
+| ARM64 Linux | armhf | `gcc-arm-linux-gnueabihf`・`g++-arm-linux-gnueabihf` |
+| 32-bit ARM Linux（Pi 2 / Pi 4） | armhf | ネイティブのGCC/G++ |
 
 VM は 32-bit 固定です。ARM64 では armhf ローダー・ライブラリと、32-bit バイナリを
 実行できるカーネル/CPU が必要です。生成器も実行するため、ビルド前に実行プローブで検査します。
@@ -27,6 +28,8 @@ scripts/build-phoneme-linux.sh --print-config
 `RUNNER_ARCH=auto`（既定）/ `i386` / `armhf` で選択します。
 `CROSS_PREFIX` の明示指定は空文字も尊重します。
 phoneME 本体と `javacall_c_linux` 設定はこのリポジトリで直接追跡しています。
+Pi 2 / Pi 4向けの共有コアとJDK不要の実行パッケージは[Linux SBC手順](LINUX-SBC.md)を
+使用してください。
 
 ## 名前と責務
 
@@ -50,6 +53,30 @@ Vita 固有の phoneME 設定は `cldc/build/javacall_vita/` にあります。
 `LINUX_BUILD_ROOT` で共通スタックの出力先を変更できます。相対パスはリポジトリのルート基準です。
 libretro コアをビルドする場合も、同じ `LINUX_BUILD_ROOT` を make に渡してください。
 接続層の `.a`・フロントエンド・オブジェクトは別の `build/libretro/<arch>/` に置きます。
+
+## ARMv6（初代 Raspberry Pi・Pi Zero）
+
+```sh
+scripts/build-phoneme-armv6.sh
+# → build/armv6/armhf/  （Tag_CPU_arch: v6）
+```
+
+**コンテナの中で `build-phoneme-linux.sh` を走らせるだけ**で、設定に armv6 の分岐はありません。
+Raspberry Pi OS の userland では `arm-linux-gnueabihf-gcc` という**同じ名前のコンパイラが
+ARMv6 を既定にしている**ためです。イメージの定義は `docker/armv6.Dockerfile`。
+
+**`armhf` は ABI の名前であって CPU の下限ではありません。**
+Debian の armhf は libc が `Tag_CPU_arch: v7` なので、**自分のコードだけ v6 で建てても
+初代 Pi では動きません**（実測: `libjvm.a` の 203 オブジェクトが v6KZ、リンク後は v7）。
+Raspberry Pi OS は名前を共有したまま下限が v6 で、libc も v6 です。
+
+出力先を `build/armv6/` に分けているのは意図的です。**どちらも ABI 上は armhf で、
+オブジェクトは互換ではない**ため、同じツリーに置くと v6 と v7 が混ざったライブラリができます。
+リンクは通り、原因とは似ても似つかない形で壊れます。
+
+**これは「ARMv6 対応済み」ではありません。** 全てのオブジェクトが ARMv6 であることは
+確認済みですが、**700MHz シングルコア・RAM 256MB で実用になるかは実機でしか分かりません**
+（[#62](https://github.com/ohayoyogi/micromidp/issues/62)）。
 
 ## 従来の手順との互換性
 

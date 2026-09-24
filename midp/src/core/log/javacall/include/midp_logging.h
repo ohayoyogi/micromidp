@@ -231,8 +231,20 @@ int get_id_c();
 #if REPORT_LEVEL <= LOG_CRITICAL
 #define REPORT_CRIT(ch, msg) reportToLog(LOG_CRITICAL, ch, msg)
 #define REPORT_CRIT1(ch, msg, a1) reportToLog(LOG_CRITICAL, ch,msg, a1)
+/*
+ * microMIDP: `ch` was missing here, and only here.
+ *
+ * reportToLog takes (severity, channelID, message, ...). Dropping the channel passed the
+ * FORMAT STRING as the channel id and shifted every argument after it by one, so a
+ * critical log called printf with a1 as its format. The same macro in
+ * core/log_base/include/midp_logging.h has always had the ch -- the two headers
+ * disagreeing is what shows this is a typo rather than an intent.
+ *
+ * GCC 10 reported it as a warning and nobody saw it. GCC 14 made passing a pointer where
+ * an int is expected an error, which is the only reason it ever came to light.
+ */
 #define REPORT_CRIT2(ch, msg, a1, a2) \
-  reportToLog(LOG_CRITICAL, msg, a1, a2)
+  reportToLog(LOG_CRITICAL, ch, msg, a1, a2)
 #define REPORT_CRIT3(ch, msg, a1, a2, a3) \
   reportToLog(LOG_CRITICAL, ch, msg, a1, a2, a3)
 #else

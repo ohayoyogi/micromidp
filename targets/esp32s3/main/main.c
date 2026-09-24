@@ -89,17 +89,23 @@ extern void JVM_Initialize(void);
  *
  * The two worth having are different things, not better and worse:
  *
- *   176x220   a real Series 40 size. MIDlets of the period were drawn for screens like
- *             this, and one that places things by hand rather than by getWidth() lands
- *             where it meant to.
  *   240x320   exactly the ILI9341's own resolution, so the canvas fills the glass with no
  *             border. Two and a half times the pixels, which the display bus pays for.
+ *   176x220   a real Series 40 size. MIDlets of the period were drawn for screens like
+ *             this, and one that places things by hand rather than by getWidth() lands
+ *             where it meant to. -DVKVM_SCREEN=176x220 selects it.
+ *
+ * microMIDP: 240x320 is the default. It used to be 176x220, the RP2350's number, which there
+ * is set by 520KB of SRAM; every board here has PSRAM, so nothing forced it, and the
+ * maximum distribution configuration (#63) asked for 240x320 on every
+ * build. A default that the shipped configuration overrides is how the standard procedure
+ * and the package came apart on Pico 2 (#64).
  */
 #ifndef SCREEN_W
-#define SCREEN_W 176
+#define SCREEN_W 240
 #endif
 #ifndef SCREEN_H
-#define SCREEN_H 220
+#define SCREEN_H 320
 #endif
 
 /* ---- what ESP-IDF's newlib does not have -------------------------------------------- */
@@ -542,6 +548,60 @@ static int start_midlet(void) {
 }
 #endif
 
+/*
+ * What this image was built with, as the compiler saw it -- the same banner, and the same
+ * "[vkvm] build:" lines, that targets/rp2350/src/main.c prints.
+ *
+ * THE VALUES ARE THE MACROS, NOT WHAT CMAKE PASSED. A board header can redefine what the
+ * command line asked for, and only the preprocessor knows who won; this prints the winner.
+ * An image also carries no other indication of which source it came from, and -dirty
+ * matters more than the hash: edited sources are the image nobody can rebuild.
+ *
+ * The panel (controller, geometry, clock) and the audio (rate, pins) report themselves from
+ * panel.c and audio.c, where their macros live, with the same "[vkvm]" prefix.
+ */
+static void build_banner(void) {
+    printf("[vkvm] build: %s, source %s, %s\n",
+           VKVM_BOARD_NAME, VKVM_BUILD_REV,
+#ifdef VKVM_BOOT_AMS
+           "boot ams"
+#else
+           "boot midlet"
+#endif
+           );
+    printf("[vkvm] build: canvas %dx%d, heap %d KB, pool %d KB\n",
+           SCREEN_W, SCREEN_H, VKVM_HEAP_KB, VKVM_POOL_KB);
+    /* The PSRAM size is what ESP-IDF found at boot, not a build setting: a part that does
+     * not match the sdkconfig's mode shows up here as 0. */
+    printf("[vkvm] build: flash %s, PSRAM %s, %u KB found\n",
+           CONFIG_ESPTOOLPY_FLASHSIZE,
+#if defined(CONFIG_SPIRAM_MODE_OCT)
+           "octal",
+#elif defined(CONFIG_SPIRAM_MODE_QUAD)
+           "quad",
+#else
+           "not configured",
+#endif
+           (unsigned) (heap_caps_get_total_size(MALLOC_CAP_SPIRAM) / 1024));
+    /* Audio and the keypad are named even when absent: on these boards that is a
+     * configuration, and a board that says nothing about why it is silent is the one
+     * people file bugs against. */
+    printf("[vkvm] build: audio %s, keypad %s\n",
+#if defined(VKVM_AUDIO_TONE_HZ)
+           "tone only (VKVM_AUDIO_TONE_HZ)",
+#elif defined(VKVM_DISABLE_AUDIO)
+           "disabled (VKVM_DISABLE_AUDIO)",
+#else
+           VKVM_HAS_AUDIO ? "on" : "off",
+#endif
+#if defined(VKVM_HAS_KEYPAD) && VKVM_HAS_KEYPAD
+           "MCP23017"
+#else
+           "none"
+#endif
+           );
+}
+
 void app_main(void) {
     int64_t t0 = esp_timer_get_time();
     long    slices = 0;
@@ -550,6 +610,7 @@ void app_main(void) {
 #endif
 
     printf("\n[vkvm] phoneME on ESP32-S3 -- %s\n", VKVM_BOARD_NAME);
+    build_banner();
     vkvm_led_init();
     vkvm_lcd_init();
     vkvm_keys_init();

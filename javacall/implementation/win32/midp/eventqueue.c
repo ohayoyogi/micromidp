@@ -24,6 +24,7 @@
  */
 
 #include <windows.h>
+#include <stdio.h>
 #include "javacall_defs.h"
 #include "javacall_memory.h"
 #include "javacall_eventqueue.h"
@@ -49,6 +50,7 @@ javacall_result javacall_create_event_queue_lock(void){
      * system.
      */
     HANDLE *mutex;
+    char mutex_name[96];
 
     specialId = TlsAlloc();
     if (TLS_OUT_OF_INDEXES == specialId) {
@@ -64,7 +66,9 @@ javacall_result javacall_create_event_queue_lock(void){
         return JAVACALL_FAIL;
     }
 
-    *mutex = CreateMutex(0, JAVACALL_FALSE, "eventQueueMutex");
+    sprintf(mutex_name, "Local\\microMIDP-%lu-eventQueueMutex",
+            (unsigned long)GetCurrentProcessId());
+    *mutex = CreateMutex(0, JAVACALL_FALSE, mutex_name);
     if (NULL == *mutex) {
         return JAVACALL_FAIL;
     }
@@ -136,5 +140,4 @@ javacall_result javacall_unlock_event_queue(void){
 #ifdef __cplusplus
 } //extern "C"
 #endif
-
 

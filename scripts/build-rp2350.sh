@@ -51,11 +51,21 @@ if [ -f "$JC_LIB" ]; then
     fi
 fi
 
-BUILD="$HERE/build/rp2350-${VKVM_BOARD:-rp2350-usb-a}"
+BUILD="$HERE/build/rp2350-${VKVM_BOARD:-pico2}"
 mkdir -p "$BUILD"
 cd "$BUILD"
+#
 # Which board; see targets/rp2350/boards/README.md.
-BOARD="${VKVM_BOARD:-rp2350-usb-a}"
+#
+# pico2 is the default because it is what the release ships and what the documented
+# procedure is written against (#63, #64). It is also the most available board, has 4 MB
+# rather than 2, and defines soft keys -- so VKVM_BOOT_MODE=ams works on it, which the
+# 2 MB rp2350-usb-a cannot do at all.
+#
+# rp2350-usb-a is still supported and still verified; it is no longer what you get by
+# typing nothing.
+#
+BOARD="${VKVM_BOARD:-pico2}"
 CMAKE_ARGS=(-DCMAKE_BUILD_TYPE=Release -DVKVM_BOARD="$BOARD")
 # Only pass the panel when asked. Left alone, the board file's default applies; passing it
 # unconditionally would make every board look like it had the same display.

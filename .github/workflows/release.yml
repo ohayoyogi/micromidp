@@ -1,0 +1,281 @@
+#
+# The release packages: built from the commit, checked, and kept as artifacts.
+#
+# checks.yml stays a seconds-long consistency check on every push. This one builds the
+# whole stack, so it runs only where its result is wanted:
+#
+#   - by hand (Actions > release packages > Run workflow), for a candidate commit
+#   - on a push that touches the packaging itself, on any branch
+#   - on a v* tag, which also drafts a GitHub Release with the packages attached.
+#     The release stays a draft: publishing it is a person's decision (#69).
+#
+# esp32s3-nano is built and checked alongside, but its package is a verification artifact
+# only and is never attached to the release.
+#
+# One push trigger does both of the last two because GitHub does not evaluate path filters
+# for tag pushes: a tag always runs, a branch only when the packaging changed.
+#
+# What each package contains and how it is checked is in docs/RELEASE.md.
+#
+name: release packages
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['**']
+    tags: ['v*']
+    paths:
+      - '.github/workflows/release.yml'
+      - 'scripts/package-release.sh'
+      - 'scripts/package-release-windows.ps1'
+      - 'scripts/release/**'
+      - 'scripts/lib/probe-firmware.py'
+      # What the packages are built with: a change here changes what they contain.
+      - 'scripts/build-phoneme-rp2350.sh'
+      - 'scripts/build-phoneme-esp32s3.sh'
+      - 'scripts/build-phoneme-windows.*'
+      - 'scripts/build-rp2350.sh'
+      - 'scripts/build-content.sh'
+      - 'scripts/make-rp2350-image.sh'
+      - 'scripts/make-esp32s3-image.py'
+      - 'scripts/build-phoneme-linux.sh'
+      - 'scripts/lib/linux-config.mk'
+      - 'targets/libretro/Makefile'
+      - 'targets/libretro/linux-sbc/**'
+      - 'docker/linux-sbc-build/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PICO_SDK_TAG: '2.1.1'
+
+jobs:
+  pico2:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      # fetch-depth: 0 -- the package is built from a git worktree of this commit, and its
+      # version is git describe; both need the history and the tags.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+
+      # gcc-multilib: on an x86-64 host the CLDC generators are built with -m32
+      # (scripts/build-phoneme-rp2350.sh, HOST_GCC_PREFIX empty).
+      - name: toolchains
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib \
+            gcc-multilib g++-multilib cmake unzip
+
+      - name: pico-sdk ${{ env.PICO_SDK_TAG }}
+        run: |
+          git clone --quiet --depth 1 --branch "$PICO_SDK_TAG" \
+            https://github.com/raspberrypi/pico-sdk "$RUNNER_TEMP/pico-sdk"
+          git -C "$RUNNER_TEMP/pico-sdk" submodule update --init --depth 1 lib/tinyusb
+
+      - name: package
+        env:
+          HOST_GCC_PREFIX: ''
+          PICO_SDK_PATH: ${{ runner.temp }}/pico-sdk
+        run: JDK8="$JAVA_HOME" scripts/package-release.sh pico2
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pico2
+          path: out/release/
+          if-no-files-found: error
+
+      - name: build log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pico2-build-log
+          path: build/release/*/build.log
+
+  # The maximum configuration. Built and checked on every run, never attached to a release:
+  # the firmware links ESP-IDF (Apache-2.0), which GPLv2 does not admit (docs/RELEASE.md).
+  esp32s3-nano:
+    # 22.04, not 24.04: the host preverifier built here runs inside the ESP-IDF container,
+    # which is Ubuntu 22.04, and a binary linked against a newer glibc does not start there.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+
+      # gcc-multilib: the CLDC generators are built with -m32 on an x86-64 host, and the
+      # container runs them with this host's 32-bit runtime mounted in.
+      - name: toolchains
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-multilib g++-multilib unzip
+          docker pull --quiet espressif/idf:release-v5.3
+
+      - name: package
+        env:
+          HOST_GCC_PREFIX: ''
+        run: JDK8="$JAVA_HOME" scripts/package-release.sh esp32s3-nano
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: esp32s3-nano-verify
+          path: out/verify/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: build log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: esp32s3-nano-build-log
+          path: build/release/*/build.log
+
+  # The Raspberry Pi 4 / Pi 2 core. package-release.sh builds it inside docker/linux-sbc-build
+  # (Debian 12, glibc 2.36 -- the oldest Raspberry Pi OS it loads on, bookworm); the
+  # host only provides qemu-user, through which armhf runs on this x86-64 runner.
+  linux-sbc:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+
+      - name: qemu-user for armhf
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-user-static binfmt-support
+          cat /proc/sys/fs/binfmt_misc/qemu-arm
+
+      - name: package
+        run: JDK8="$JAVA_HOME" scripts/package-release.sh linux-sbc
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-sbc
+          path: out/release/
+          if-no-files-found: error
+
+      - name: build log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-sbc-build-log
+          path: |
+            build/release/*/build.log
+            build/release/*/smoke.log
+
+  windows:
+    needs: pico2
+    runs-on: windows-2022
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      # The build runs bash scripts under Cygwin; a CRLF checkout breaks every one of them.
+      - name: no line-ending conversion
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+          architecture: x64
+
+      # add-to-path: false -- build-phoneme-windows.ps1 composes its own PATH, and Cygwin
+      # tools ahead of Windows ones in this shell would change what git and find resolve to.
+      - uses: cygwin/cygwin-install-action@v4
+        with:
+          install-dir: C:\cygwin64
+          packages: make diffutils
+          add-to-path: false
+
+      - uses: astral-sh/setup-uv@v6
+
+      # PlanetJump is built once, by the Linux job, and the same jar goes into both packages.
+      - uses: actions/download-artifact@v4
+        with:
+          name: pico2
+          path: pico2
+
+      - name: take PlanetJump from the pico2 package
+        run: |
+          $zip = Get-ChildItem pico2 -Filter '*.zip' | Select-Object -First 1
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [IO.Compression.ZipFile]::ExtractToDirectory($zip.FullName, "$env:RUNNER_TEMP\pico2")
+          $jar = Get-ChildItem "$env:RUNNER_TEMP\pico2" -Recurse -Filter 'planetjump.jar' | Select-Object -First 1
+          "PLANETJUMP_JAR=$($jar.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: package
+        run: |
+          .\scripts\package-release-windows.ps1 -JdkDir $env:JAVA_HOME -CygwinRoot C:\cygwin64 `
+            -ExtraJar $env:PLANETJUMP_JAR
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x86
+          path: out/release/
+          if-no-files-found: error
+
+      - name: logs and evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-x86-logs
+          path: |
+            build/windows/i386/logs/
+            build/windows/i386/test-interface/
+            build/release/*/verify/
+          if-no-files-found: ignore
+
+  draft-release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [pico2, linux-sbc, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: '{pico2,linux-sbc,windows-x86}'
+          merge-multiple: true
+
+      - name: draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          ls -l dist
+          gh release create "$TAG" dist/*.zip dist/*.zip.sha256 dist/*.tar.gz dist/*.tar.gz.sha256 \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --draft --prerelease \
+            --title "micromidp $TAG" \
+            --notes "Packages built by the release workflow from $GITHUB_SHA. Release notes are written before publishing (#69)."

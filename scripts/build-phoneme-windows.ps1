@@ -7,6 +7,9 @@ param(
 
     [string]$CygwinRoot = '',
 
+    # uv supplies Python 3 for generating the AudioTest MIDI resource.
+    [string]$UvExe = 'uv',
+
     [switch]$Clean
 )
 
@@ -123,6 +126,11 @@ $posixPathEntries = foreach ($entry in $windowsPathEntries) {
 }
 
 $env:MICROMIDP_WINDOWS_PATH = $posixPathEntries -join ':'
+$uvCommand = Get-Command -Name $UvExe -CommandType Application -ErrorAction Stop
+$env:MICROMIDP_UV = & $cygpath -u $uvCommand.Source
+if ($LASTEXITCODE -ne 0) {
+    throw "cygpath failed for uv: $($uvCommand.Source)"
+}
 $env:JDK8 = & $cygpath -u $JdkDir
 $env:MICROMIDP_JDK8_WINDOWS = [IO.Path]::GetFullPath($JdkDir)
 $env:MICROMIDP_MSVC_VERSION = $env:VCToolsVersion

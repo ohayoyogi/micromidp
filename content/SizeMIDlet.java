@@ -1,86 +1,63 @@
-/*
- * How much of the screen does a MIDlet actually get?
- *
- * The question this answers is not "what resolution is the device" -- javacall already
- * says that -- but how much of it survives MIDP's own furniture. A Canvas is handed what
- * is left after the title bar and the soft key labels, and the difference is large enough
- * to matter: on the sizes this project runs, it is a fifth of the height.
- *
- * The numbers are not guessable from the skin file either. TITLE_HEIGHT and
- * SOFTBTN_HEIGHT are in there as constants, but Chameleon lays out from the FONT as well,
- * a title is only reserved when there is one, and a Form is not a Canvas. So this prints
- * what each kind of screen was really given, on the build in front of you.
- *
- * Printed rather than drawn, deliberately: the interesting comparison is between four
- * numbers that cannot all be on screen at once -- and one of them is the size of the
- * screen they would have to fit on.
- */
-
-import javax.microedition.lcdui.Canvas;
-import javax.microedition.lcdui.Display;
-import javax.microedition.lcdui.Font;
-import javax.microedition.lcdui.Form;
-import javax.microedition.lcdui.Graphics;
+/* Geometry probe: keep each card visible until the operator advances it. */
+import javax.microedition.lcdui.*;
 import javax.microedition.midlet.MIDlet;
 
-public class SizeMIDlet extends MIDlet {
-
-    static class Probe extends Canvas {
-        Probe(boolean full, String title) {
-            setFullScreenMode(full);
-            setTitle(title);           /* null means "no title bar at all" */
+public class SizeMIDlet extends MIDlet implements CommandListener {
+    private final Command next = new Command("Next", Command.SCREEN, 1);
+    private final Command exit = new Command("Exit", Command.EXIT, 1);
+    private Probe probe;
+    private int mode;
+    protected void startApp() { if (probe == null) showMode(); }
+    private void showMode() {
+        probe = new Probe();
+        probe.setTitle(mode == 0 ? "Titled Canvas" : null);
+        probe.setFullScreenMode(mode == 2);
+        if (mode != 2) { probe.addCommand(next); probe.addCommand(exit); probe.setCommandListener(this); }
+        Display.getDisplay(this).setCurrent(probe);
+    }
+    public void commandAction(Command c, Displayable d) {
+        if (c == exit) notifyDestroyed();
+        else if (c == next) { mode = (mode + 1) % 3; showMode(); }
+    }
+    protected void pauseApp() { }
+    protected void destroyApp(boolean unconditional) { }
+    private class Probe extends Canvas {
+        protected void keyPressed(int code) {
+            int action = 0;
+            try { action = getGameAction(code); } catch (IllegalArgumentException ignored) { }
+            if (code == KEY_NUM0) notifyDestroyed();
+            else if (code == KEY_NUM5 || action == FIRE) {
+                mode = (mode + 1) % 3; showMode();
+            }
         }
-
+        protected void sizeChanged(int w, int h) {
+            System.out.println("[SIZE] mode=" + mode + " Canvas=" + w + "x" + h);
+            repaint();
+        }
         protected void paint(Graphics g) {
-            g.setColor(0x102030);
-            g.fillRect(0, 0, getWidth(), getHeight());
+            int w = getWidth(), h = getHeight();
+            Font f = Font.getFont(Font.FACE_SYSTEM, Font.STYLE_PLAIN, Font.SIZE_SMALL);
+            int line = f.getHeight();
+            g.setColor(0x102030); g.fillRect(0, 0, w, h);
+            g.setColor(0xffffff); g.drawRect(0, 0, w - 1, h - 1); g.setFont(f);
+            g.drawString(mode == 0 ? "Titled" : mode == 1 ? "No title" : "Fullscreen", 3, 3, Graphics.TOP|Graphics.LEFT);
+            g.drawString("Canvas " + w + "x" + h, 3, 3 + line, Graphics.TOP|Graphics.LEFT);
+            g.drawString("5/Fire next; 0 exit", 3, 3 + 2 * line, Graphics.TOP|Graphics.LEFT);
+            int top = 6 + 3 * line, bar = (w - 8) / 3;
+            int[] colors = {0xff0000, 0x00ff00, 0x0000ff};
+            String[] labels = {"R", "G", "B"};
+            for (int i = 0; i < 3; i++) {
+                g.setColor(colors[i]); g.fillRect(3 + i * bar, top, bar, line + 4);
+                g.setColor(i == 2 ? 0xffffff : 0x000000);
+                g.drawString(labels[i], 5 + i * bar, top + 2, Graphics.TOP|Graphics.LEFT);
+            }
+            top += line + 8;
+            int side = Math.min(64, Math.min(w - 8, h - top - 4));
+            if (side > 0) {
+                int x = (w - side) / 2;
+                g.setColor(0xffff80); g.drawRect(x, top, side, side);
+                g.drawArc(x, top, side, side, 0, 360);
+            }
         }
-    }
-
-    private void report(String what, Canvas c) {
-        Display.getDisplay(this).setCurrent(c);
-        /* setCurrent is asynchronous: the size is not final until the screen has actually
-         * been shown, and asking too early returns the size it had before. */
-        try {
-            Thread.sleep(300);
-        } catch (InterruptedException e) {
-        }
-        System.out.println("[SIZE] " + what + " = " + c.getWidth() + "x" + c.getHeight());
-    }
-
-    protected void startApp() {
-        Font f = Font.getDefaultFont();
-
-        System.out.println("[SIZE] --- what MIDP gives a MIDlet on this build ---");
-
-        report("Canvas, titled     ", new Probe(false, "Title"));
-        report("Canvas, no title   ", new Probe(false, null));
-        report("Canvas, fullscreen ", new Probe(true, "Title"));
-
-        Form form = new Form("Title");
-        Display.getDisplay(this).setCurrent(form);
-        try {
-            Thread.sleep(300);
-        } catch (InterruptedException e) {
-        }
-        System.out.println("[SIZE] Form               = "
-                + form.getWidth() + "x" + form.getHeight());
-
-        /* The font is half the reason the bars are the height they are, so it belongs in
-         * the same report rather than in a second run. */
-        System.out.println("[SIZE] default font: height " + f.getHeight()
-                + ", baseline " + f.getBaselinePosition()
-                + ", 'M' " + f.charWidth('M'));
-        System.out.println("[SIZE] small font:   height "
-                + Font.getFont(Font.FACE_SYSTEM, Font.STYLE_PLAIN, Font.SIZE_SMALL).getHeight());
-        System.out.println("[SIZE] large font:   height "
-                + Font.getFont(Font.FACE_SYSTEM, Font.STYLE_PLAIN, Font.SIZE_LARGE).getHeight());
-        System.out.println("[SIZE] done");
-    }
-
-    protected void pauseApp() {
-    }
-
-    protected void destroyApp(boolean unconditional) {
     }
 }

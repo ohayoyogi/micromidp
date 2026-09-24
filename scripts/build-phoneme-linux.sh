@@ -30,8 +30,13 @@ done <<< "$config"
 
 [ "$(uname -s)" = Linux ] || { echo 'This script requires Linux.' >&2; exit 1; }
 # Arbitrary cross-host generators are out of scope: they execute during the build.
+#
+# x86_64:armhf is the exception, for CI: the armhf generators run there through qemu-user
+# (binfmt_misc, with QEMU_LD_PREFIX pointing at the cross sysroot). Nothing here arranges
+# that; the execution probe below either runs an armhf binary or stops the build, so a
+# host without it fails with the probe's message rather than halfway through romgen.
 case "$(uname -m):$LINUX_ARCH" in
-    x86_64:i386|i?86:i386|aarch64:armhf|arm64:armhf|armv7l:armhf|armv8l:armhf) ;;
+    x86_64:i386|i?86:i386|aarch64:armhf|arm64:armhf|armv7l:armhf|armv8l:armhf|x86_64:armhf) ;;
     *) echo "Cannot build $LINUX_ARCH generators on $(uname -m); use RUNNER_ARCH=auto." >&2; exit 1 ;;
 esac
 [ -d "$PM/cldc" ] || { echo "missing phoneME sources under $PM" >&2; exit 1; }
@@ -72,7 +77,8 @@ if ! "${CROSS_PREFIX}g++" -std=c++11 "${abi_flags[@]}" "$ROOT/scripts/lib/probe-
 fi
 vkvm_check_elf32 "$CROSS_PREFIX" "$RUNNER_CPU" "$probe_dir/probe"
 if ! "$probe_dir/probe"; then
-    echo 'Cannot execute 32-bit binaries. Check the loader/kernel (ARM64 needs armhf execution support).' >&2
+    echo 'Cannot execute 32-bit binaries. Check the loader/kernel (ARM64 needs armhf execution support;' >&2
+    echo 'x86-64 building armhf needs qemu-user-static with binfmt and QEMU_LD_PREFIX=/usr/arm-linux-gnueabihf).' >&2
     exit 1
 fi
 
@@ -114,9 +120,15 @@ env CFLAGS="$RUNNER_CFLAGS" CPPFLAGS="$RUNNER_CFLAGS" make -C "$PM/pcsl" \
 ln -sfn "javacall_$RUNNER_CPU" "$PCSL_OUTPUT_DIR/javacall_c"
 
 echo '=== 3/4 CLDC C interpreter ==='
+# jvm.make adds -m32 to the generators whenever the HOST is x86. That is right for an i386
+# build and wrong for armhf on an x86-64 host, where the generators come from the ARM cross
+# compiler and run through qemu-user; there it is an unknown option. Empty it for armhf,
+# where on an ARM host it is empty already.
+CLDC_M32=()
+[ "$LINUX_ARCH" != armhf ] || CLDC_M32=(M32_linux=)
 make -C "$PM/cldc/build/$CLDC_CONFIG" ENABLE_PCSL=true NO_STATIC_LINK=true \
     GCC_PREFIX="$CROSS_PREFIX" target_arch="$CLDC_ASM_ARCH" USER_CFLAGS="$RUNNER_CFLAGS" \
-    PREVERIFY_ORIGINAL="$PREVERIFY_NATIVE"
+    PREVERIFY_ORIGINAL="$PREVERIFY_NATIVE" "${CLDC_M32[@]}"
 
 echo '=== 4/4 MIDP ==='
 # Command-line EXTRA_CFLAGS would discard upstream include paths. The dedicated

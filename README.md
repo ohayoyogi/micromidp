@@ -2,9 +2,11 @@
 
 [English](README.en.md)
 
-**RP2350・ESP32-S3などのマイコンやPS Vitaで、J2ME（MIDP 2.0）アプリを動かすプロジェクトです。**
-SunのphoneME（CLDC HI + MIDP）をベースに、画面・入力・保存を各環境につなぐ移植層を提供します。
-Windowsには、サンプルを画面表示して操作できる開発用フロントエンドがあります。
+**ブレッドボードで動く、ケータイJava。**
+
+Raspberry Pi Pico 2やESP32-S3などのマイコンと、Raspberry Piで、J2ME（CLDC 1.1 / MIDP 2.0）のアプリを動かします。
+SunのphoneME（CLDC HI + MIDP）をベースに、画面・入力・音声・保存を各環境につなぐ移植層を提供します。
+対象は標準のMIDP 2.0（のサブセット）です。iアプリ（DoJa）やEZアプリ（KDDI）の独自APIには対応していません。
 
 ## 何ができるか
 
@@ -18,19 +20,35 @@ Windowsには、サンプルを画面表示して操作できる開発用フロ�
 KDDI/EZplus（`.kjx`）とDoJaは未対応です。音声の対応範囲・ネットワーク、
 日本語表示などの制約は [対応状況](docs/STATUS.md) を参照してください。
 
-## 試す
+## ビルドせずに試す
+
+[Releases](https://github.com/ohayoyogi/micromidp/releases) から配布物をダウンロードします。
+配布する構成と、それぞれの制限は [配布構成](docs/DISTRIBUTION.md) にまとめています。
+
+| 試したいもの | 配布物 | 最短手順 | 詳しい手順 |
+|---|---|---|---|
+| **Raspberry Pi Pico 2**（最小構成） | `micromidp-<版>-pico2.zip` | 液晶（ILI9341）とボタン7個を配線 → BOOTSELを押しながらUSB接続 → 出てきたドライブに `micromidp-pico2.uf2` をコピー → PlanetJumpが起動 | [Pico 2を組む](docs/SETUP-PICO2.md) |
+| **Raspberry Pi 4 / Pi 2**（32-bit RetroArch） | `micromidp-<版>-linux-sbc.tar.gz` | 展開 → `./run.sh samples/planetjump.jar` | [Linux SBC](docs/LINUX-SBC.md) |
+| **Windows**（部品を買う前に中身を見る） | `micromidp-<版>-windows-x86.zip` | Visual C++再頒布可能パッケージ（x86）を入れる → 書き込みできるフォルダに展開 → `micromidp.cmd` をダブルクリック | [Windowsで試す](docs/WINDOWS.md) |
+| **ESP32-S3-Nano**（最大構成） | 配布しません（ソースからビルド） | ビルド環境（Docker）で `scripts/package-release.sh esp32s3-nano` → 出来た `.bin` をesptoolで0x0に書き込む | [ESP32-S3-Nanoを組む](docs/SETUP-ESP32S3-NANO.md) |
+
+ESP32-S3版は、ファームウェアにESP-IDF（Apache License 2.0）が入り、本プロジェクトのGPLv2と両立しないため、
+ビルド済みのバイナリを配布しません。
+
+## ソースから動かす・作る
 
 | やりたいこと | 入口 | 得られる結果 |
 |---|---|---|
 | PCで画面を見て操作する | **[Windowsで試す](docs/WINDOWS.md)** | Hello MIDletの表示とキー入力 |
+| Raspberry Pi 4 / Pi 2で試す | **[Linux SBC](docs/LINUX-SBC.md)** | 32-bit RetroArch用のコアと導入手順（実機は未確認） |
 | Linuxで起動・描画を検証する | [Linuxスタック](docs/LINUX.md) → [検証フロントエンド](targets/libretro/README.md) | ヘッドレス実行。対話操作とは別 |
 | 何を買えばいいか知る | **[部品表](docs/PARTS.md)** | 段ごとの部品、代替できるモジュール、買ってはいけないもの |
 | マイコンで動かす | **[基板を選んでセットアップ](docs/SETUP.md)** | 配線・ビルド・書き込み |
 | PS Vitaで動かす | [libretroコアのビルド](targets/libretro/README.md) | RetroArchに組み込むVPK |
 | MIDletを作る | [MIDlet開発環境](docs/MIDLET-DEVELOPMENT.md) | コンパイル・preverify・JAR生成 |
 
-Windowsの手順はソースからのビルドを含みます。コンテナの作成にもphoneMEのビルド成果物が必要です。
-必要なツールやCPU条件は、それぞれの手順に記載しています。
+配布物の作り方は [配布パッケージの作り方](docs/RELEASE.md) にあります。
+コンテナの作成にもphoneMEのビルド成果物が必要です。必要なツールやCPU条件は、それぞれの手順に記載しています。
 
 ## 対応環境
 

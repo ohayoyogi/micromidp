@@ -21,15 +21,19 @@ import java.util.Timer;
 import java.util.TimerTask;
 
 import javax.microedition.lcdui.Canvas;
+import javax.microedition.lcdui.Command;
+import javax.microedition.lcdui.CommandListener;
 import javax.microedition.lcdui.Display;
+import javax.microedition.lcdui.Displayable;
 import javax.microedition.lcdui.Font;
 import javax.microedition.lcdui.Graphics;
 import javax.microedition.media.Manager;
 import javax.microedition.media.Player;
 import javax.microedition.media.PlayerListener;
+import javax.microedition.media.control.ToneControl;
 import javax.microedition.midlet.MIDlet;
 
-public class AudioTest extends MIDlet implements Runnable {
+public class AudioTest extends MIDlet implements Runnable, CommandListener {
 
     private static final String CLIP = "/demo.mid";
 
@@ -47,9 +51,15 @@ public class AudioTest extends MIDlet implements Runnable {
     private final Screen screen = new Screen();
 
     private final Timer ticker = new Timer();
+    private boolean started;
+    private final Command exit = new Command("Exit", Command.EXIT, 1);
 
     public void startApp() {
         Display.getDisplay(this).setCurrent(screen);
+        if (started) return;
+        started = true;
+        screen.addCommand(exit);
+        screen.setCommandListener(this);
         /*
          * The spinner, on a timer rather than on itself.
          *
@@ -70,6 +80,10 @@ public class AudioTest extends MIDlet implements Runnable {
 
     public void pauseApp() { }
 
+    public void commandAction(Command c, Displayable d) {
+        if (c == exit) { destroyApp(true); notifyDestroyed(); }
+    }
+
     public void destroyApp(boolean unconditional) {
         ticker.cancel();
     }
@@ -82,8 +96,9 @@ public class AudioTest extends MIDlet implements Runnable {
             stopAndRestart();
             twentyPlayers();
             tones();
+            toneSequence();
         } catch (Throwable t) {
-            screen.add("!! " + t);
+            screen.fail("!! " + t);
         }
         screen.add("");
         screen.add(screen.failures == 0 ? "ALL PASS" : (screen.failures + " FAILED"));
@@ -267,6 +282,28 @@ public class AudioTest extends MIDlet implements Runnable {
 
     /* -------------------------------------------------------------- helpers */
 
+    private void toneSequence() {
+        screen.step("ToneControl sequence");
+        Player p = null;
+        try {
+            p = Manager.createPlayer(Manager.TONE_DEVICE_LOCATOR);
+            p.realize();
+            ToneControl control = (ToneControl)p.getControl("ToneControl");
+            if (control == null) throw new Exception("no ToneControl");
+            control.setSequence(new byte[] {
+                ToneControl.VERSION, 1, ToneControl.TEMPO, 30,
+                60, 16, 64, 16, 67, 16
+            });
+            Waiter w = new Waiter();
+            p.addPlayerListener(w);
+            p.prefetch();
+            p.start();
+            if (w.await(1, EOM_TIMEOUT)) screen.pass();
+            else screen.fail("no tone END_OF_MEDIA");
+        } catch (Throwable t) { screen.fail(t.toString()); }
+        finally { if (p != null) p.close(); }
+    }
+
     private static class Waiter implements PlayerListener {
         int count;
 
@@ -293,8 +330,9 @@ public class AudioTest extends MIDlet implements Runnable {
     }
 
     private class Screen extends Canvas {
-        private final String[] lines = new String[24];
+        private final String[] lines = new String[64];
         private int n;
+        private int scroll, rows;
         int spin;
         /*
          * Which line the current step is on. Not "the last line": a step may add notes
@@ -305,7 +343,7 @@ public class AudioTest extends MIDlet implements Runnable {
         int  failures;
         boolean done;
 
-        void add(String s) {
+        synchronized void add(String s) {
             if (n < lines.length) {
                 lines[n++] = s;
             }
@@ -329,7 +367,7 @@ public class AudioTest extends MIDlet implements Runnable {
             add("   " + why);
         }
 
-        private void mark(String prefix, String extra) {
+        private synchronized void mark(String prefix, String extra) {
             if (stepLine >= 0) {
                 lines[stepLine] = prefix + lines[stepLine]
                                 + (extra != null ? " (" + extra + ")" : "");
@@ -338,23 +376,53 @@ public class AudioTest extends MIDlet implements Runnable {
             repaint();
         }
 
-        protected void paint(Graphics g) {
+        protected void keyPressed(int code) {
+            if (code == KEY_NUM0) {
+                destroyApp(true);
+                notifyDestroyed();
+                return;
+            }
+            int action = 0;
+            try { action = getGameAction(code); } catch (IllegalArgumentException ignored) { }
+            if (code == KEY_NUM2 || action == UP) scroll = Math.max(0, scroll - 3);
+            if (code == KEY_NUM8 || action == DOWN) scroll = Math.min(Math.max(0, rows - 1), scroll + 3);
+            repaint();
+        }
+
+        protected synchronized void paint(Graphics g) {
             Font f = Font.getFont(Font.FACE_SYSTEM, Font.STYLE_PLAIN, Font.SIZE_SMALL);
             int h = f.getHeight();
-            int y = 0;
+            int y = 2 * h, row = 0;
 
             g.setColor(0xffffff);
             g.fillRect(0, 0, getWidth(), getHeight());
             g.setFont(f);
+            g.setColor(0x000000);
+            g.drawString(done ? (failures == 0 ? "API ALL PASS" : failures + " FAILED") : "API running...",
+                         1, 0, Graphics.TOP | Graphics.LEFT);
+            g.drawString("Up/Down: scroll", 1, h, Graphics.TOP | Graphics.LEFT);
             for (int i = 0; i < n; i++) {
                 if (lines[i] == null) {
                     continue;
                 }
                 g.setColor(lines[i].startsWith("NG") || lines[i].startsWith("!!")
                            ? 0xcc0000 : 0x000000);
-                g.drawString(lines[i], 1, y, Graphics.TOP | Graphics.LEFT);
-                y += h;
+                // microMIDP: wrap and scroll so failures remain readable on 176x220.
+                String text = lines[i];
+                int start = 0;
+                do {
+                    int end = start;
+                    while (end < text.length() &&
+                           f.substringWidth(text, start, end - start + 1) <= getWidth() - 4) end++;
+                    if (end == start && end < text.length()) end++;
+                    if (row++ >= scroll && y + h <= getHeight()) {
+                        g.drawString(text.substring(start, end), 1, y, Graphics.TOP | Graphics.LEFT);
+                        y += h;
+                    }
+                    start = end;
+                } while (start < text.length());
             }
+            rows = row;
             /* Moving while the test is running, still while it is not. A step that waits
              * for an event that never comes is otherwise indistinguishable from a crash. */
             g.setColor(0x0000cc);

@@ -115,6 +115,21 @@ for v in VKVM_PANEL_W VKVM_PANEL_H VKVM_PANEL_COL_OFFSET VKVM_PANEL_ROW_OFFSET; 
 done
 
 #
+# Which source this image is built from, spelled the way the RP2350 build spells it
+# (targets/rp2350/CMakeLists.txt): the short hash, and -dirty for edited sources.
+#
+# Worked out here rather than in CMake because CMake runs inside the container, and in a
+# git worktree -- which is how scripts/package-release.sh builds -- the repository's
+# metadata lives outside the mount, so git in there cannot answer. It is a -D option, so
+# it is left out of the target signature below: a new commit rebuilds main.c, not the lot.
+#
+BUILD_REV=$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)
+if [ "$BUILD_REV" != unknown ] && [ -n "$(git -C "$ROOT" status --porcelain 2>/dev/null)" ]; then
+    BUILD_REV="$BUILD_REV-dirty"
+fi
+FORCE="$FORCE -DVKVM_BUILD_REV=$BUILD_REV"
+
+#
 # WHEN THE ESP-IDF TARGET HAS TO BE SET AGAIN, AND WHEN IT MUST NOT BE.
 #
 # sdkconfig is generated from the defaults ONLY when it does not exist, so one left over
@@ -151,6 +166,10 @@ else
     rm -f "$IDF_DIR/sdkconfig"
 fi
 JDK8="${JDK8:-/usr/lib/jvm/adoptopenjdk-8-hotspot-arm64}"
+# The container gets this directory at the same path, whatever it is. It used to get
+# /usr/lib/jvm, which is where the JDK lives on one machine; on a CI runner it is under
+# /opt/hostedtoolcache and the container reported javac "not found".
+JDK8=$(cd "$JDK8" && pwd -P)
 PM="$ROOT"
 IMAGE="${IDF_IMAGE:-espressif/idf:release-v5.3}"
 
@@ -182,18 +201,40 @@ vkvm_flag_guard "$PM/build-pcsl-esp32s3" "esp32s3 xtensa-esp32s3-elf- -mlongcall
 vkvm_flag_guard "$CLDC_BUILD" "esp32s3 xtensa-esp32s3-elf- -mlongcalls jsr135=on"
 vkvm_flag_guard "$MIDP_BUILD" "esp32s3 xtensa-esp32s3-elf- -mlongcalls jsr135=on"
 
-ARMHF_MOUNTS=(
-    -v /usr/arm-linux-gnueabihf:/usr/arm-linux-gnueabihf:ro
-    -v /usr/lib/arm-linux-gnueabihf:/usr/lib/arm-linux-gnueabihf:ro
-    -v /lib/ld-linux-armhf.so.3:/lib/ld-linux-armhf.so.3:ro
-)
+#
+# The CLDC generators are 32-bit host programs, and parts of the target build run them
+# inside the container. On an aarch64 host they are armhf (arm-linux-gnueabihf-); on an
+# x86-64 host they are i386, built with -m32 (gcc-multilib), which javacall_esp32s3.cfg
+# selects the way javacall_rp2350.cfg does. Either way the container needs the host's
+# 32-bit runtime, so it is mounted in. HOST_GCC_PREFIX overrides the choice, as it does
+# for scripts/build-phoneme-rp2350.sh.
+#
+case "$(uname -m)" in
+    x86_64|i[3-6]86)
+        HOST_GCC_PREFIX="${HOST_GCC_PREFIX-}"
+        HOST_ROMGEN_ARCH=()
+        ARMHF_MOUNTS=(
+            -v /usr/lib32:/usr/lib32:ro
+            -v /lib/ld-linux.so.2:/lib/ld-linux.so.2:ro
+        )
+        ;;
+    *)
+        HOST_GCC_PREFIX="${HOST_GCC_PREFIX-arm-linux-gnueabihf-}"
+        HOST_ROMGEN_ARCH=(target_arch=aarch64)
+        ARMHF_MOUNTS=(
+            -v /usr/arm-linux-gnueabihf:/usr/arm-linux-gnueabihf:ro
+            -v /usr/lib/arm-linux-gnueabihf:/usr/lib/arm-linux-gnueabihf:ro
+            -v /lib/ld-linux-armhf.so.3:/lib/ld-linux-armhf.so.3:ro
+        )
+        ;;
+esac
 
 esp() {
     mkdir -p "$CLDC_BUILD" "$MIDP_BUILD"
     docker run --rm "${VKVM_DOCKER_ASLR_FLAGS[@]}" \
         -v "$ROOT:/work" \
         -v "$CLDC_BUILD:$CLDC_BUILD" -v "$MIDP_BUILD:$MIDP_BUILD" \
-        -v /usr/lib/jvm:/usr/lib/jvm:ro \
+        -v "$JDK8:$JDK8:ro" \
         "${ARMHF_MOUNTS[@]}" \
         -u "$(id -u):$(id -g)" -e HOME=/tmp \
         -e JDK_DIR="$JDK8" \
@@ -256,8 +297,8 @@ echo "=== 3/4 CLDC: host generators, then the Xtensa target ==="
   JVMWorkSpace="$PM/cldc" JVMBuildSpace="$CLDC_BUILD" \
   PCSL_OUTPUT_DIR="$PM/build-pcsl-esp32s3" \
   JAVACALL_OUTPUT_DIR="$PM/build-javacall-esp32s3" JDK_DIR="$JDK8" \
-  make romgen ENABLE_PCSL=true NO_STATIC_LINK=true target_arch=aarch64 \
-       GCC_PREFIX=arm-linux-gnueabihf- >/dev/null )
+  make romgen ENABLE_PCSL=true NO_STATIC_LINK=true "${HOST_ROMGEN_ARCH[@]}" \
+       GCC_PREFIX="$HOST_GCC_PREFIX" >/dev/null )
 
 mkdir -p "$CLDC_BUILD/javacall_esp32s3/dist/bin" "$CLDC_BUILD/javacall_esp32s3/dist/lib"
 cp "$("$ROOT/scripts/build-host-preverifier.sh")" \
@@ -337,6 +378,17 @@ cp "$MIDP_BUILD/bin/xtensa/jwc_properties.ini" "$ROOT/targets/esp32s3/storage/li
 # "Only when absent" shipped a stale jar: the file survived a rebuild of the thing that
 # produced it, and the image went out with a MIDlet nobody had built.
 #
+#
+# VKVM_STOP_AFTER_STACK=1 stops here, with the libraries built and no application.
+# scripts/build-content.sh needs this stack's class libraries and this script's last step
+# needs the content, so a clean build from nothing runs this, then the content, then this
+# again (which is incremental up to here).
+#
+if [ -n "${VKVM_STOP_AFTER_STACK:-}" ]; then
+    echo "stack built; stopping before the application (VKVM_STOP_AFTER_STACK)"
+    exit 0
+fi
+
 STAGE="$ROOT/targets/esp32s3/storage"
 if [ ! -f "$ROOT/out/apps.txt" ]; then
     echo "no content -- run scripts/build-content.sh first" >&2

@@ -321,6 +321,13 @@ int main(int argc, char *main_argv[]) {
     HANDLE hJavaThread;
     char** argv = main_argv;
 
+    /* Test controllers consume diagnostics while the child is running. Keep
+       the opt-in stream unbuffered without changing normal VM behaviour. */
+    if (getenv("MICROMIDP_TEST_DIR") != NULL) {
+        setvbuf(stdout, NULL, _IONBF, 0);
+        setvbuf(stderr, NULL, _IONBF, 0);
+    }
+
     _phonenum = getenv("JSR_120_PHONE_NUMBER");
     _phonenum = _phonenum ? _phonenum : "5550000";
 
@@ -400,6 +407,13 @@ int main(int argc, char *main_argv[]) {
     }
 #endif
 
+    /* The Java thread can finish immediately. Create its completion event
+       before starting it so ThreadProc never signals a null handle. */
+    lifecycle_shutdown_event = CreateEvent(NULL,FALSE,FALSE,NULL);
+    if (lifecycle_shutdown_event == NULL) {
+        return -1;
+    }
+
     hJavaThread = CreateThread(
                       NULL,              // default security attributes
                       0,                 // use default stack size
@@ -408,8 +422,6 @@ int main(int argc, char *main_argv[]) {
                       0,                 // use default creation flags
                       &dwJavaThreadId);   // returns the thread identifier
 
-
-    lifecycle_shutdown_event = CreateEvent(NULL,FALSE,FALSE,NULL);
 
     if (mainArgumentsHandle(argc, argv) == JAVACALL_FAIL) {
         return -1;

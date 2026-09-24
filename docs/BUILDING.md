@@ -1,5 +1,8 @@
 # ファームウェアをビルドする
 
+配布ゲームと診断用JARの選択、入力・画面・音声・RMSの期待結果は
+[診断MIDletの手順](DIAGNOSTICS.md)を参照してください。
+
 ### 必要なもの
 
 - **JDK 8**（MIDP のソースは `-source 1.3 -target 1.1` を要求し、通すのは javac 8 だけ）
@@ -28,7 +31,7 @@ romgen がそのモデルごとヒープイメージを組み立てるからで�
 |---|---|
 | RP2350 | `arm-none-eabi-gcc`、CMake 3.17+、[Pico SDK](https://github.com/raspberrypi/pico-sdk) |
 | Linux スタック（libretro からも利用） | ARM64: armhf 用 GCC/G++、x86_64: `gcc-multilib`・`g++-multilib` |
-| PS Vita | VitaSDK（docker イメージ `vitasdk-devcontainer`） |
+| PS Vita | VitaSDK（docker イメージ `vitasdk/vitasdk:2026.08-20260919`。公式・日付で固定） |
 | ESP32-S3 | ESP-IDF v5.3（docker イメージ `espressif/idf:release-v5.3`） |
 
 ### ツリーを移動しても、手で消す必要はありません
@@ -60,14 +63,14 @@ JDK8=/path/to/jdk8 scripts/build-phoneme-rp2350.sh
 # 2. littlefs を取得（RP2350 のみ）
 git clone https://github.com/littlefs-project/littlefs vendor/littlefs
 
-# 3. ファームウェア本体
+# 3. ファームウェア本体（既定は Pico 2。他の基板は VKVM_BOARD=<名前>）
 export PICO_SDK_PATH=/path/to/pico-sdk
 scripts/build-rp2350.sh
 
-# 4. デモ MIDlet -> out/starraid.jar
+# 4. デモ MIDlet -> out/planetjump.jar ほか
 JDK8=/path/to/jdk8 scripts/build-content.sh
 
-# 5. ファームウェアと MIDlet を 1 つの .uf2 に -> out/micromidp-rp2350.uf2
+# 5. ファームウェアと MIDlet を 1 つの .uf2 に -> out/micromidp-pico2.uf2
 scripts/make-rp2350-image.sh
 
 # 6. BOOTSEL を押しながら USB 接続、現れるドライブにコピー
