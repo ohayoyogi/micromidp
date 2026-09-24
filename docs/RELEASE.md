@@ -8,8 +8,10 @@
 | `pico2` | Raspberry Pi Pico 2、ILI9341、音声なし、単体 MIDlet（PlanetJump） | `scripts/package-release.sh pico2`（Linux） |
 | `windows-x86` | Win32 の `runMidlet.exe`、240×320、PlanetJump と Hello・診断 MIDlet（Text、Size、RMS）をインストール済み | `scripts/package-release-windows.ps1`（Windows） |
 | `esp32s3-nano` | **検証用のみ（配布しない）**。ESP32-S3-Nano、ILI9341、240×320、音声、AMS | `scripts/package-release.sh esp32s3-nano`（Linux、Docker） |
+| `linux-sbc` | Raspberry Pi 4 / Pi 2 の 32bit RetroArch 用 libretro コア（ARMv7 hard-float）と system データ | `scripts/package-release.sh linux-sbc`（ARM Linux、または x86-64 と qemu-user） |
 
 出力は `out/release/` に置かれます（`esp32s3-nano` だけは `out/verify/`）。
+`linux-sbc` は実行権限を保つため `.tar.gz` です。
 
 | ファイル | 内容 |
 |---|---|
@@ -27,7 +29,7 @@
 |---|---|
 | Actions 画面からの手動実行 | 両方のパッケージを作り、Artifact に置く |
 | パッケージ関連ファイルを変えたブランチへの push | 同上 |
-| `v*` タグの push | 同上に加え、pico2 と windows-x86 を添付した GitHub Release を**下書き**で作る |
+| `v*` タグの push | 同上に加え、pico2・linux-sbc・windows-x86 を添付した GitHub Release を**下書き**で作る |
 
 Release の公開は人が行います（[#69](https://github.com/ohayoyogi/micromidp/issues/69)）。
 PlanetJump の jar は Linux のジョブで 1 回だけ作り、同じものを Windows 版にも入れます。
@@ -109,6 +111,49 @@ pico2 と同じく、worktree から作り、実効値（ボード、パネル�
 
 zip には、書き込み用の単一イメージ（アドレス 0x0）、同梱の jar、MANIFEST、SHA256SUMS、README（検証用である旨）、
 SOURCE、LICENSES（micromidp、phoneME、ESP-IDF の LICENSE と COPYRIGHT）が入ります。
+
+## linux-sbc
+
+```sh
+JDK8=/path/to/jdk8 scripts/package-release.sh linux-sbc
+```
+
+**ビルドは `docker/linux-sbc-build`（Debian 12、glibc 2.36）のコンテナの中で行います。**
+スクリプトがイメージを作り、自分自身をその中で実行し直すので、必要なのは Docker と JDK 8 です。
+コアは共有オブジェクトで、Pi の C ライブラリにあるシンボルの版しか使えません。
+対象は Raspberry Pi OS trixie（現行、glibc 2.41）と bookworm（Legacy、2.36）で、それより新しい環境でリンクすると
+Pi で読み込めなくなります（Ubuntu 24.04 でビルドしたコアは `GLIBC_2.38` を要求していました）。
+
+ビルド中に armhf の生成ツールを実行するので、ホストは armhf を実行できる必要があります。
+AArch32 を実行できる aarch64 ホストならそのまま動き、x86-64 では qemu-user-static（binfmt）が要ります（CI はこの形）。導入手順と実機での確認は [Linux SBC](LINUX-SBC.md) にあります。
+
+### このスクリプトが保証すること
+
+- pico2 と同じく、worktree から全体をビルドします。
+- **コアの ELF を構成と照合します**: ELF32、ARM、共有オブジェクト（DYN）、`Tag_CPU_arch: v7`、`Tag_ABI_VFP_args: VFP registers`。
+  ARM64・ARMv6・静的アーカイブが混ざると止まります。
+- **glibc の版を検査します**: コアと `test_frontend_dynamic` が要求する `GLIBC_*` の最大が 2.36 を超えると止まります。
+  ビルドしたホストでの動作確認では、この不一致は分かりません（ホストには新しい glibc があるため）。
+- **配布物に入れたコアを、配布物の中から dlopen して動かします。** 別の場所に置いた配布物で、
+  配布物の tools フォルダにある `test_frontend_dynamic` が PlanetJump を最大 600 フレーム動かします。
+  合格の条件は、**MIDlet 自身が最初のフレームを描いたこと**（コアのログ `[micromidp] BOOT ... to the first MIDlet frame`）、
+  エラーレベルのログが無いこと、「MIDlet が終了した」ログが無いことです。
+  画面が変化しているだけでは合格にしません。コアは失敗した状態でも、動くロード画面を描き続けるためです。
+- **判定そのものも毎回検査します。** system データを消した配布物と、jar を途中で切った配布物を同じ判定に通し、
+  どちらかが合格したら止まります（判定が壊れていれば、壊れた配布物も通ってしまうため）。
+  結果は `MANIFEST.txt` の `smoke.*` に残ります。**実機（HDMI・USB 入力・実出音）の確認ではありません。**
+
+### 配布物の中身
+
+| ファイル | 内容 |
+|---|---|
+| `cores/micromidp_libretro.so` | コア |
+| `info/micromidp_libretro.info` | RetroArch のコア情報 |
+| `system/micromidp/` | MIDP のデータ（`lib/`、`appdb/`、`jwc_properties.ini`、`manager.jad`） |
+| `samples/` | PlanetJump、StarRaid、ManyBalls、Text、Size、RMS、AudioTest、Bench |
+| `test_frontend_dynamic`（配布物の tools フォルダ） | RetroArch を使わずにコアを動かす確認用 |
+| `run.sh` | 同梱のコアと system データを指定して RetroArch を起動する |
+| `MANIFEST.txt`、`SHA256SUMS`、`README.txt`、`SOURCE.txt`、`LICENSES/` | ほかの構成と同じ役割（README の雛形は `scripts/release/README-linux-sbc.txt`） |
 
 ## windows-x86
 

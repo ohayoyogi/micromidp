@@ -25,7 +25,9 @@ __pycache__/
 /tools/*/build/
 /targets/libretro/obj/
 /targets/libretro/*.a
+/targets/libretro/*.so
 /targets/libretro/test_frontend_pme
+/targets/libretro/test_frontend_dynamic
 # The frame the test frontend dumps with VITAKVM_DUMP. A run's output, not a fixture --
 # one was committed by accident and sat in the repository at 228KB.
 /targets/libretro/frame.ppm

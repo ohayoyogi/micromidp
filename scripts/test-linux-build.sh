@@ -25,7 +25,7 @@ expect "$x86" RUNNER_CPU i386
 expect "$x86" RUNNER_CFLAGS -m32
 expect "$x86" CROSS_PREFIX ''
 expect "$x86" LINUX_OUT "$ROOT/build/linux/i386"
-for host in aarch64 arm64 armv7l; do
+for host in aarch64 arm64; do
     arm=$(config LINUX_HOST_ARCH="$host")
     expect "$arm" LINUX_ARCH armhf
     expect "$arm" RUNNER_CPU arm
@@ -33,6 +33,19 @@ for host in aarch64 arm64 armv7l; do
     expect "$arm" CROSS_PREFIX arm-linux-gnueabihf-
     expect "$arm" LINUX_OUT "$ROOT/build/linux/armhf"
 done
+for host in armv7l armv8l; do
+    arm=$(config LINUX_HOST_ARCH="$host")
+    expect "$arm" LINUX_ARCH armhf
+    expect "$arm" RUNNER_CPU arm
+    expect "$arm" RUNNER_CFLAGS ''
+    expect "$arm" CROSS_PREFIX ''
+    expect "$arm" LINUX_OUT "$ROOT/build/linux/armhf"
+done
+# The CPU floor is left to the compiler unless the caller sets one (#93 builds ARMv6 this way).
+v7='-march=armv7-a -mfpu=vfpv3-d16 -mfloat-abi=hard'
+expect "$(config LINUX_HOST_ARCH=aarch64 LINUX_ARMHF_CFLAGS="$v7")" RUNNER_CFLAGS "$v7"
+expect "$(env LINUX_ARMHF_CFLAGS="$v7" make --no-print-directory -s -f "$ROOT/scripts/lib/linux-config.mk" \
+          ROOT="$ROOT" LINUX_HOST_ARCH=aarch64 print-linux-config)" RUNNER_CFLAGS "$v7"
 expect "$(config RUNNER_ARCH=armhf CROSS_PREFIX=)" CROSS_PREFIX ''
 expect "$(config RUNNER_ARCH=i386 CROSS_PREFIX=/opt/test/bin/)" CROSS_PREFIX /opt/test/bin/
 # GitHub Actions exports its host as RUNNER_ARCH=X64/ARM64. It must not override this
@@ -141,6 +154,36 @@ done
 grep -E 'gcc .* -m32 .* -DVITAKVM_STATIC_CORE' "$TEST_DIR/i386.make" >/dev/null
 if grep -q -- '-m32' "$TEST_DIR/armhf.make"; then
     echo 'i386 ABI flags leaked into armhf' >&2; exit 1
+fi
+if grep -q -- '-march=armv7-a' "$TEST_DIR/armhf.make"; then
+    echo 'an ARMv7 floor reached a build that did not ask for one' >&2; exit 1
+fi
+make --no-print-directory -n -C "$ROOT/targets/libretro" frontend \
+    RUNNER_ARCH=armhf LINUX_ARMHF_CFLAGS="$v7" LINUX_BUILD_ROOT="$TEST_DIR/build" \
+    LIBRETRO_BUILD_ROOT="$TEST_DIR/adapter" > "$TEST_DIR/armhf-v7.make"
+grep -q -- "$v7" "$TEST_DIR/armhf-v7.make"
+
+# Shared/PIC output is isolated and the verification frontend uses dlopen rather than
+# accidentally linking the core into itself.
+mkdir -p "$TEST_DIR/build/armhf-pic/cldc/javacall_c_linux/dist/include" \
+    "$TEST_DIR/build/armhf-pic/midp/bin/arm" \
+    "$TEST_DIR/build/armhf-pic/javacall/lib" \
+    "$TEST_DIR/build/armhf-pic/pcsl/javacall_arm/lib"
+touch "$TEST_DIR/build/armhf-pic/cldc/javacall_c_linux/dist/include/jvmconfig.h" \
+    "$TEST_DIR/build/armhf-pic/midp/bin/arm/libjvm.a" \
+    "$TEST_DIR/build/armhf-pic/javacall/lib/libjavacall.a"
+for lib in file memory network print string escfilenames; do
+    touch "$TEST_DIR/build/armhf-pic/pcsl/javacall_arm/lib/libpcsl_$lib.a"
+done
+make --no-print-directory -n -C "$ROOT/targets/libretro" dynamic-frontend \
+    RUNNER_ARCH=armhf LINUX_HOST_ARCH=aarch64 LINUX_PIC=1 SHARED=1 \
+    LINUX_BUILD_ROOT="$TEST_DIR/build" LIBRETRO_BUILD_ROOT="$TEST_DIR/adapter" \
+    > "$TEST_DIR/armhf-shared.make"
+grep -Fq "$TEST_DIR/adapter/armhf-pic/micromidp_libretro.so" "$TEST_DIR/armhf-shared.make"
+grep -Fq "$TEST_DIR/adapter/armhf-pic/test_frontend_dynamic" "$TEST_DIR/armhf-shared.make"
+grep -q -- '-ldl' "$TEST_DIR/armhf-shared.make"
+if grep -q -- 'DVITAKVM_STATIC_CORE' "$TEST_DIR/armhf-shared.make"; then
+    echo 'dynamic frontend was built in static mode' >&2; exit 1
 fi
 printf '%s\n' custom- > "$TEST_DIR/build/i386/compiler-prefix"
 toolchain=$(make --no-print-directory -s -C "$ROOT/targets/libretro" print-config \

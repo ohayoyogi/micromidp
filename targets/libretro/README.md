@@ -46,17 +46,14 @@ MIDlet に `KEYS 4 LAST 53` として届く（53 = `JAVACALL_KEY_5`）。
 native を短く保ち、**戻らない native があると stop-the-world GC が止まる**問題を
 避けて回る必要がある。**こちらが上手いのではなく、下の VM が違う形を許している。**
 
-## 静的ライブラリであること
+## 静的コアと共有コア
 
-`.so` ではなく `.a` を作る。**これは近道ではなく本番の形**:
-**Vita のコアは常に静的**（dlopen が無いので RetroArch がコアを 1 つだけ自分のバイナリに
-リンクし、コアごとに vpk を出す）。デスクトップの検証も同じ形にしてあるのは、
-**MIDP / CLDC / pcsl が `-fPIC` 無しで建っている**ため — 共有オブジェクトに畳むには
-4 つのプロジェクトを別のフラグで建て直すことになり、**実機が決してやらない構成**を
-テストするために払う対価としては高すぎる。
+Vitaはdlopenが無いため、RetroArch本体へ`.a`を静的リンクします。LinuxのRetroArchは
+`.so`をdlopenするため、phoneME、MIDP、CLDC、PCSLを含む全スタックを`-fPIC`付きで別出力へ
+ビルドします。Pi 2 / Pi 4向けはこの共有コアが本番の形です。
 
-検証用フロントエンドは `test/test_frontend.c` を `-DVITAKVM_STATIC_CORE` で
-建てたもの。**dlopen 版と同じコマンドラインで動く**（`argv[1]` は受け取って捨てる）。
+`frontend`はVita相当の静的リンクを、`dynamic-frontend`はLinux RetroArch相当のdlopenを
+検証します。
 
 ## 建てかた
 
@@ -66,10 +63,15 @@ Linux では、まず libretro に依存しない [Linux 用 phoneME スタッ�
 ```sh
 JDK8=/path/to/jdk8 scripts/build-phoneme-linux.sh
 make -C targets/libretro frontend
+
+# Linux RetroArch用
+JDK8=/path/to/jdk8 LINUX_PIC=1 scripts/build-phoneme-linux.sh
+LINUX_PIC=1 SHARED=1 make -C targets/libretro dynamic-frontend
 ```
 
-共通スタックは **`build/linux/<arch>/`**、この接続層の
+共通スタックは **`build/linux/<arch>/`**、PIC版は **`build/linux/<arch>-pic/`**、接続層の
 `micromidp_libretro.a`・`test_frontend_pme`・`obj/` は **`build/libretro/<arch>/`** に生成します。
+共有コアとdlopenフロントエンドは **`build/libretro/<arch>-pic/`** に生成します。
 `<arch>` は `i386` または `armhf`。スクリプトと make は同じ設定表を読みます。
 出力先を分けて変更する場合は、両方に同じ `LINUX_BUILD_ROOT` を渡し、
 make には接続層の `LIBRETRO_BUILD_ROOT` も指定してください。旧変数だけの指定も互換対応しています。
@@ -281,11 +283,11 @@ brk アリーナしか数えず、**プールとヒープは mmap に載るの�
 
 | | |
 |---|---|
-| 音 | JSR-135 はスタブ。無音を送るだけ |
 | セーブステート | VM のスナップショットは無い |
 | `retro_reset` | MIDP は同じ VM でスイートを再起動できない |
-| コアオプション | 画面サイズもヒープも固定 |
-| 音 | JSR-135 はスタブ |
+
+音声はJSR-135のトーン／MIDIを内蔵合成器で44.1kHz stereoのlibretroコールバックへ渡します。
+General MIDI音源の再現ではなく、矩形波・三角波・ノイズによる簡易合成です。
 
 ## デスクトップでの再現（armhf / i386）
 

@@ -23,6 +23,7 @@ KDDI/EZplus（`.kjx`）とDoJaは未対応です。音声の対応範囲・ネ�
 | やりたいこと | 入口 | 得られる結果 |
 |---|---|---|
 | PCで画面を見て操作する | **[Windowsで試す](docs/WINDOWS.md)** | Hello MIDletの表示とキー入力 |
+| Raspberry Pi 4 / Pi 2で試す | **[Linux SBC](docs/LINUX-SBC.md)** | 32-bit RetroArch用のコアと導入手順（実機は未確認） |
 | Linuxで起動・描画を検証する | [Linuxスタック](docs/LINUX.md) → [検証フロントエンド](targets/libretro/README.md) | ヘッドレス実行。対話操作とは別 |
 | 何を買えばいいか知る | **[部品表](docs/PARTS.md)** | 段ごとの部品、代替できるモジュール、買ってはいけないもの |
 | マイコンで動かす | **[基板を選んでセットアップ](docs/SETUP.md)** | 配線・ビルド・書き込み |

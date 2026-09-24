@@ -42,7 +42,10 @@ else ifeq ($(platform),unix)
   # Only the adapter/runner belongs here. The shared stack lives in LINUX_OUT.
   LIBRETRO_BUILD_ROOT ?= $(abspath $(ROOT)/build/libretro)
   LIBRETRO_BUILD_BASE := $(if $(filter /%,$(LIBRETRO_BUILD_ROOT)),$(LIBRETRO_BUILD_ROOT),$(ROOT)/$(LIBRETRO_BUILD_ROOT))
-  LIBRETRO_OUT := $(abspath $(LIBRETRO_BUILD_BASE)/$(LINUX_ARCH))
+  # PIC and non-PIC adapter objects must not overwrite each other. The stack already uses
+  # the same suffix; carrying it through here also lets a release contain both the static
+  # verification core and the dlopen-able RetroArch core.
+  LIBRETRO_OUT := $(abspath $(LIBRETRO_BUILD_BASE)/$(LINUX_ARCH)$(LINUX_OUT_SUFFIX))
   #
   # A shared object when asked for one, because a desktop RetroArch dlopen()s its cores.
   # The static archive stays the default: the Vita needs it, and it is what the
@@ -60,6 +63,7 @@ else
   TARGET    := $(LIBRETRO_OUT)/micromidp_libretro.a
 endif
   FRONTEND  := $(LIBRETRO_OUT)/test_frontend_pme
+  DYNAMIC_FRONTEND := $(LIBRETRO_OUT)/test_frontend_dynamic
   OBJ_DIR   := $(LIBRETRO_OUT)/obj
   JC_OUT    := $(JAVACALL_OUTPUT_DIR)
   PCSL_OUT  := $(PCSL_OUTPUT_DIR)/javacall_$(RUNNER_CPU)
@@ -144,7 +148,11 @@ else
 # The old names are compatibility links, refreshed on every explicit invocation.
 # The actual archives/binaries are never shared between architectures.
 all: $(TARGET)
+ifeq ($(SHARED),1)
+	ln -sfnT $(TARGET) micromidp_libretro.so
+else
 	ln -sfnT $(TARGET) micromidp_libretro.a
+endif
 
 ifeq ($(SHARED),1)
 $(TARGET): $(OBJS) $(STACK_LIBS)
@@ -153,8 +161,7 @@ $(TARGET): $(OBJS) $(STACK_LIBS)
 	    echo "  build it with: LINUX_PIC=1 scripts/build-phoneme-linux.sh" >&2; \
 	    exit 1; \
 	fi
-	$(CC) -shared -o $@ $(OBJS) $(LDFLAGS) \
-	    -Wl,--whole-archive -Wl,--no-whole-archive $(LIBS)
+	$(CC) -shared -Wl,--no-undefined -o $@ $(OBJS) $(LDFLAGS) $(LIBS)
 	@echo "built $@ (shared)"
 else
 $(TARGET): $(OBJS)
@@ -169,16 +176,32 @@ endif
 frontend: all $(FRONTEND)
 	ln -sfnT $(FRONTEND) test_frontend_pme
 
+# Exercise the loader path used by desktop RetroArch. Unlike frontend, this binary does
+# not link the core or its stack; it resolves the libretro API from the shared object.
+dynamic-frontend: all $(DYNAMIC_FRONTEND)
+	ln -sfnT $(DYNAMIC_FRONTEND) test_frontend_dynamic
+
 $(FRONTEND): test/test_frontend.c $(TARGET) $(STACK_LIBS) $(FLAGS_STAMP)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -DVITAKVM_STATIC_CORE -o $@ $< $(TARGET) $(LIBS)
 	@bash -c '. "$(ROOT)/scripts/lib/build-guard.sh"; vkvm_check_elf32 "$(PREFIX)" "$(RUNNER_CPU)" "$@"'
 	@echo "built $@"
 
+$(DYNAMIC_FRONTEND): test/test_frontend.c $(TARGET) $(FLAGS_STAMP)
+	@if [ "$(SHARED)" != "1" ]; then \
+	    echo "dynamic-frontend needs SHARED=1 LINUX_PIC=1" >&2; \
+	    exit 1; \
+	fi
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $< -ldl
+	@bash -c '. "$(ROOT)/scripts/lib/build-guard.sh"; vkvm_check_elf32 "$(PREFIX)" "$(RUNNER_CPU)" "$@"'
+	@echo "built $@"
+
 # Never remove another architecture's artifacts or its compatibility links.
 clean:
-	rm -rf $(OBJ_DIR) $(TARGET) $(FRONTEND)
+	rm -rf $(OBJ_DIR) $(TARGET) $(FRONTEND) $(DYNAMIC_FRONTEND)
 	@if [ "$$(readlink micromidp_libretro.a)" = "$(TARGET)" ]; then rm -f micromidp_libretro.a; fi
+	@if [ "$$(readlink micromidp_libretro.so)" = "$(TARGET)" ]; then rm -f micromidp_libretro.so; fi
 	@if [ "$$(readlink test_frontend_pme)" = "$(FRONTEND)" ]; then rm -f test_frontend_pme; fi
+	@if [ "$$(readlink test_frontend_dynamic)" = "$(DYNAMIC_FRONTEND)" ]; then rm -f test_frontend_dynamic; fi
 endif
 
 print-config:
@@ -186,4 +209,4 @@ print-config:
 	    'TARGET=$(TARGET)' 'MIDP_OUT=$(MIDP_OUT)' 'CLDC_DIST=$(CLDC_DIST)' \
 	    'CFLAGS=$(CFLAGS)' 'LDFLAGS=$(LDFLAGS)'
 
-.PHONY: all frontend clean FORCE print-config
+.PHONY: all frontend dynamic-frontend clean FORCE print-config
