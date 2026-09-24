@@ -118,10 +118,10 @@ SOURCE、LICENSES（micromidp、phoneME、ESP-IDF の LICENSE と COPYRIGHT）�
 JDK8=/path/to/jdk8 scripts/package-release.sh linux-sbc
 ```
 
-**ビルドは `docker/linux-sbc-build`（Ubuntu 20.04、glibc 2.31）のコンテナの中で行います。**
+**ビルドは `docker/linux-sbc-build`（Debian 12、glibc 2.36）のコンテナの中で行います。**
 スクリプトがイメージを作り、自分自身をその中で実行し直すので、必要なのは Docker と JDK 8 です。
 コアは共有オブジェクトで、Pi の C ライブラリにあるシンボルの版しか使えません。
-対象で最も古い Raspberry Pi OS bullseye が glibc 2.31 なので、それより新しい環境でリンクすると
+対象は Raspberry Pi OS trixie（現行、glibc 2.41）と bookworm（Legacy、2.36）で、それより新しい環境でリンクすると
 Pi で読み込めなくなります（Ubuntu 24.04 でビルドしたコアは `GLIBC_2.38` を要求していました）。
 
 ビルド中に armhf の生成ツールを実行するので、ホストは armhf を実行できる必要があります。
@@ -132,7 +132,7 @@ AArch32 を実行できる aarch64 ホストならそのまま動き、x86-64 �
 - pico2 と同じく、worktree から全体をビルドします。
 - **コアの ELF を構成と照合します**: ELF32、ARM、共有オブジェクト（DYN）、`Tag_CPU_arch: v7`、`Tag_ABI_VFP_args: VFP registers`。
   ARM64・ARMv6・静的アーカイブが混ざると止まります。
-- **glibc の版を検査します**: コアと `test_frontend_dynamic` が要求する `GLIBC_*` の最大が 2.31 を超えると止まります。
+- **glibc の版を検査します**: コアと `test_frontend_dynamic` が要求する `GLIBC_*` の最大が 2.36 を超えると止まります。
   ビルドしたホストでの動作確認では、この不一致は分かりません（ホストには新しい glibc があるため）。
 - **配布物に入れたコアを、配布物の中から dlopen して動かします。** 別の場所に置いた配布物で、
   配布物の tools フォルダにある `test_frontend_dynamic` が PlanetJump を最大 600 フレーム動かします。

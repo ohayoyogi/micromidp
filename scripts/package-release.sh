@@ -59,7 +59,7 @@ configs:
   pico2          Raspberry Pi Pico 2, ILI9341, 176x220, no audio, PlanetJump   (release)
   esp32s3-nano   Waveshare ESP32-S3-Nano, ILI9341, 240x320, audio, AMS         (verify only)
   linux-sbc      Raspberry Pi 4 / Pi 2, 32-bit RetroArch core (ARMv7 hard-float) (release;
-                 built inside docker/linux-sbc-build, glibc 2.31)
+                 built inside docker/linux-sbc-build, glibc 2.36)
 
 environment:
   JDK8            JDK 8 install (required)
@@ -140,10 +140,11 @@ case "$CONFIG" in
         BUILD_ENV=(RUNNER_ARCH=armhf LINUX_PIC=1 SHARED=1
                    "LINUX_ARMHF_CFLAGS=-march=armv7-a -mfpu=vfpv3-d16 -mfloat-abi=hard"
                    "VKVM_CONTENT_INCLUDE=text.jar size.jar rms.jar audiotest.jar")
-        # The oldest glibc the package must load on: Raspberry Pi OS bullseye (Debian 11).
-        # Bookworm has 2.36. Built against a newer sysroot, the core asked for GLIBC_2.38
-        # (fmod, __isoc23_sscanf) and did not load on either.
-        GLIBC_MAX=2.31
+        # The oldest glibc the package must load on: Raspberry Pi OS bookworm (Debian 12),
+        # which Imager offers as Legacy; the current trixie has 2.41. Built against a newer
+        # sysroot, the core asked for GLIBC_2.38 (fmod, __isoc23_sscanf) and did not load on
+        # bookworm.
+        GLIBC_MAX=2.36
         # What the core must be: one ARMv7 hard-float shared object that a 32-bit RetroArch
         # dlopen()s on Pi 2 and Pi 4 alike -- not ARM64, not ARMv6, not the static archive.
         EXPECT=(
@@ -165,7 +166,7 @@ esac
 JDK8="${JDK8:?set JDK8 to a JDK 8 install}"
 
 #
-# linux-sbc is built inside docker/linux-sbc-build (Ubuntu 20.04, glibc 2.31), whatever
+# linux-sbc is built inside docker/linux-sbc-build (Debian 12, glibc 2.36), whatever
 # the host is: the glibc the cross compiler links against is the oldest one the package can
 # load on, and that has to be the Pi's, not this machine's. So on the host this script only
 # builds the image and runs itself again inside it.
