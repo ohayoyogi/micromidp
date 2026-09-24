@@ -38,15 +38,16 @@ OUT_ROOT="${ARMV6_BUILD_ROOT:-build/armv6}"
 command -v docker >/dev/null 2>&1 || { echo 'docker is required.' >&2; exit 1; }
 
 #
-# Build the image on first use rather than making the reader do it.
+# Build the image every time; docker's layer cache makes an unchanged one take a second.
 #
-# It is not pulled from anywhere: it is balenalib's Raspbian plus a compiler and a JDK, and
-# keeping the recipe in the repository is what makes "which toolchain produced this" answerable.
+# It used to be built only when no image of this name existed, so a Dockerfile change --
+# bullseye to bookworm, say -- never reached anyone who had built it once, and they kept
+# producing binaries for the old userland without a word. The recipe is in the repository
+# precisely so that "which toolchain produced this" is answerable; that only holds if the
+# image in use is the one the recipe describes.
 #
-if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
-    echo "=== building $IMAGE (first run only) ==="
-    docker build -t "$IMAGE" -f "$ROOT/docker/armv6.Dockerfile" "$ROOT/docker"
-fi
+echo "=== image $IMAGE (docker/armv6.Dockerfile) ==="
+docker build -q -t "$IMAGE" -f "$ROOT/docker/armv6.Dockerfile" "$ROOT/docker" >/dev/null
 
 #
 # An arm64 host runs this natively; anything else needs binfmt and will crawl. Say so

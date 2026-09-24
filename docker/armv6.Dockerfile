@@ -20,7 +20,11 @@
 # so this runs at full speed on an arm64 host. On an x86-64 host it needs binfmt/qemu and
 # will be slow; that is a property of the host, not of this file.
 #
-FROM balenalib/raspberry-pi-debian:bullseye
+# BOOKWORM, glibc 2.36: the same floor as the ARMv7 linux-sbc package (#103), which supports
+# Raspberry Pi OS trixie (current) and bookworm (Legacy) and not bullseye, whose support has
+# ended. Raspbian bookworm is still ARMv6: its libc reports Tag_CPU_arch: v6, VFPv2.
+#
+FROM balenalib/raspberry-pi-debian:bookworm
 
 # gawk, not mawk: phoneME's build calls gawk by name (midp/build/common/reldir), and the
 # failure without it is a stream of "gawk: not found" that does not stop the build and
@@ -35,8 +39,8 @@ RUN apt-get update && \
 
 #
 # JDK 8, because MIDP's sources are -source 1.3 -target 1.1 and only javac 8 still accepts
-# those. Raspbian bullseye has no openjdk-8 (buster did, and its archive is EOL -- apt
-# cannot even fetch a Release file for it any more).
+# those. Raspbian has had no openjdk-8 since bullseye (buster did, and its archive is EOL --
+# apt cannot even fetch a Release file for it any more).
 #
 # Its ARCHITECTURE DOES NOT MATTER. javac emits bytecode, so this is a build tool that has
 # to run, not a thing that ends up in the output. Adoptium's arm32 build runs here.
