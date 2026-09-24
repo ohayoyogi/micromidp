@@ -115,6 +115,21 @@ for v in VKVM_PANEL_W VKVM_PANEL_H VKVM_PANEL_COL_OFFSET VKVM_PANEL_ROW_OFFSET; 
 done
 
 #
+# Which source this image is built from, spelled the way the RP2350 build spells it
+# (targets/rp2350/CMakeLists.txt): the short hash, and -dirty for edited sources.
+#
+# Worked out here rather than in CMake because CMake runs inside the container, and in a
+# git worktree -- which is how scripts/package-release.sh builds -- the repository's
+# metadata lives outside the mount, so git in there cannot answer. It is a -D option, so
+# it is left out of the target signature below: a new commit rebuilds main.c, not the lot.
+#
+BUILD_REV=$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)
+if [ "$BUILD_REV" != unknown ] && [ -n "$(git -C "$ROOT" status --porcelain 2>/dev/null)" ]; then
+    BUILD_REV="$BUILD_REV-dirty"
+fi
+FORCE="$FORCE -DVKVM_BUILD_REV=$BUILD_REV"
+
+#
 # WHEN THE ESP-IDF TARGET HAS TO BE SET AGAIN, AND WHEN IT MUST NOT BE.
 #
 # sdkconfig is generated from the defaults ONLY when it does not exist, so one left over
