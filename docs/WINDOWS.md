@@ -4,6 +4,38 @@ phoneMEのWin32フロントエンドをビルドし、Hello MIDletを表示し�
 追加のマイコンは不要です。以下はリポジトリのルートでWindows標準のPowerShell 5.1から実行できます。
 入力・画面・音声・RMSの詳細な診断は[診断手順](DIAGNOSTICS.md)を参照してください。
 
+## ビルドせずに試す（配布パッケージ）
+
+Windows版は、部品を買う前に中身を見るための**補助**です。フロントエンドは上流phoneMEのエミュレータで、
+マイコン版とは文字の見た目などが異なります（[PCと実機の違い](DESKTOP.md)）。
+
+1. **Microsoft Visual C++ 再頒布可能パッケージ（Visual Studio 2015-2022、x86版）** を入れます。
+   64bitのWindowsでもx86版が必要です（https://aka.ms/vs/17/release/vc_redist.x86.exe ）。
+   GPLv2の都合でパッケージには同梱していません（[配布パッケージの作り方](RELEASE.md)）。
+2. [Releases](https://github.com/ohayoyogi/micromidp/releases) の `micromidp-<版>-windows-x86.zip` を、
+   **書き込みができるフォルダ**（例: ドキュメント）に展開します。セーブデータは展開したフォルダの `runtime\` に保存されます。
+3. `micromidp.cmd` をダブルクリックすると PlanetJump が起動します。
+
+ほかの同梱アプリは、コマンドプロンプトで名前を付けて起動します。
+
+```bat
+micromidp.cmd hello
+micromidp.cmd text
+micromidp.cmd size
+micromidp.cmd rms
+micromidp.cmd list
+```
+
+キーは下の「[画面サイズとキー](#画面サイズとキー)」と同じです。VMはインタプリタ（`-int`）で動きます。
+
+| 表示されること | 対処 |
+|---|---|
+| `Missing: VCRUNTIME140.dll` と入手先 | 手順 1 の x86 版を入れる（x64 版だけでは足りない） |
+| `Cannot write to ...\runtime.` | 書き込みができるフォルダ（Program Files の下以外）へ展開し直す |
+| `Unknown application` | `micromidp.cmd list` で名前を確かめる |
+
+以下は、ソースからビルドして動かす手順です。
+
 ## 必要なもの
 
 - Git、Windows PowerShell 5.1（標準搭載）。PowerShell 7も使用可能です。

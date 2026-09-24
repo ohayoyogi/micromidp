@@ -191,14 +191,39 @@ VKVM_AUDIO_TONE=440 JDK8=/path/to/jdk8 scripts/build-phoneme-esp32s3.sh esp32s3-
 
 ## ビルドと書き込み
 
-```sh
-JDK8=/path/to/jdk8 scripts/build-phoneme-esp32s3.sh esp32s3-nano
+### 配布構成（最大構成）と同じイメージを作る
 
-# GMT020-02-7P（2.0" ST7789）なら:
-#   VKVM_PANEL=ST7789 JDK8=... scripts/build-phoneme-esp32s3.sh esp32s3-nano
+**ESP32-S3 版はビルド済みのバイナリを配布しません。** ファームウェアに ESP-IDF（Apache License 2.0）が入り、
+本プロジェクトの GPLv2 と両立しないためです。代わりに、配布構成と同じイメージを 1 つのコマンドで作れます。
+
+```sh
+JDK8=/path/to/jdk8 scripts/package-release.sh esp32s3-nano
 ```
 
-**この 1 本で javacall → pcsl → CLDC → MIDP → アプリまで通ります。**
+- 必要なもの: Docker（ESP-IDF はコンテナで使います）と JDK 8。x86-64 のホストでは gcc-multilib も要ります。
+- 出来るもの: `out/verify/micromidp-<版>-esp32s3-nano.zip`。中の `micromidp-esp32s3-nano.bin` を 0x0 に書き込みます
+  （`esptool.py --chip esp32s3 write_flash 0x0 micromidp-esp32s3-nano.bin`）。
+- 構成: 240x320、アプリ一覧（AMS）、音声あり、12 キーあり。PlanetJump・StarRaid・ManyBalls と診断用の MIDlet が入ります。
+  ビルド後に実効値を読み取って構成と照合し、`MANIFEST.txt` に残します（[配布パッケージの作り方](RELEASE.md)）。
+- 作った zip は検証用です。**再配布しないでください。**
+
+### 設定を変えてビルドする
+
+画面は既定で 240x320 です（`VKVM_SCREEN=176x220` などで変更）。起動は既定で単体 MIDlet、
+アプリ一覧にするなら `VKVM_BOOT_MODE=ams` です。設定は 3 つのコマンドすべてに同じものを付けます。
+
+まっさらなツリーでは 3 段階です。MIDlet のビルドにこのスタックのクラスライブラリが要り、
+アプリにはその MIDlet が要るためです（2 回目以降は最後の 1 本だけで済みます）。
+
+```sh
+VKVM_STOP_AFTER_STACK=1 JDK8=/path/to/jdk8 scripts/build-phoneme-esp32s3.sh esp32s3-nano
+CLDC_BUILD=/tmp/build-cldc-esp32s3 MIDP_BUILD=/tmp/build-midp-esp32s3 JDK8=/path/to/jdk8 scripts/build-content.sh
+JDK8=/path/to/jdk8 scripts/build-phoneme-esp32s3.sh esp32s3-nano
+
+# GMT020-02-7P（2.0" ST7789）なら、3 つとも VKVM_PANEL=ST7789 を付ける
+```
+
+**javacall → pcsl → CLDC → MIDP → アプリまで、この手順で通ります。**
 
 ```sh
 cd targets/esp32s3 && idf.py -p /dev/ttyACM0 flash monitor
