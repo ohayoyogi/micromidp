@@ -39,10 +39,10 @@ PROBES = {
             "panel_hz": "PANEL_BAUD",
         },
     },
-    # No build banner and no VKVM_BUILD_REV on this target; the package names the commit.
     "esp32s3": {
         "targets/esp32s3/main/main.c": {
             "board": "VKVM_BOARD_NAME",
+            "rev": "VKVM_BUILD_REV",
             "canvas_w": "SCREEN_W",
             "canvas_h": "SCREEN_H",
             "heap_kb": "VKVM_HEAP_KB",
