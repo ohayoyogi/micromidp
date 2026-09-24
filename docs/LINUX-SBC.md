@@ -7,7 +7,7 @@ Pi固有の描画コードは持たず、映像・USBキーボード／ゲーム
 
 | 構成 | 状態 |
 |---|---|
-| Pi 4＋32-bit Raspberry Pi OS＋32-bit RetroArch | 基準構成。共通コアのビルド、dlopen、描画、入力コールバック、音声生成、保存先の再利用をARM環境で確認。Pi 4実機のHDMI／USB／実出音は未確認 |
+| Pi 4＋32-bit Raspberry Pi OS（bullseye 以降、glibc 2.31 以上）＋32-bit RetroArch | 基準構成。共通コアのビルド、dlopen、描画、入力コールバック、音声生成、保存先の再利用をARM環境で確認。Pi 4実機のHDMI／USB／実出音は未確認 |
 | Pi 2＋32-bit Raspberry Pi OS＋32-bit RetroArch | Pi 4と同じARMv7成果物を使用。Pi 2実機の性能、HDMI／USB／実出音は未確認 |
 | 64-bit Raspberry Pi OS | 32-bit RetroArchとarmhf依存ライブラリを別途用意した場合のみ候補。初回の基準構成ではない |
 | 初代Pi／初代Zero | ARMv6なので対象外。このパッケージは起動しない |
@@ -20,7 +20,7 @@ Pi固有の描画コードは持たず、映像・USBキーボード／ゲーム
 
 実行だけならJDK、コンパイラ、ソースツリーは不要です。必要なのは次のものです。
 
-- 32-bit ARMユーザーランド
+- 32-bit ARMユーザーランド（glibc 2.31 以上。32-bit Raspberry Pi OS なら bullseye か bookworm）
 - 32-bit ARM版RetroArch
 - `micromidp-<version>-linux-sbc.tar.gz`（Release に添付）
 
@@ -67,15 +67,19 @@ Linuxでは`arm-linux-gnueabihf-gcc`／`g++`とarmhfローダーを使います�
 JDK8=/path/to/jdk8 scripts/package-release.sh linux-sbc
 ```
 
+ビルドは Docker の Ubuntu 20.04（glibc 2.31）の中で行います。それより新しい環境でリンクしたコアは、
+古い Raspberry Pi OS で読み込めないためです。
+
 ほかの配布物と同じく、指定したコミットの worktree から全体をビルドします（[配布パッケージの作り方](RELEASE.md)）。
 
 1. 全phoneMEスタックを`-fPIC`付きarmhfとしてビルド
 2. RetroArchが`dlopen`する共有コアと動的検証フロントエンドをビルド
 3. PlanetJump・StarRaid・ManyBalls、診断用MIDlet（Text・Size・RMS・AudioTest）、Benchをビルド
 4. コアが ELF32 / ARM / 共有オブジェクト / ARMv7 / hard-float であることを検査
-5. 同梱したコアを別の場所に置いた配布物からdlopenし、PlanetJumpを300フレーム動かして
-   2枚以上の異なるフレームを描くことを確認
-6. `out/release/micromidp-<version>-linux-sbc.tar.gz`とSHA-256を生成
+5. コアと検証フロントエンドが要求するglibcの版が2.31以下であることを確認
+6. 同梱したコアを別の場所に置いた配布物からdlopenし、PlanetJump自身が最初のフレームを描く
+   ことを確認（systemデータが無い配布物と壊れたjarでは失敗することも、毎回確かめる）
+7. `out/release/micromidp-<version>-linux-sbc.tar.gz`とSHA-256を生成
 
 ## 実機受入れ確認
 

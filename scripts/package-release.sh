@@ -58,7 +58,8 @@ usage: $0 [--rev <commit>] <config>
 configs:
   pico2          Raspberry Pi Pico 2, ILI9341, 176x220, no audio, PlanetJump   (release)
   esp32s3-nano   Waveshare ESP32-S3-Nano, ILI9341, 240x320, audio, AMS         (verify only)
-  linux-sbc      Raspberry Pi 4 / Pi 2, 32-bit RetroArch core (ARMv7 hard-float) (release)
+  linux-sbc      Raspberry Pi 4 / Pi 2, 32-bit RetroArch core (ARMv7 hard-float) (release;
+                 built inside docker/linux-sbc-build, glibc 2.31)
 
 environment:
   JDK8            JDK 8 install (required)
@@ -134,8 +135,15 @@ case "$CONFIG" in
         TARGET=libretro
         BOARD=linux-armv7
         APPS=(planetjump.jar starraid.jar manyballs.jar text.jar size.jar rms.jar audiotest.jar bench.jar)
+        # The ARMv7 floor is this package's promise, so it is stated here rather than
+        # defaulted in scripts/lib/linux-config.mk (where it broke the ARMv6 build, #93).
         BUILD_ENV=(RUNNER_ARCH=armhf LINUX_PIC=1 SHARED=1
+                   "LINUX_ARMHF_CFLAGS=-march=armv7-a -mfpu=vfpv3-d16 -mfloat-abi=hard"
                    "VKVM_CONTENT_INCLUDE=text.jar size.jar rms.jar audiotest.jar")
+        # The oldest glibc the package must load on: Raspberry Pi OS bullseye (Debian 11).
+        # Bookworm has 2.36. Built against a newer sysroot, the core asked for GLIBC_2.38
+        # (fmod, __isoc23_sscanf) and did not load on either.
+        GLIBC_MAX=2.31
         # What the core must be: one ARMv7 hard-float shared object that a 32-bit RetroArch
         # dlopen()s on Pi 2 and Pi 4 alike -- not ARM64, not ARMv6, not the static archive.
         EXPECT=(
@@ -155,6 +163,39 @@ case "$CONFIG" in
 esac
 
 JDK8="${JDK8:?set JDK8 to a JDK 8 install}"
+
+#
+# linux-sbc is built inside docker/linux-sbc-build (Ubuntu 20.04, glibc 2.31), whatever
+# the host is: the glibc the cross compiler links against is the oldest one the package can
+# load on, and that has to be the Pi's, not this machine's. So on the host this script only
+# builds the image and runs itself again inside it.
+#
+if [ "$TARGET" = libretro ] && [ -z "${MICROMIDP_IN_SBC_CONTAINER:-}" ]; then
+    command -v docker >/dev/null || { echo "linux-sbc builds in docker/linux-sbc-build; docker is required" >&2; exit 1; }
+    JDK8=$(cd "$JDK8" && pwd -P)
+    SBC_IMAGE="${SBC_IMAGE:-micromidp-linux-sbc-build}"
+    echo "-- build image $SBC_IMAGE (docker/linux-sbc-build)"
+    docker build -q -t "$SBC_IMAGE" "$HERE/docker/linux-sbc-build" >/dev/null
+    QEMU=()
+    if [ "$(uname -m)" = x86_64 ]; then
+        # armhf runs through qemu-user. Unless binfmt opened the interpreter when it was
+        # registered (flag F), the kernel looks it up inside the container, so mount it.
+        reg=/proc/sys/fs/binfmt_misc/qemu-arm
+        [ -r "$reg" ] || { echo "x86-64 needs qemu-user-static registered with binfmt for armhf" >&2; exit 1; }
+        if ! sed -n 's/^flags: //p' "$reg" | grep -q F; then
+            interp=$(sed -n 's/^interpreter //p' "$reg")
+            QEMU=(-v "$interp:$interp:ro")
+            [ "$(readlink -f "$interp")" = "$interp" ] ||
+                QEMU+=(-v "$(readlink -f "$interp"):$(readlink -f "$interp"):ro")
+        fi
+    fi
+    exec docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -e MICROMIDP_IN_SBC_CONTAINER=1 \
+        -e JDK8="$JDK8" -e MICROMIDP_VERSION="${MICROMIDP_VERSION:-}" \
+        -e RELEASE_WORK="${RELEASE_WORK:-}" -e REPO_URL="$REPO_URL" \
+        -v "$JDK8:$JDK8:ro" -v "$HERE:$HERE" "${QEMU[@]}" -w "$HERE" "$SBC_IMAGE" \
+        "$HERE/scripts/package-release.sh" --rev "$REV" "$CONFIG"
+fi
+
 case "$TARGET" in
     rp2350)  PICO_SDK_PATH="${PICO_SDK_PATH:?set PICO_SDK_PATH to a pico-sdk checkout}" ;;
     esp32s3) command -v docker >/dev/null || { echo "esp32s3 builds in $IDF_IMAGE; docker is required" >&2; exit 1; } ;;
@@ -289,6 +330,22 @@ case "$TARGET" in
             readelf -A "$CORE" | awk -F: '/Tag_CPU_arch:/ {gsub(/ /,"",$2); print "cpu_arch=" $2}
                                           /Tag_ABI_VFP_args:/ {sub(/^ +/,"",$2); print "vfp_args=" $2}'
         } >"$EFFECTIVE"
+        #
+        # The newest glibc symbol version each shipped binary needs, held to GLIBC_MAX. A core
+        # linked against a newer C library than the target OS has fails at dlopen, on the Pi,
+        # with a message about a version -- and a smoke run on the build host cannot show it,
+        # because the build host has that library.
+        #
+        for bin in "$CORE" "$FRONTEND"; do
+            need=$(readelf -V "$bin" | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -V | tail -1)
+            if [ "$(printf '%s\n%s\n' "$need" "$GLIBC_MAX" | sort -V | tail -1)" != "$GLIBC_MAX" ]; then
+                echo "$(basename "$bin") needs GLIBC_$need; the package promises $GLIBC_MAX." >&2
+                readelf -V "$bin" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tr '\n' ' ' >&2; echo >&2
+                echo "Build it against an older sysroot: docker/linux-sbc-build (docs/RELEASE.md)." >&2
+                exit 1
+            fi
+            echo "glibc_needs.$(basename "$bin")=GLIBC_$need" >>"$EFFECTIVE"
+        done
         ;;
 esac
 
@@ -398,7 +455,7 @@ Apache License 2.0 is not compatible with the GPL version 2. Build it from sourc
         elf_size="$(stat -c%s "$CORE") bytes"
         DEPS=(
             "toolchain.gcc=$("${gcc_prefix}gcc" --version | head -1)"
-            "runtime.needs=32-bit ARM (armhf) userland and a 32-bit RetroArch"
+            "runtime.needs=32-bit ARM (armhf) userland with glibc >= $GLIBC_MAX, and a 32-bit RetroArch"
             "runtime.libs=$(readelf -d "$CORE" | sed -n 's/.*Shared library: \[\(.*\)\]/\1/p' | tr '\n' ' ')"
         )
         SOURCE_DEPS="It links dynamically against the system's C and C++ runtime (glibc, libstdc++),
@@ -459,26 +516,54 @@ commit_epoch=$(git -C "$HERE" show -s --format=%ct "$SHA")
 if [ "$TARGET" = libretro ]; then
     #
     # Load the packaged core the way RetroArch does -- dlopen from the package's own
-    # directories, nothing from the build tree -- and run PlanetJump for 300 frames. A core
-    # that links but cannot find its system data, or that draws one frame and stops, fails.
+    # directories, nothing from the build tree -- and run PlanetJump.
     #
+    # WHAT COUNTS AS RUNNING. Changing frames do not: the core draws an animated loading
+    # screen in every state, including the one it enters when the system data is missing or
+    # the jar will not install, and the frontend returns 0 either way. The signal is the
+    # core's own "[micromidp] BOOT ... to the first MIDlet frame", logged only when the
+    # MIDlet itself has drawn -- with no error logged and no "the MIDlet exited" after it.
+    #
+    # AND THE CHECK IS CHECKED. Two packages that must not run -- one without its system
+    # data, one with a truncated jar -- go through the same function first, and if either
+    # passes, the check cannot tell a broken package from a working one and nothing ships.
+    #
+    smoke() {    # <package dir> <jar> <log>; 0 = the MIDlet drew
+        local pkg="$1" jar="$2" log="$3" save
+        save=$(mktemp -d "$WORK/save.XXXX")
+        VITAKVM_SAVE_DIR="$save" "$pkg/tools/test_frontend_dynamic" \
+            "$pkg/cores/micromidp_libretro.so" "$pkg/system" "$jar" 600 >"$log" 2>&1 || return 1
+        grep -q '\[micromidp\] BOOT .* to the first MIDlet frame' "$log" || return 1
+        ! grep -q '^\[core ERROR\]' "$log" || return 1
+        ! grep -q '\[micromidp\] the MIDlet exited' "$log" || return 1
+    }
     SMOKE="$WORK/smoke"
-    rm -rf "$SMOKE" && mkdir -p "$SMOKE/save"
+    rm -rf "$SMOKE" && mkdir -p "$SMOKE"
+    cp -a "$STAGE" "$SMOKE/no-system" && rm -rf "$SMOKE/no-system/system/micromidp"
+    if smoke "$SMOKE/no-system" "$SMOKE/no-system/samples/${APPS[0]}" "$WORK/smoke-no-system.log"; then
+        echo "the smoke check passed a package with no system data (log: $WORK/smoke-no-system.log)" >&2
+        exit 1
+    fi
+    cp -a "$STAGE" "$SMOKE/bad-jar"
+    head -c 2000 "$STAGE/samples/${APPS[0]}" >"$SMOKE/bad-jar/samples/${APPS[0]}"
+    if smoke "$SMOKE/bad-jar" "$SMOKE/bad-jar/samples/${APPS[0]}" "$WORK/smoke-bad-jar.log"; then
+        echo "the smoke check passed a truncated jar (log: $WORK/smoke-bad-jar.log)" >&2
+        exit 1
+    fi
+    echo "smoke: rejects a package without system data, and a truncated jar"
     cp -a "$STAGE" "$SMOKE/pkg"
-    if ! VITAKVM_SAVE_DIR="$SMOKE/save" "$SMOKE/pkg/tools/test_frontend_dynamic" \
-            "$SMOKE/pkg/cores/micromidp_libretro.so" "$SMOKE/pkg/system" \
-            "$SMOKE/pkg/samples/${APPS[0]}" 300 >"$WORK/smoke.log" 2>&1; then
-        echo "the packaged core did not run (log: $WORK/smoke.log)" >&2
-        tail -20 "$WORK/smoke.log" >&2
+    if ! smoke "$SMOKE/pkg" "$SMOKE/pkg/samples/${APPS[0]}" "$WORK/smoke.log"; then
+        echo "the packaged core did not get ${APPS[0]} to draw (log: $WORK/smoke.log)" >&2
+        grep -E '^\[core (ERROR|WARN )\]|\[micromidp\]|^\[FE\]' "$WORK/smoke.log" | tail -20 >&2
         exit 1
     fi
+    boot=$(sed -n 's/.*\[micromidp\] BOOT \([0-9]*\) ms to the first MIDlet frame.*/\1/p' "$WORK/smoke.log" | head -1)
     distinct=$(sed -n 's/^\[FE\] distinct frames *: *//p' "$WORK/smoke.log")
-    if [ "${distinct:-0}" -lt 2 ]; then
-        echo "the packaged core drew ${distinct:-no} distinct frames in 300 (log: $WORK/smoke.log)" >&2
-        exit 1
-    fi
-    echo "smoke: ${APPS[0]} drew $distinct distinct frames in 300 from the packaged core"
-    echo "smoke.${APPS[0]}=$distinct distinct frames in 300, dlopen from the package" >>"$STAGE/MANIFEST.txt"
+    echo "smoke: ${APPS[0]} drew its first frame after $boot ms; $distinct distinct frames in 600"
+    {
+        echo "smoke.${APPS[0]}=first MIDlet frame after $boot ms, $distinct distinct frames in 600, dlopen from the package"
+        echo "smoke.negative=rejected: no system data; truncated jar"
+    } >>"$STAGE/MANIFEST.txt"
     ( cd "$STAGE" && find . -type f ! -name SHA256SUMS | LC_ALL=C sort | sed 's|^\./||' |
         xargs sha256sum >SHA256SUMS )
     ARCHIVE="$PKG.tar.gz"

@@ -118,17 +118,29 @@ SOURCE、LICENSES（micromidp、phoneME、ESP-IDF の LICENSE と COPYRIGHT）�
 JDK8=/path/to/jdk8 scripts/package-release.sh linux-sbc
 ```
 
-ARM64 Linux では `arm-linux-gnueabihf-gcc` / `g++` と armhf の実行環境、32bit ARM Linux ではネイティブの gcc を使います。
-x86-64 では、クロスコンパイラに加えて qemu-user（binfmt）と `QEMU_LD_PREFIX=/usr/arm-linux-gnueabihf` が要ります。
-ビルド中に armhf の生成ツールを実行するためで、CI はこの形です。導入手順と実機での確認は [Linux SBC](LINUX-SBC.md) にあります。
+**ビルドは `docker/linux-sbc-build`（Ubuntu 20.04、glibc 2.31）のコンテナの中で行います。**
+スクリプトがイメージを作り、自分自身をその中で実行し直すので、必要なのは Docker と JDK 8 です。
+コアは共有オブジェクトで、Pi の C ライブラリにあるシンボルの版しか使えません。
+対象で最も古い Raspberry Pi OS bullseye が glibc 2.31 なので、それより新しい環境でリンクすると
+Pi で読み込めなくなります（Ubuntu 24.04 でビルドしたコアは `GLIBC_2.38` を要求していました）。
+
+ビルド中に armhf の生成ツールを実行するので、ホストは armhf を実行できる必要があります。
+AArch32 を実行できる aarch64 ホストならそのまま動き、x86-64 では qemu-user-static（binfmt）が要ります（CI はこの形）。導入手順と実機での確認は [Linux SBC](LINUX-SBC.md) にあります。
 
 ### このスクリプトが保証すること
 
 - pico2 と同じく、worktree から全体をビルドします。
 - **コアの ELF を構成と照合します**: ELF32、ARM、共有オブジェクト（DYN）、`Tag_CPU_arch: v7`、`Tag_ABI_VFP_args: VFP registers`。
   ARM64・ARMv6・静的アーカイブが混ざると止まります。
+- **glibc の版を検査します**: コアと `test_frontend_dynamic` が要求する `GLIBC_*` の最大が 2.31 を超えると止まります。
+  ビルドしたホストでの動作確認では、この不一致は分かりません（ホストには新しい glibc があるため）。
 - **配布物に入れたコアを、配布物の中から dlopen して動かします。** 別の場所に置いた配布物で、
-  配布物の tools フォルダにある `test_frontend_dynamic` が PlanetJump を 300 フレーム動かし、異なるフレームを 2 枚以上描かなければ止まります。
+  配布物の tools フォルダにある `test_frontend_dynamic` が PlanetJump を最大 600 フレーム動かします。
+  合格の条件は、**MIDlet 自身が最初のフレームを描いたこと**（コアのログ `[micromidp] BOOT ... to the first MIDlet frame`）、
+  エラーレベルのログが無いこと、「MIDlet が終了した」ログが無いことです。
+  画面が変化しているだけでは合格にしません。コアは失敗した状態でも、動くロード画面を描き続けるためです。
+- **判定そのものも毎回検査します。** system データを消した配布物と、jar を途中で切った配布物を同じ判定に通し、
+  どちらかが合格したら止まります（判定が壊れていれば、壊れた配布物も通ってしまうため）。
   結果は `MANIFEST.txt` の `smoke.*` に残ります。**実機（HDMI・USB 入力・実出音）の確認ではありません。**
 
 ### 配布物の中身

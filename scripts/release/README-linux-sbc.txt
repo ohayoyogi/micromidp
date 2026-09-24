@@ -8,7 +8,8 @@ Raspberry Pi 4 / Pi 2 の 32-bit RetroArch で、ケータイ Java（CLDC 1.1 / 
 
 必要なもの
 ----------
-  - 32-bit ARM（armhf）のユーザーランド（32-bit Raspberry Pi OS など）
+  - 32-bit ARM（armhf）のユーザーランドで、glibc 2.31 以上
+    （32-bit Raspberry Pi OS の bullseye か bookworm）
   - 32-bit ARM 版の RetroArch（64-bit の RetroArch にはこのコアを読み込めません）
   確認:
     dpkg --print-architecture          -> armhf
@@ -43,6 +44,7 @@ Raspberry Pi 4 / Pi 2 の 32-bit RetroArch で、ケータイ Java（CLDC 1.1 / 
 English
 
 A libretro core for 32-bit RetroArch on Raspberry Pi 4 / Pi 2 (ARMv7 hard-float) that runs
-MIDP 2.0 (subset) applications. Needs an armhf userland and a 32-bit RetroArch.
+MIDP 2.0 (subset) applications. Needs an armhf userland with glibc >= 2.31 (Raspberry Pi OS
+bullseye or bookworm, 32-bit) and a 32-bit RetroArch.
 Run: ./run.sh samples/planetjump.jar   Details: @SETUP@
 Not yet verified on Pi hardware. Not for ARMv6 (Pi 1, Pi Zero).

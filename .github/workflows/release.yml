@@ -147,13 +147,12 @@ jobs:
           name: esp32s3-nano-build-log
           path: build/release/*/build.log
 
-  # The Raspberry Pi 4 / Pi 2 core. armhf is cross-compiled; the CLDC generators the build
-  # runs, and the packaged core's smoke run, execute through qemu-user.
+  # The Raspberry Pi 4 / Pi 2 core. package-release.sh builds it inside docker/linux-sbc-build
+  # (Ubuntu 20.04, glibc 2.31 -- as old as the oldest Raspberry Pi OS it loads on); the
+  # host only provides qemu-user, through which armhf runs on this x86-64 runner.
   linux-sbc:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
-    env:
-      QEMU_LD_PREFIX: /usr/arm-linux-gnueabihf
     steps:
       - uses: actions/checkout@v4
         with:
@@ -164,13 +163,11 @@ jobs:
           distribution: temurin
           java-version: '8'
 
-      - name: toolchains
+      - name: qemu-user for armhf
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf binutils-arm-linux-gnueabihf \
-            qemu-user-static binfmt-support unzip
-          ls /proc/sys/fs/binfmt_misc | grep -i arm
+          sudo apt-get install -y --no-install-recommends qemu-user-static binfmt-support
+          cat /proc/sys/fs/binfmt_misc/qemu-arm
 
       - name: package
         run: JDK8="$JAVA_HOME" scripts/package-release.sh linux-sbc
