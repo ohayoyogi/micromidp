@@ -30,4 +30,12 @@ for f in "$HERE"/targets/rp2350/boards/*.cmake "$HERE"/targets/esp32s3/boards/*.
 done
 [ "$fail" = 0 ] && echo "   (無し)"
 echo
+
+printf '\033[1m%s\033[0m\n' "== FEATURES.md とボード定義の整合性"
+PYCMD="python3"
+command -v "$PYCMD" >/dev/null 2>&1 || PYCMD="python"
+$PYCMD "$HERE/scripts/lib/check-features-consistency.py" "$HERE" || fail=1
+echo
+
 exit "$fail"
+
