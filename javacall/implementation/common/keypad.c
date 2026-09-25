@@ -31,16 +31,17 @@
 #include "vkvm_keypad.h"
 #include "vkvm_input.h"
 #include "vkvm_log.h"
+#include "vkvm_weak.h"
 
 /*
  * No bus, unless a target says otherwise. Weak, so that the boards which have no expander
  * link without knowing this file exists, and the one that does simply defines these.
  */
-__attribute__((weak)) int vkvm_i2c_init(void) { return -1; }
-__attribute__((weak)) int vkvm_i2c_write_reg(int a, int r, int v) {
+VKVM_WEAK int vkvm_i2c_init(void) { return -1; }
+VKVM_WEAK int vkvm_i2c_write_reg(int a, int r, int v) {
     (void) a; (void) r; (void) v; return -1;
 }
-__attribute__((weak)) int vkvm_i2c_read_reg(int a, int r, unsigned char *o) {
+VKVM_WEAK int vkvm_i2c_read_reg(int a, int r, unsigned char *o) {
     (void) a; (void) r; (void) o; return -1;
 }
 

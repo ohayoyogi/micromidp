@@ -223,7 +223,18 @@ const jlong max_jlong = ~min_jlong;
 //---------------------------------------------------------------------------
 
 // Portability macros
+//
+// microMIDP: defined away because no ELF ABI has a second calling convention to name. Windows does,
+// and MinGW's own headers define both of these to the attribute that selects it -- so on
+// a MinGW build this block is not portability, it is a redefinition of something already
+// correct. Guarded rather than moved out of the LINUX branch: LINUX is what brings a
+// MinGW build through this file at all (see javacall_i386_mingw.cfg), and every other
+// target reaching here still wants the empty definitions.
 #ifdef LINUX
+#ifndef __cdecl
 #define __cdecl
+#endif
+#ifndef _cdecl
 #define _cdecl
+#endif
 #endif

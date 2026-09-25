@@ -1,0 +1,147 @@
+# javacall configuration for Windows, built with MinGW.
+#
+# A SIBLING OF linux/, NOT A REPLACEMENT FOR phoneMEFeature/win32_x86.
+#
+# Those two are different ports of different layers and both are wanted. win32_x86 is
+# upstream's own javacall, built with MSVC, and it is what runMidlet.exe runs on. This
+# directory is THIS project's javacall/implementation -- the same layer the MCU targets
+# use -- built for Windows, so that the libretro core can be the same code on every
+# target it claims to support. That distinction is the whole point of issue #23.
+#
+# WHY THE COMPONENT LIST IS THE LINUX ONE, LINE FOR LINE
+#
+# Because measuring said it could be. 20 of the 22 files under implementation/ compiled
+# for Windows with no change at all, and the two that did not -- net_posix/socket.c and
+# net_posix/network.c -- were made to by vkvm_net_compat.h rather than by a second
+# directory. So COMMON, VKVM_MIDP, VKVM_NET and VKVM_JSR135 point exactly where the Linux
+# build points them, and the difference between the two ports comes to the platform
+# typedefs and the Windows libraries.
+#
+# See javacall/configuration/linux/environment.gmk for what the component mechanism is,
+# and why VKVM_* must precede the upstream stubs in JSR_LIST. None of that is repeated
+# here because none of it differs.
+
+ifeq ($(JAVACALL_DIR),)
+$(error JAVACALL_DIR is not set.)
+endif
+ifeq ($(MICROMIDP_JAVACALL_DIR),)
+$(error MICROMIDP_JAVACALL_DIR is not set.)
+endif
+
+JSR_LIST = COMMON VKVM_MIDP VKVM_NET MIDP JSR_120 VKVM_JSR135 JSR_135 JSR_177 JSR_211
+
+# The platform typedefs, MinGW-spelled. implementation/win32/ is MSVC's and uses the
+# __int8 family, which GCC rejects outright. win32_mingw/ carries the same widths as
+# linux_x86 because it is the same compiler; its header says why at more length.
+JAVACALL_PLATFORM_DEFS_DIR=$(MICROMIDP_JAVACALL_DIR)/implementation/win32_mingw
+
+USE_COMMON=true
+COMMON_JC_IMPL_PATH = $(MICROMIDP_JAVACALL_DIR)/implementation
+
+# This project's MIDP-layer files. Same subdirectory name as upstream's, so that a file
+# here shadows the one there; see the note above about ordering.
+USE_VKVM_MIDP=true
+VKVM_MIDP_JC_DIR := midp
+VKVM_MIDP_JC_IMPL_PATH = $(MICROMIDP_JAVACALL_DIR)/implementation
+
+# Sockets, for Linux only (#78).
+#
+# A capability directory rather than a target one: net_posix is POSIX, not Linux, so the
+# Vita can list this same component if VitaSDK's BSD sockets turn out to be enough. What
+# is target-specific is the DECISION to list it, and that is what this file is for.
+#
+# BEFORE MIDP, and that is the whole mechanism. Components are searched in JSR_LIST order
+# and the build collects source basenames, so socket.c and network.c resolve here and
+# upstream's stubs of the same names are never compiled. Move this line after MIDP and the
+# build still succeeds -- silently using the stubs, which return JAVACALL_FAIL.
+#
+# Shadowing is per FILE. Every symbol the two stub files define is defined in these two,
+# including the optional ones, or the link fails.
+USE_VKVM_NET=true
+VKVM_NET_JC_DIR := net_posix
+VKVM_NET_JC_IMPL_PATH = $(MICROMIDP_JAVACALL_DIR)/implementation
+
+USE_MIDP=true
+MIDP_JC_IMPL_PATH=$(JAVACALL_DIR)/implementation/stubs
+
+USE_JSR_120=true
+JSR_120_JC_IMPL_PATH=$(JAVACALL_DIR)/implementation/stubs
+# This project's MMAPI, ahead of the stubs for the same reason VKVM_MIDP is ahead of MIDP:
+# same subdirectory name, so multimedia.c here shadows multimedia.c there.
+USE_VKVM_JSR135=true
+VKVM_JSR135_JC_DIR := jsr135_mmapi
+VKVM_JSR135_JC_IMPL_PATH = $(MICROMIDP_JAVACALL_DIR)/implementation
+
+USE_JSR_135=true
+JSR_135_JC_IMPL_PATH=$(JAVACALL_DIR)/implementation/stubs
+USE_JSR_177=true
+JSR_177_JC_IMPL_PATH=$(JAVACALL_DIR)/implementation/stubs
+USE_JSR_211=true
+JSR_211_JC_IMPL_PATH=$(JAVACALL_DIR)/implementation/stubs
+
+# network.c and sos_network.c both define javacall_network_error, so taking the whole
+# stub directory fails to link with a multiple definition. sos_network is the SOS variant
+# and is the one to drop.
+FILTER_OBJECTS += sos_network.o
+
+SOURCE_OUTPUT_LIST += $(foreach jsr,$(JSR_LIST), $(if $(PREFIX_$(USE_$(jsr))), $($(jsr)_JC_IMPL_PATH)/$($(jsr)_JC_DIR) javacall/implementation/hosted))
+SOURCE_OUTPUT_LIST += $(JAVACALL_PLATFORM_DEFS_DIR)/javacall_platform_defs.h javacall/implementation/win32_mingw
+SOURCE_OUTPUT_LIST += $(JAVACALL_DIR)/implementation/share/properties javacall/implementation/share
+SOURCE_OUTPUT_LIST += $(MICROMIDP_JAVACALL_DIR)/configuration/windows-mingw javacall/configuration/windows-mingw
+
+UTILITIES =                 \
+        javautil_jad_parser \
+        javautil_string \
+        javautil_unicode \
+        javautil_printf
+
+# This port's own headers (vkvm_path.h, vkvm_video.h, vkvm_javacall.h) live in common/
+# and are included from midp/ as well. The build compiles every source into one flat
+# object directory, so a relative include cannot find its way between the two.
+SPECIFIC_DEFINITIONS += -I$(MICROMIDP_JAVACALL_DIR)/implementation/common
+
+ifneq ($(USE_STATIC_PROPERTIES),true)
+SPECIFIC_DEFINITIONS += -DUSE_PROPERTIES_FROM_FS
+
+#
+# Whether MIDP on this target has JSR-135, and therefore whether
+# javanotify_on_media_notification exists to link against.
+#
+# It is NOT enough that this configuration compiles our multimedia.c: the notifier lives in
+# MIDP, behind ENABLE_JSR_135, and a target whose MIDP was built without it will not link.
+# So the two have to be set together, and the player says which mode it is in at startup
+# rather than leaving "clips never end" to be discovered from a MIDlet that hangs.
+#
+SPECIFIC_DEFINITIONS += -DVKVM_MMAPI_EVENTS=1
+
+endif
+
+CONFIGURATION_PROPERTIES_FILE = properties.xml
+
+#
+# A way to build the desktop with a target's restrictions.
+#
+# The RP2350 build compiles out threads, directory enumeration and the wall timer, and a
+# MIDlet stopped starting there. Reproducing that on a machine with a debugger is worth far
+# more than reasoning about the board:
+#
+#     VKVM_EXTRA_DEFS="-DVKVM_NO_THREADS -DVKVM_NO_DIRENT" scripts/build-phoneme-linux.sh
+#
+SPECIFIC_DEFINITIONS += $(VKVM_EXTRA_DEFS)
+
+#
+# No Linux framebuffer, so present_fb.c compiles to nothing.
+#
+# The same flag the Vita sets, and for the same reason: the frontend owns the screen.
+# There it is the Vita's own display; here it is the libretro core, which hands MIDP's
+# pixels to RetroArch rather than to a device node. Without this the build stops on
+# <linux/fb.h>, which is a Linux kernel header and exists on no other target.
+#
+SPECIFIC_DEFINITIONS += -DVKVM_NO_FRAMEBUFFER
+
+#
+# Winsock declares inet_pton, getaddrinfo and WSAPoll only above a stated Windows
+# version. 0x0600 is Vista, which is also the oldest Windows any currently distributed
+# RetroArch runs on, so nothing is given up by asking for it.
+#
+SPECIFIC_DEFINITIONS += -D_WIN32_WINNT=0x0600

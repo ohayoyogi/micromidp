@@ -29,6 +29,24 @@ Pico 2の実測、メモリ上限の判断は旧コミット
 [`8a0e39d`](https://github.com/ohayoyogi/micromidp/commit/8a0e39d)
 および関連PRから参照できます。
 
+### MinGW クロスビルドのための変更（#23）
+
+Windows 版 libretro コアのために、Linux ホストから MinGW で Windows/i386 を建てられる
+ようにした際の変更です。**4 つとも他ターゲットには no-op** で、明示的に有効化しない限り
+既存のビルドは 1 バイトも変わりません。
+
+| 目的 | 直接管理先 | 他ターゲットへの影響 |
+|---|---|---|
+| CPU スタブの前処理にターゲット由来の定義を渡せるようにする（`ASM_CPREP_DEFS`） | `cldc/build/share/jvm.make` | 未設定なら空。無し |
+| クロスビルド時の実行ファイル拡張子を設定から指定できるようにする（`VKVM_TARGET_EXE_SUFFIX`） | `cldc/build/share/jvm.make` | 未設定なら従来どおり `host_os` 判定。無し |
+| COFF のシンボル装飾（先頭 `_`）を cygwin 以外でも選べるようにする | `cldc/src/vm/cpu/c/AsmStubs_i386.s` | `VKVM_COFF_UNDERSCORE` 未定義なら従来どおり |
+| glibc 専用の `<fpu_control.h>` を MinGW で迂回する | `cldc/src/vm/cpu/c/FloatSupport_c.cpp` | `__MINGW32__` 以外では従来どおり |
+| MinGW が既に定義している `__cdecl` / `_cdecl` の再定義を避ける | `cldc/src/vm/share/utilities/GlobalDefinitions_gcc.hpp` | 既存定義が無ければ従来どおり |
+
+**上 2 つは同じ 1 つの設計上の癖への対処です。** どちらも判定が `host_os` を見ており、
+「建てている機械」しか表現できません。シンボル装飾も実行ファイル拡張子も**ターゲットの
+性質**なので、ネイティブビルドでは偶然一致し、クロスビルドで食い違います。
+
 ## ターゲット設定
 
 ターゲット別のphoneME設定も配置先で直接管理します。
@@ -36,7 +54,11 @@ Pico 2の実測、メモリ上限の判断は旧コミット
 - CLDC: `cldc/build/javacall_rp2350/`、`javacall_esp32s3/`、`javacall_c_linux/`、
   `javacall_vita/`
 - PCSL: `pcsl/types/javacall_*_gcc/` と `pcsl/makefiles/platforms/`
-- Windows: 上流の `javacall_i386_vc` 構成と `javacall/implementation/win32/` への互換変更
+- Windows (MSVC): 上流の `javacall_i386_vc` 構成と `javacall/implementation/win32/` への互換変更
+- Windows (MinGW): `cldc/build/javacall_i386_mingw/`、
+  `javacall/configuration/windows-mingw/`、`javacall/implementation/win32_mingw/`。
+  MSVC 版とは別物で、両方必要です ── 前者は上流 javacall を使う `runMidlet.exe` のため、
+  後者は本プロジェクト自身の `javacall/implementation/` を使う libretro コアのためです
 - microMIDP共有移植層: `javacall/implementation/common/`、`midp/`、`jsr135_mmapi/`
 
 新しいターゲットを追加する場合は [移植ガイド](PORTING.md) を参照してください。

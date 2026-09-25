@@ -29,7 +29,17 @@
 .text
 .align 16
 
-#ifdef cygwin
+/*
+ * microMIDP: COFF decorates C symbols with a leading underscore; ELF does not.
+ *
+ * cygwin is here because it emits COFF. VKVM_COFF_UNDERSCORE is here because a cross
+ * build to Windows emits COFF too while being preprocessed with -Dlinux -- the rule in
+ * jvm.make passes the HOST's name, and decoration belongs to the target. Without one of
+ * the two these stubs assemble and land in libcldc_vm.a defining JFP_lib_dmul_x86, while
+ * jvm_dmul calls _JFP_lib_dmul_x86: the link fails on a symbol that is in the archive
+ * under another spelling.
+ */
+#if defined(cygwin) || defined(VKVM_COFF_UNDERSCORE)
 #define EXTERN(sym) _##sym
 #else
 #define EXTERN(sym) sym

@@ -116,6 +116,34 @@ VITAKVM_SAVE_DIR=/tmp/pmesave \
 
 `VITAKVM_DUMP=<frame>` と `VITAKVM_DUMP_FILE=x.ppm` でフレームを書き出せる。
 
+
+Windows（`.dll`、Linux からクロスビルド）:
+
+```sh
+JDK8=/path/to/jdk8 ./scripts/build-phoneme-windows-mingw.sh   # スタック一式
+make -C targets/libretro platform=win                         # → micromidp_libretro.dll
+```
+
+**MSVC の `build-phoneme-windows.sh` とは別物で、両方必要。** あちらは Windows 上で動き、
+上流の `phoneMEFeature/win32_x86` javacall を建てる ── `runMidlet.exe` が乗っているのは
+そちら。こちらは**本プロジェクト自身の `javacall/implementation/`**、つまり MCU ターゲットと
+同じ移植層を Windows 向けに建てる。**コアが全ターゲットで同じコードであることが #23 の要点。**
+
+必要なのは `gcc-mingw-w64-i686-posix` と `g++-mingw-w64-i686-posix`。**win32 スレッド版では
+建たない** — `net_posix` は名前解決を pthread で回しており、win32 版にはそれが無い。
+**失敗するのは一番最後のリンク**で、スタックを全部建てた後に `libjavacall.a` の中の
+未解決シンボルとして出る。
+
+**3 つ目のリンク形。** Vita は 1 つの `.a` に全部畳み、unix はフロントエンド側が並べる。
+Windows は `.dll` で、スタックを `--start-group` で解決してから `-shared` に渡す。
+`-static` で libgcc・libstdc++・winpthread を畳み込むので、**出来上がりの依存は
+KERNEL32 / WS2_32 / msvcrt だけ**。RetroArch のコアは 1 ファイルで完結すべきで、
+`libwinpthread-1.dll` が要る DLL は「その DLL が無い」としか言わずに読み込みに失敗する。
+
+**ホスト側とターゲット側を分ける点は Vita と同じ。** CLDC は romgen を**実行して** ROM を
+作るので、Windows 向けにクロスコンパイルした romgen は Linux で動かない。生成器はホストの
+gcc で、VM だけ MinGW で建てる。スクリプトはこれを 2 回の make 呼び出しで行う。
+
 ## 検証用の MIDlet
 
 ```sh

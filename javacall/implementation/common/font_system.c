@@ -12,6 +12,7 @@
  */
 
 #include "vkvm_font.h"
+#include "vkvm_weak.h"
 
 #include <stddef.h>
 
@@ -20,17 +21,17 @@
  * loader, if one was configured -- so a caller can try both without knowing which machine
  * it is on.
  */
-__attribute__((weak)) int vkvm_font_load_system(void) {
+VKVM_WEAK int vkvm_font_load_system(void) {
     return 0;
 }
 
 /* No scalable font here; the size is whatever the bitmaps are. */
-__attribute__((weak)) void vkvm_font_set_size(int px) {
+VKVM_WEAK void vkvm_font_set_size(int px) {
     (void) px;
 }
 
 /* Unifont and the built-in ASCII font are both 16 tall with the baseline at 14. */
-__attribute__((weak)) void vkvm_font_metrics(int *height, int *ascent, int *descent) {
+VKVM_WEAK void vkvm_font_metrics(int *height, int *ascent, int *descent) {
     if (height  != NULL) { *height  = 16; }
     if (ascent  != NULL) { *ascent  = 14; }
     if (descent != NULL) { *descent = 2;  }
