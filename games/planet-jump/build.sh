@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 ohayoyogi
+
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -10,6 +13,14 @@ mkdir -p "$OUT"
 # midletc is supplied by the repository's devcontainer.
 OUT="$OUT" MIDLET_CLASS=com.micromidp.planetjump.PlanetJumpMIDlet \
   MIDLET_VENDOR=micromidp midletc "$NAME" "$GAME/src" "$@"
+
+# Keep the game's complete MIT notice beside the classes in every standalone JAR.
+command -v jar >/dev/null || { echo 'jar is required to embed games/planet-jump/LICENSE' >&2; exit 1; }
+LICENSE_TMP=$(mktemp -d)
+trap 'rm -rf "$LICENSE_TMP"' EXIT
+mkdir -p "$LICENSE_TMP/META-INF"
+cp "$GAME/LICENSE" "$LICENSE_TMP/META-INF/LICENSE"
+jar uf "$OUT/$NAME.jar" -C "$LICENSE_TMP" META-INF/LICENSE
 
 SIZE=$(wc -c < "$OUT/$NAME.jar" | tr -d ' ')
 cat > "$OUT/$NAME.jad" <<EOF

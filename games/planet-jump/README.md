@@ -45,3 +45,9 @@ devcontainer の準備は [../../docs/MIDLET-DEVELOPMENT.md](../../docs/MIDLET-D
 
 主な調整値は `GameCanvas` 冒頭の `FRAME_MS`、`PLAYER_R`、オブジェクト上限、`jump()` の
 速度、`StageGenerator.placeAfter()` の半径と距離、各難易度要素の `progress` 閾値である。
+
+## ライセンス
+
+PlanetJump のソース、テスト、ビルドスクリプトは [MIT License](LICENSE)、Copyright (c) 2026
+ohayoyogi です。リポジトリのランタイムとその他のコンポーネントはルートの
+[GNU GPL version 2](../../LICENSE) など、それぞれのライセンスに従います。

@@ -103,7 +103,7 @@ CHECK
 }
 
 build_one() {
-    local src="$1" class name jar work
+    local src="$1" class name jar work license
     class="$(basename "$src" .java)"
     name="${class%MIDlet}"
     jar="$(echo "$name" | tr 'A-Z' 'a-z').jar"
@@ -128,6 +128,11 @@ MicroEdition-Profile: MIDP-2.0
 MicroEdition-Configuration: CLDC-1.1
 MIDlet-1: $name,,$class
 MF
+    license="${src%.java}.LICENSE"
+    if [ -f "$license" ]; then
+        mkdir -p "$work/pv/META-INF"
+        cp "$license" "$work/pv/META-INF/LICENSE"
+    fi
     ( cd "$work/pv" && "$JDK8/bin/jar" cfm "$OUT/$jar" "$work/m/META-INF/MANIFEST.MF" . )
     rm -rf "$work"
 
@@ -145,7 +150,7 @@ MF
 # MIDLET containing the fully-qualified class to start.
 #
 build_dir() {
-    local dir="$1" class name jar work sources
+    local dir="$1" class name jar work sources license
     class="$(head -1 "$dir/MIDLET" | tr -d ' \r\n')"
     #
     # NAME, if present, is what the application manager shows. Without it the directory
@@ -219,7 +224,7 @@ MF
             # Sources, the directory's bookkeeping, and anything that GENERATES a
             # resource rather than being one. The generator for a bundled .mid was
             # shipped inside the jar once; harmless, but it is not content.
-            *.java|*.py|*.sh|Makefile|MIDLET|NAME|README|README.md) continue ;;
+            *.java|*.py|*.sh|Makefile|MIDLET|NAME|README|README.md|LICENSE) continue ;;
             src|tests|dist) continue ;;
         esac
         [ -f "$res" ] || continue
@@ -227,6 +232,11 @@ MF
         echo "    resource: $(basename "$res") ($(wc -c < "$res") bytes)"
     done
 
+    license="$dir/LICENSE"
+    if [ -f "$license" ]; then
+        mkdir -p "$work/pv/META-INF"
+        cp "$license" "$work/pv/META-INF/LICENSE"
+    fi
     ( cd "$work/pv" && "$JDK8/bin/jar" cfm "$OUT/$jar" "$work/m/META-INF/MANIFEST.MF" . )
     rm -rf "$work"
 

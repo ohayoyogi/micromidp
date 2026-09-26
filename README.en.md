@@ -72,3 +72,8 @@ See the [feature matrix](docs/FEATURES.md) for constraints when combining screen
 and the micromidp changes in one source tree.
 Thanks to Sun Microsystems for phoneME, and to the developers of littlefs, Pico SDK, ESP-IDF and libretro.
 See each dependency's distribution for its license terms.
+
+The PlanetJump game (`games/planet-jump`) and the StarRaid game source
+(`content/StarRaidMIDlet.java`) are separately licensed under the [MIT License](games/planet-jump/LICENSE)
+([StarRaid notice](content/StarRaidMIDlet.LICENSE)), Copyright (c) 2026 ohayoyogi. The runtime and other
+source components remain under the GPLv2 or their respective component licenses.

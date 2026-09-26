@@ -406,6 +406,19 @@ else
 fi
 cp "$SRC/LICENSE"  "$STAGE/LICENSES/micromidp-GPL-2.0.txt"
 cp "$SRC"/legal/*  "$STAGE/LICENSES/phoneME/"
+GAME_LICENSE_NOTICE=''
+if [ -f "$SRC/games/planet-jump/LICENSE" ]; then
+    cp "$SRC/games/planet-jump/LICENSE" "$STAGE/LICENSES/PlanetJump-MIT.txt"
+    GAME_LICENSE_NOTICE="The PlanetJump game source is licensed under the MIT License (LICENSES/PlanetJump-MIT.txt), Copyright (c) 2026 ohayoyogi."
+fi
+if [ -f "$SRC/content/StarRaidMIDlet.LICENSE" ]; then
+    cp "$SRC/content/StarRaidMIDlet.LICENSE" "$STAGE/LICENSES/StarRaid-MIT.txt"
+    if [ -n "$GAME_LICENSE_NOTICE" ]; then
+        GAME_LICENSE_NOTICE="$GAME_LICENSE_NOTICE The StarRaid game source is also licensed under the MIT License (LICENSES/StarRaid-MIT.txt), Copyright (c) 2026 ohayoyogi."
+    else
+        GAME_LICENSE_NOTICE="The StarRaid game source is licensed under the MIT License (LICENSES/StarRaid-MIT.txt), Copyright (c) 2026 ohayoyogi."
+    fi
+fi
 commit_date=$(git -C "$HERE" show -s --format=%cI "$SHA")
 
 case "$TARGET" in
@@ -503,6 +516,8 @@ and is reproduced with:
   $SOURCE_ENV scripts/package-release.sh --rev $SHA $CONFIG
 
 $SOURCE_DEPS
+
+$GAME_LICENSE_NOTICE
 EOF
 
 sed -e "s|@PKG@|$PKG|g" -e "s|@SHA@|$SHA|g" -e "s|@IMAGE@|$IMAGE_FILE|g" \

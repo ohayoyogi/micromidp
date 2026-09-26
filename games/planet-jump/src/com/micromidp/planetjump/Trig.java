@@ -1,3 +1,6 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 ohayoyogi */
+
 package com.micromidp.planetjump;
 
 /** 8.8 fixed-point trigonometry with a precomputed quarter wave. */
