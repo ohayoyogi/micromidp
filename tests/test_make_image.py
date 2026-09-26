@@ -30,9 +30,14 @@ def write(path, data):
     path.write_bytes(data)
 
 
-def uf2(address, payload=b"firmware", family=0xE48BFF59):
-    return (struct.pack("<8I", image.MAGIC0, image.MAGIC1, 0x2000, address,
-                        len(payload), 0, 1, family) + payload.ljust(476, b"\x55") +
+def uf2(address, payload=b"firmware", family=0xE48BFF59, flags=0x2000,
+        extensions=b""):
+    data = bytearray(payload.ljust(476, b"\x55"))
+    if extensions:
+        start = (len(payload) + 3) & ~3
+        data[start:start + len(extensions)] = extensions
+    return (struct.pack("<8I", image.MAGIC0, image.MAGIC1, flags, address,
+                        len(payload), 0, 1, family) + bytes(data) +
             struct.pack("<I", image.MAGIC_END))
 
 
@@ -53,7 +58,7 @@ class ImageTests(unittest.TestCase):
         self.jar = self.root / "custom.jar"
         jar(self.jar)
 
-    def export_rp(self, boot="midlet"):
+    def export_rp(self, boot="midlet", program_flags=0x2000):
         source = self.root / "source"
         write(source / "vkvm/lib/jwc_properties.ini", b"config")
         write(source / "vkvm/lib/empty", b"")
@@ -62,7 +67,10 @@ class ImageTests(unittest.TestCase):
         write(source / "vkvm/_suites.dat", b"stale")
         write(source / "vkvm/old.jar", b"old game")
         program = self.root / "program.uf2"
-        program.write_bytes(uf2(0x10000000) + uf2(0x10FFFF00, b"metadata", image.ABSOLUTE_FAMILY))
+        extension = bytes((8, 0x34, 0x12, 0x56)) + b"test" + b"\0\0\0\0"
+        program.write_bytes(uf2(0x10000000, flags=program_flags,
+                                extensions=extension if program_flags & 0x8000 else b"") +
+                           uf2(0x10FFFF00, b"metadata", image.ABSOLUTE_FAMILY))
         kit = self.root / "image-kit"
         exporter.export(argparse.Namespace(target="rp2350", output=kit, board="test", boot_mode=boot,
                                           filesystem_root=source, firmware=program,
@@ -102,6 +110,33 @@ class ImageTests(unittest.TestCase):
                 self.root.mkdir()
                 self.jar = self.root / "custom.jar"
                 jar(self.jar)
+
+    def test_uf2_extension_tags_are_accepted_and_preserved(self):
+        # UF2 spec extension tags: size/type header, payload, then a zero
+        # size/type terminator.  picotool-generated RP images may set 0x8000.
+        tag = bytes((8, 0x34, 0x12, 0x56)) + b"test" + b"\0\0\0\0"
+        program = self.root / "extended.uf2"
+        program.write_bytes(uf2(0x10000000, b"firmware", flags=0xA000,
+                                extensions=tag))
+        blocks = image.uf2_blocks(program)
+        self.assertEqual(struct.unpack_from("<I", blocks[0], 8)[0], 0xA000)
+        self.assertEqual(blocks[0][32 + 8:32 + 8 + len(tag)], tag)
+
+    def test_export_preserves_extension_flag_and_data(self):
+        kit, program = self.export_rp(program_flags=0xA000)
+        output = self.root / "extended-output.uf2"
+        image.build(kit, self.jar, output)
+        before, after = image.uf2_blocks(program)[0], image.uf2_blocks(output)[0]
+        self.assertEqual(before[:20], after[:20])
+        self.assertEqual(before[32:], after[32:])
+
+    def test_uf2_extension_tags_must_fit_and_terminate(self):
+        # A declared tag extending into the reserved block padding is invalid.
+        malformed = self.root / "malformed.uf2"
+        malformed.write_bytes(uf2(0x10000000, b"firmware", flags=0xA000,
+                                  extensions=bytes((0xFF, 1, 2, 3))))
+        with self.assertRaisesRegex(image.ImageError, "extension tag"):
+            image.uf2_blocks(malformed)
 
     def test_invalid_input_never_creates_output(self):
         kit, _ = self.export_rp()

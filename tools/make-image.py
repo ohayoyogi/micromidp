@@ -133,6 +133,32 @@ def jar_identity(jar: Path) -> str:
 
 
 def uf2_blocks(path: Path) -> list[bytes]:
+    # UF2 flags from the format specification.  RP SDK/picotool output may
+    # carry extension tags in addition to the family ID; these bytes must be
+    # retained when the firmware stream is renumbered below.
+    uf2_flag_not_main_flash = 0x00000001
+    uf2_flag_family_id = 0x00002000
+    uf2_flag_extensions = 0x00008000
+    allowed_flags = (uf2_flag_not_main_flash | uf2_flag_family_id |
+                     uf2_flag_extensions)
+
+    def validate_extensions(block: bytes, payload_size: int, flags: int) -> None:
+        if not flags & uf2_flag_extensions:
+            return
+        data_end = 476
+        cursor = (payload_size + 3) & ~3
+        while cursor + 4 <= data_end:
+            tag_size = block[32 + cursor]
+            tag_type = block[33 + cursor:36 + cursor]
+            if tag_size == 0:
+                if tag_type != b"\0\0\0":
+                    raise ImageError("invalid UF2 extension terminator")
+                return
+            if tag_size < 4 or cursor + tag_size > data_end:
+                raise ImageError("invalid UF2 extension tag")
+            cursor += (tag_size + 3) & ~3
+        raise ImageError("UF2 extension tags missing terminator")
+
     data = path.read_bytes()
     if not data or len(data) % 512:
         raise ImageError("firmware is not a complete UF2")
@@ -141,10 +167,11 @@ def uf2_blocks(path: Path) -> list[bytes]:
         magic0, magic1, flags, address, size, _, _, _ = struct.unpack_from("<8I", block)
         if (magic0, magic1) != (MAGIC0, MAGIC1) or struct.unpack_from("<I", block, 508)[0] != MAGIC_END or not 0 < size <= 476:
             raise ImageError("invalid UF2 block")
-        if not flags & 0x2000 or flags & ~0x2001:
-            raise ImageError("unsupported UF2 flags; expected ordinary family-ID blocks")
+        if not flags & uf2_flag_family_id or flags & ~allowed_flags:
+            raise ImageError("unsupported UF2 flags; expected family-ID blocks")
         if address + size > 0x100000000:
             raise ImageError("UF2 address overflow")
+        validate_extensions(block, size, flags)
     return blocks
 
 
