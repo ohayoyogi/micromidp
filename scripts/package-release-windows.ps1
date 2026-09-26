@@ -277,6 +277,14 @@ Copy-Item -LiteralPath (Join-Path $repoRoot 'LICENSE') -Destination (Join-Path $
 $pmLegal = Join-Path $licenses 'phoneME'
 New-Item -ItemType Directory -Path $pmLegal -Force | Out-Null
 Copy-Item -Path (Join-Path $repoRoot 'legal\*') -Destination $pmLegal
+$planetLicense = Join-Path $repoRoot 'games\planet-jump\LICENSE'
+$starLicense = Join-Path $repoRoot 'content\StarRaidMIDlet.LICENSE'
+if (Test-Path -LiteralPath $planetLicense -PathType Leaf) {
+    Copy-Item -LiteralPath $planetLicense -Destination (Join-Path $licenses 'PlanetJump-MIT.txt')
+}
+if (Test-Path -LiteralPath $starLicense -PathType Leaf) {
+    Copy-Item -LiteralPath $starLicense -Destination (Join-Path $licenses 'StarRaid-MIT.txt')
+}
 
 $envLog = Join-Path $windowsOut 'logs\clean\environment.log'
 $toolLines = @()
@@ -311,6 +319,8 @@ Write-Text (Join-Path $stage 'MANIFEST.txt') $manifest
 Write-Text (Join-Path $stage 'SOURCE.txt') @(
     'runMidlet.exe and the MIDP data in this package are built from micromidp, which includes',
     'phoneME, under the GNU General Public License version 2 (LICENSES\micromidp-GPL-2.0.txt).',
+    'PlanetJump and StarRaid game sources and their notices are separately under the MIT License',
+    '(LICENSES\PlanetJump-MIT.txt and LICENSES\StarRaid-MIT.txt), Copyright (c) 2026 ohayoyogi.',
     '',
     'The complete corresponding source is the commit this package names:',
     '',

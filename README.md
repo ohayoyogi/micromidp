@@ -75,3 +75,8 @@ Pico 2ではPlanetJumpの176×220表示・操作・音声出力を確認して�
 phoneME本体とmicroMIDPの変更を同じソースツリーで直接管理します。
 phoneMEを公開したSun Microsystems、およびlittlefs、Pico SDK、ESP-IDF、libretroの開発者に感謝します。
 依存コンポーネントのライセンスは各配布元の表記を参照してください。
+
+PlanetJump（`games/planet-jump`）と StarRaid（`content/StarRaidMIDlet.java`）のゲーム部分は、
+Copyright (c) 2026 ohayoyogi の [MIT License](games/planet-jump/LICENSE)（StarRaid の notice は
+[こちら](content/StarRaidMIDlet.LICENSE)）です。ゲームを動かす
+ランタイムとその他のソースは上記の GPLv2 または各コンポーネントのライセンスに従います。

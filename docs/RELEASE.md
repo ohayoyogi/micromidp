@@ -74,7 +74,7 @@ x86-64 ホストでは `HOST_GCC_PREFIX=`（空）と gcc-multilib が必要で�
 | `SHA256SUMS` | 同梱ファイルのチェックサム |
 | `README.txt` | 書き込み手順、操作、この構成の制限（雛形は `scripts/release/README-pico2.txt`） |
 | `SOURCE.txt` | 対応するソースの入手先と再生成の方法（GPLv2） |
-| `LICENSES/` | micromidp（GPLv2）、phoneME（`legal/`）、littlefs、pico-sdk、TinyUSB のライセンス |
+| `LICENSES/` | micromidp（GPLv2）、PlanetJump/StarRaid（MIT）、phoneME（`legal/`）、littlefs、pico-sdk、TinyUSB のライセンス |
 
 ### 依存物の版
 
@@ -206,7 +206,7 @@ powershell.exe -NoProfile -File .\scripts\package-release-windows.ps1 `
 | `runtime\` | MIDP のデータ。同梱アプリはインストール済み。セーブデータもここに保存される |
 | `apps\` | 同梱アプリの jar / jad |
 | `MANIFEST.txt` | コミット、ツールの版、読み込む DLL、同梱アプリ |
-| `SHA256SUMS`、`README.txt`、`SOURCE.txt`、`LICENSES\` | pico2 と同じ役割（README の雛形は `scripts/release/README-windows.txt`） |
+| `SHA256SUMS`、`README.txt`、`SOURCE.txt`、`LICENSES\` | pico2 と同じ役割（README の雛形は `scripts/release/README-windows.txt`）。PlanetJump/StarRaid のゲーム部分は LICENSES 内の MIT notice に従う |
 
 ### Visual C++ ランタイムを同梱しない理由
 

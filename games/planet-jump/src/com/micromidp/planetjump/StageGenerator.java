@@ -1,3 +1,6 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 ohayoyogi */
+
 package com.micromidp.planetjump;
 
 /** Maintains a bounded, always-forward chain of reachable planets. */

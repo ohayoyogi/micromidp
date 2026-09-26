@@ -1,3 +1,6 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 ohayoyogi */
+
 package com.micromidp.planetjump;
 
 /** Pure calculations kept separate so they can be checked without a display or RMS. */
