@@ -6,6 +6,12 @@ Raspberry Pi Pico 2 で、ケータイ Java（CLDC 1.1 / MIDP 2.0 のサブセ�
 
   source  @SHA@
 
+自分のJARを試す
+--------------
+  image-kit/ が含まれる場合は、uvだけでJARを差し替えたUF2を作れます。
+  uv run --python 3.12 --no-build image-kit/tools/make-image.py --base image-kit --jar MyGame.jar --output custom.uf2
+  詳細は image-kit/README.md。書き込むとアプリとセーブデータは初期化されます。
+
 中身
 ----
   @IMAGE@

@@ -1,0 +1,24 @@
+name: image tools
+on:
+  push:
+    paths: ['tools/make-image.py', 'scripts/export-image-kit.py', 'scripts/make-rp2350-image.sh', 'tests/**', '.github/workflows/image-tools.yml']
+  pull_request:
+    paths: ['tools/make-image.py', 'scripts/export-image-kit.py', 'scripts/make-rp2350-image.sh', 'tests/**', '.github/workflows/image-tools.yml']
+jobs:
+  images:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Official SPIFFS generator fixture
+        shell: bash
+        run: |
+          mkdir -p build/image-test-deps
+          curl -fsSL https://raw.githubusercontent.com/espressif/esp-idf/v5.3/components/spiffs/spiffsgen.py -o build/image-test-deps/spiffsgen.py
+      - name: Package export and custom images (binary dependencies only)
+        env:
+          SPIFFSGEN: build/image-test-deps/spiffsgen.py
+        run: uv run --no-project --python 3.12 --no-build --with littlefs-python==0.19.0 python -m unittest discover -s tests -v

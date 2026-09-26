@@ -133,11 +133,11 @@ JAD
 fi
 
 echo "flash ${FLASH_KB} KB, filesystem $((FS_SIZE / 1024)) KB at 0x$(printf %X $FS_OFFSET)"
-gcc -O2 -o "$WORK/mklfs" "$HERE/scripts/mklfs.c" \
-    "$HERE/vendor/littlefs/lfs.c" "$HERE/vendor/littlefs/lfs_util.c" \
-    -I "$HERE/vendor/littlefs" \
-    -DLFS_NO_ASSERT -DLFS_NO_DEBUG -DLFS_NO_WARN -DLFS_NO_ERROR
-"$WORK/mklfs" "$WORK/root" "$WORK/fs.img" "$FS_SIZE" | tail -3
+# uv supplies the pinned littlefs-python wheel; no host C compiler or littlefs checkout is
+# needed just to make an image.  The script's PEP 723 metadata keeps this command identical
+# on Windows, macOS and Linux.
+uv run --python 3.12 --no-build "$HERE/tools/make-image.py" \
+    --root "$WORK/root" --filesystem "$WORK/fs.img" --size "$FS_SIZE"
 
 PROG="$HERE/build/rp2350-$BOARD/micromidp.uf2"
 if [ ! -f "$PROG" ]; then
@@ -157,8 +157,16 @@ fi
 OUT="$HERE/out/micromidp-$BOARD.uf2"
 
 mkdir -p "$HERE/out"
-"$HERE/scripts/merge-uf2.py" "$PROG" "$WORK/fs.img" \
+uv run --python 3.12 --no-project --no-build "$HERE/scripts/merge-uf2.py" "$PROG" "$WORK/fs.img" \
     "$((XIP_BASE + FS_OFFSET))" "$OUT"
+
+# microMIDP: export from the same staged data and resolved geometry as the image.
+if [ -n "${VKVM_IMAGE_KIT:-}" ]; then
+    uv run --python 3.12 --no-project --no-build "$HERE/scripts/export-image-kit.py" \
+        --target rp2350 --output "$VKVM_IMAGE_KIT" --filesystem-root "$WORK/root" \
+        --board "$BOARD" --boot-mode "${VKVM_BOOT_MODE:-midlet}" --firmware "$PROG" \
+        --flash-size "$FLASH_SIZE" --fs-offset "$FS_OFFSET" --fs-size "$FS_SIZE"
+fi
 
 echo
 ls -l "$OUT"
