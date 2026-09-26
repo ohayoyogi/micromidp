@@ -11,6 +11,12 @@ ESP32-S3 版はバイナリを配布せず、ソースからビルドして使�
 
   source  @SHA@
 
+自分のJARを試す
+--------------
+  image-kit/ が含まれる場合、最初のビルド後はuvだけでJARを差し替えられます。
+  uv run --python 3.12 --no-build image-kit/tools/make-image.py --base image-kit --jar MyGame.jar --output custom.bin
+  詳細は image-kit/README.md。書き込むとアプリとセーブデータは初期化されます。
+
 中身
 ----
   @IMAGE@

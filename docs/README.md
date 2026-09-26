@@ -16,6 +16,7 @@
 | Javaアプリを開発する | [MIDlet開発環境](MIDLET-DEVELOPMENT.md)、[ゲーム開発](MIDLET-GAME-DEVELOPMENT.md) |
 | 診断MIDletで入力・画面・音声・保存を確認する | [診断手順](DIAGNOSTICS.md) |
 | コンテナを作る・使う | [MIDletコンテナ](../docker/midlet/README.md) |
+| 用意したJARでマイコン用イメージを作る | [カスタムイメージ](CUSTOM-IMAGE.md) |
 
 ## 仕様・開発者向け資料
 

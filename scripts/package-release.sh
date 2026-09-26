@@ -280,6 +280,9 @@ case "$TARGET" in
         step "firmware"       "$SRC/scripts/build-rp2350.sh"
         step "content"        "$SRC/scripts/build-content.sh"
         select_apps
+        if [ -f "$SRC/scripts/export-image-kit.py" ]; then
+            export VKVM_IMAGE_KIT="$WORK/image-kit"
+        fi
         step "image"          "$SRC/scripts/make-rp2350-image.sh" "$SRC/out/${APPS[0]}"
         BUILD="$SRC/build/rp2350-$BOARD"
         IMAGE_FILE="micromidp-$BOARD.uf2"
@@ -410,6 +413,9 @@ commit_date=$(git -C "$HERE" show -s --format=%cI "$SHA")
 
 case "$TARGET" in
     rp2350)
+        if [ -d "$WORK/image-kit" ]; then
+            cp -a "$WORK/image-kit" "$STAGE/image-kit"
+        fi
         cp "$SRC/vendor/littlefs/LICENSE.md"    "$STAGE/LICENSES/littlefs-BSD-3-Clause.md"
         cp "$PICO_SDK_PATH/LICENSE.TXT"         "$STAGE/LICENSES/pico-sdk-BSD-3-Clause.txt"
         cp "$PICO_SDK_PATH/lib/tinyusb/LICENSE" "$STAGE/LICENSES/tinyusb-MIT.txt"
@@ -437,6 +443,17 @@ with TinyUSB (MIT) from the pico-sdk. Their licences are in LICENSES/."
                    awk 'NR==2 {print \"size=text=\" \$1 \" data=\" \$2 \" bss=\" \$3}'; } > /pkg/idf-info.txt" >/dev/null
         mkdir -p "$STAGE/LICENSES/esp-idf"
         cp "$WORK/esp-idf/LICENSE.txt" "$WORK/esp-idf/COPYRIGHT.rst" "$STAGE/LICENSES/esp-idf/"
+        # microMIDP: only newer source revisions export a kit. Use that build's exact
+        # SPIFFS generator and configuration, including its upstream license.
+        if [ -f "$SRC/scripts/export-image-kit.py" ]; then
+            idf "cp \$IDF_PATH/components/spiffs/spiffsgen.py /pkg/esp-idf/spiffsgen.py"
+            uv run --python 3.12 --no-project --no-build "$SRC/scripts/export-image-kit.py" \
+                --target esp32s3 --output "$STAGE/image-kit" --board "$BOARD" --boot-mode ams \
+                --filesystem-root "$SRC/targets/esp32s3/storage" \
+                --build "$SRC/targets/esp32s3/build" --sdkconfig "$SRC/targets/esp32s3/sdkconfig" \
+                --spiffsgen "$WORK/esp-idf/spiffsgen.py" --idf-license "$WORK/esp-idf/LICENSE.txt" \
+                --idf-version "$(sed -n 's/^idf=//p' "$WORK/idf-info.txt")"
+        fi
         idf_rev=$(sed -n 's/^idf=//p' "$WORK/idf-info.txt")
         elf_size=$(sed -n 's/^size=//p' "$WORK/idf-info.txt")
         DEPS=(
@@ -465,6 +482,13 @@ which are not included."
         SOURCE_ENV="JDK8=..."
         ;;
 esac
+
+if [ -f "$STAGE/image-kit/image.json" ]; then
+    # Exercise the consumer command against this build's real JAR and exported kit.
+    step "custom image kit" uv run --python 3.12 --no-build "$STAGE/image-kit/tools/make-image.py" \
+        --base "$STAGE/image-kit" --jar "$SRC/out/${APPS[0]}" \
+        --output "$WORK/custom-image-smoke.${IMAGE_FILE##*.}"
+fi
 
 {
     echo "# micromidp package manifest. key=value; the effective.* values were read from the"

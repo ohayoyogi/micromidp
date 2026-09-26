@@ -35,6 +35,10 @@ The detailed guides are currently in Japanese.
 
 The ESP32-S3 firmware links ESP-IDF, which is under the Apache License 2.0 and not compatible with this project's GPLv2, so no ESP32-S3 binary is distributed.
 
+To replace the MIDlet in a newly prepared microcontroller package, see
+[custom image generation](docs/CUSTOM-IMAGE.md). It uses `uv` and a preverified JAR; it does
+not rebuild or flash firmware.
+
 ## Build and run from source
 
 | Goal | Start here | Result |
