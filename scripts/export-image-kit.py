@@ -5,6 +5,7 @@ import hashlib
 import json
 import shutil
 import shlex
+import sys
 import tempfile
 from pathlib import Path
 
@@ -109,7 +110,10 @@ def export(args):
                          for path in sorted(kit.rglob("*")) if path.is_file()}
         (kit / "image.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
         kit.rename(destination)
-    print(f"Image kit: {destination}")
+    # Redirected Windows stdout may use cp1252 even when paths contain Japanese.
+    encoding = sys.stdout.encoding or "utf-8"
+    display = str(destination).encode(encoding, "backslashreplace").decode(encoding)
+    print(f"Image kit: {display}")
 
 
 def main():

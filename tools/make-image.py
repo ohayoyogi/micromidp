@@ -270,7 +270,10 @@ def main(argv=None) -> int:
             make_littlefs(args.root, args.filesystem, args.size)
         elif args.base and args.jar and args.output:
             build(args.base.resolve(), args.jar.resolve(), args.output.resolve())
-            print(f"Created {args.output}. Flashing this image resets applications and save data.")
+            # Logging must not turn a successful write into an encoding failure on Windows.
+            encoding = sys.stdout.encoding or "utf-8"
+            display = str(args.output).encode(encoding, "backslashreplace").decode(encoding)
+            print(f"Created {display}. Flashing this image resets applications and save data.")
         else:
             parser.error("use --base, --jar and --output")
         return 0
