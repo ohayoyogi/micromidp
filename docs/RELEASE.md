@@ -3,6 +3,9 @@
 ビルド環境の無い人が試せる配布物を、1 つのコミットから作ります。
 通常は CI（`.github/workflows/release.yml`）が作ります。手元でも同じスクリプトを実行できます。
 
+新しいマイコンパッケージの作成にはuvも必要です。`image-kit/` を書き出した後、
+同梱JARを指定して利用者用コマンドを実行し、イメージを再生成できることを検査します。
+
 | 構成 | 内容 | 作るスクリプト |
 |---|---|---|
 | `pico2` | Raspberry Pi Pico 2、ILI9341、音声なし、単体 MIDlet（PlanetJump） | `scripts/package-release.sh pico2`（Linux） |
@@ -66,6 +69,7 @@ x86-64 ホストでは `HOST_GCC_PREFIX=`（空）と gcc-multilib が必要で�
 |---|---|
 | `micromidp-pico2.uf2` | 書き込み用イメージ |
 | `planetjump.jar` | 同梱の MIDlet |
+| `image-kit/` | 独自JAR入りイメージをコンパイラなしで作る素材とツール。[利用手順](CUSTOM-IMAGE.md) |
 | `MANIFEST.txt` | コミット、実効値（`effective.*`）、MIDlet、ツールチェーンと依存物の版 |
 | `SHA256SUMS` | 同梱ファイルのチェックサム |
 | `README.txt` | 書き込み手順、操作、この構成の制限（雛形は `scripts/release/README-pico2.txt`） |

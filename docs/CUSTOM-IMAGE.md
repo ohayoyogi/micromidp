@@ -1,0 +1,79 @@
+# マイコンで自分のJARを動かす
+
+対応するファームウェアの配布物にある `image-kit/` を使うと、ファームウェアを
+再コンパイルせず、自分のJARを入れたUF2／BINを作れます。PC側で必要なのは
+[uv](https://docs.astral.sh/uv/getting-started/installation/) だけです。
+Java、Cコンパイラ、Pico SDK、ESP-IDFはJARの差し替えには不要です。
+
+## 用意するもの
+
+- 接続するボード・液晶・入力構成に合うパッケージと、その中の `image-kit/`
+- CLDC 1.0／1.1・MIDP 2.0向けのpreverify済みJAR
+- uv。初回はPython 3.12と `littlefs-python==0.19.0` を取得するためネット接続が必要
+
+Pythonのビルド済みパッケージを使います。対象はWindows x64／ARM64、macOS Intel／Apple Silicon、
+Linux glibc x64／ARM64です。その他の環境で対応wheelがなければエラーで止まり、
+コンパイラの導入やソースビルドは行いません。取得済みの依存はuvのキャッシュを利用できます。
+
+通常のJava SE用JARやDoJa／KDDI独自APIのアプリには対応しません。
+JARのマニフェストとCLDC StackMapの有無を簡易検査しますが、API・メモリの互換性や
+ゲームの動作を保証する検査ではありません。対応範囲はリポジトリの `docs/STATUS.md` を参照してください。
+
+`image-kit/image.json` がない古い配布物はこの手順では利用できません。
+対応する新しいパッケージを使用してください。既存UF2だけから素材を推測することはしません。
+ESP32-S3は既存の配布方針どおりバイナリ公開の対象外です。最初の一度はソースから
+作った検証用パッケージを使い、その後のJAR差し替えには開発環境を必要としません。
+
+## イメージを作る
+
+パッケージを展開し、そのフォルダで端末を開きます。以下はWindowsのPowerShell、
+macOS、Linuxで同じコマンドです。JARのパスに空白があれば引用符で囲んでください。
+`image-kit/` 内は変更せず、出力はその外に置きます。
+
+Pico 2などRP2350の場合:
+
+```text
+uv run --python 3.12 --no-build image-kit/tools/make-image.py --base image-kit --jar MyGame.jar --output custom.uf2
+```
+
+ESP32-S3の場合:
+
+```text
+uv run --python 3.12 --no-build image-kit/tools/make-image.py --base image-kit --jar MyGame.jar --output custom.bin
+```
+
+既存の出力ファイルは上書きしません。再実行時は別の出力名を指定するか、以前の出力を移動してください。
+チェックサムが一致しない、JARが不適切、格納容量が足りない場合はエラーで止まります。
+`image-kit` は元のパッケージから一式を使い、ほかのボードのファイルを混ぜないでください。
+
+生成されるイメージには指定したJARだけを入れます。AMS構成では管理画面にそのアプリが登録されます。
+画面・音声・ヒープなどのファームウェア設定は元の構成のままです。
+
+## 書き込む
+
+**書き込みにより、インストール済みアプリとセーブデータ（RMS）は初期化されます。**
+生成コマンド自体は接続した機器へ書き込みません。
+
+- RP2350: BOOTSELを押しながらUSB接続し、表示されたドライブへ `custom.uf2` をコピーします。
+- ESP32-S3: 元のパッケージの書き込み手順でファイル名を `custom.bin` に置き換え、アドレス `0x0` に書き込みます。
+  ボードやポートの指定も元の手順に従ってください。イメージ生成とUSB書き込みの環境要件は別です。
+
+## 開発者向けの補足
+
+開発時も同じPython処理でlittlefsを生成します。従来のホスト用 `mklfs.c` のコンパイルは不要です。
+ファームウェア本体のビルドには従来のクロスコンパイラ等が引き続き必要です。
+
+`scripts/package-release.sh` は新しいソースから作るPico 2／ESP32-S3検証用パッケージに
+`image-kit/` を同梱します。RP2350の通常開発時は、未使用の出力先を指定して素材を保存できます:
+
+```sh
+VKVM_IMAGE_KIT="$PWD/out/my-image-kit" VKVM_BOARD=pico2 scripts/make-rp2350-image.sh out/planetjump.jar
+```
+
+littlefsは公開wheelのC実装をPythonから利用し、形式2.1・ブロック4096バイトなどの設定を
+ファームウェアと揃えています。ESP32-S3のキットは、そのビルドで使ったEspressif公式
+`spiffsgen.py`、ライセンス、SPIFFS設定を保持し、利用時に別の版をダウンロードしません。
+ESP-IDF一式を配布ツールの依存にする必要はありません。
+
+Python側のテストは `tests/test_make_image.py`、OS別のCIは `.github/workflows/image-tools.yml` です。
+PC上のイメージ検証と実機での起動確認は別です。

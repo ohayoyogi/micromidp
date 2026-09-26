@@ -37,6 +37,9 @@ ESP32-S3版は、ファームウェアにESP-IDF（Apache License 2.0）が入�
 
 ## ソースから動かす・作る
 
+マイコンで自分のJARを試す場合は、[JARを差し替える手順](docs/CUSTOM-IMAGE.md)を参照してください。
+対応するパッケージの `image-kit/` とuvがあれば、ファームウェアの再コンパイルは不要です。
+
 | やりたいこと | 入口 | 得られる結果 |
 |---|---|---|
 | PCで画面を見て操作する | **[Windowsで試す](docs/WINDOWS.md)** | Hello MIDletの表示とキー入力 |

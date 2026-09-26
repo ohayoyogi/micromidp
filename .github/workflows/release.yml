@@ -38,6 +38,9 @@ on:
       - 'scripts/build-content.sh'
       - 'scripts/make-rp2350-image.sh'
       - 'scripts/make-esp32s3-image.py'
+      - 'scripts/export-image-kit.py'
+      - 'tools/make-image.py'
+      - 'docs/CUSTOM-IMAGE.md'
       - 'scripts/build-phoneme-linux.sh'
       - 'scripts/lib/linux-config.mk'
       - 'targets/libretro/Makefile'
@@ -69,6 +72,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '8'
+
+      - uses: astral-sh/setup-uv@v6
 
       # gcc-multilib: on an x86-64 host the CLDC generators are built with -m32
       # (scripts/build-phoneme-rp2350.sh, HOST_GCC_PREFIX empty).
@@ -120,6 +125,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '8'
+
+      - uses: astral-sh/setup-uv@v6
 
       # gcc-multilib: the CLDC generators are built with -m32 on an x86-64 host, and the
       # container runs them with this host's 32-bit runtime mounted in.
