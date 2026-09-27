@@ -8,21 +8,21 @@
 
 | 位置づけ | 構成 | 選んだ理由 |
 |---|---|---|
-| **最小構成** | Raspberry Pi Pico 2 | 入手しやすい。まず最低限動くものを試したい人向け |
-| **最大構成** | Waveshare ESP32-S3-Nano | PSRAM 付きの RP2350 は入手しにくい。ESP32-S3-Nano はピンに余裕があり、画面・AMS・音声・12 キーをまとめて試しやすい |
-| **Linux SBC** | Raspberry Pi 4（32bit Raspberry Pi OS、32bit RetroArch） | SBC・HDMI 画面・USB 入力で試すための構成 |
+| 最小構成 | Raspberry Pi Pico 2 | 入手しやすい。まず最低限動くものを試したい人向け |
+| 最大構成 | Waveshare ESP32-S3-Nano | PSRAM 付きの RP2350 は入手しにくい。ESP32-S3-Nano はピンに余裕があり、画面・AMS・音声・12 キーをまとめて試しやすい |
+| Linux SBC | Raspberry Pi 4（32bit Raspberry Pi OS、32bit RetroArch） | SBC・HDMI 画面・USB 入力で試すための構成 |
 | 補助 | Windows x86 単体版 | 部品を買う前に動作範囲を確認するための構成 |
 
 ## 配布構成
 
-| | **pico2**（最小） | **esp32s3-nano**（最大） | **linux-sbc**（Pi 4） | windows-x86（補助） |
+| | pico2（最小） | esp32s3-nano（最大） | linux-sbc（Pi 4） | windows-x86（補助） |
 |---|---|---|---|---|
 | ボード | Raspberry Pi Pico 2（RP2350A、フラッシュ 4MB、PSRAM 無し） | Waveshare ESP32-S3-Nano（フラッシュ 16MB、PSRAM 8MB） | Raspberry Pi 4、32bit Raspberry Pi OS | Windows 10 / 11 |
-| 液晶・画面 | **ILI9341** 240×320（例: 秋月電子 MSP2807）。ST7735S・ST7789V はオプション（下記） | ILI9341 240×320 | HDMI（RetroArch） | ウィンドウ |
-| キャンバス | 176×220（パネルの一部を使う） | **240×320**（ESP32-S3 の既定） | 176×210（コアオプションで 240×320 などに変更できる） | 240×320（F3 で 320×240） |
+| 液晶・画面 | ILI9341 240×320（例: 秋月電子 MSP2807）。ST7735S・ST7789V はオプション（下記） | ILI9341 240×320 | HDMI（RetroArch） | ウィンドウ |
+| キャンバス | 176×220（パネルの一部を使う） | 240×320（ESP32-S3 の既定） | 176×210（コアオプションで 240×320 などに変更できる） | 240×320（F3 で 320×240） |
 | 入力 | タクトスイッチ 7 個 | タクトスイッチ 7 個＋MCP23017 の 12 キー | USB ゲームパッド / キーボード（RetroArch） | キーボード |
-| 音声 | なし | **あり**（MAX98357A） | あり（RetroArch 経由、未確認） | なし |
-| 起動 | PlanetJump を直接起動 | **AMS**（アプリの一覧から選ぶ） | RetroArch で jar を読み込む。省略すると AMS | `micromidp.cmd` から起動（`-int`） |
+| 音声 | なし | あり（MAX98357A） | あり（RetroArch 経由、未確認） | なし |
+| 起動 | PlanetJump を直接起動 | AMS（アプリの一覧から選ぶ） | RetroArch で jar を読み込む。省略すると AMS | `micromidp.cmd` から起動（`-int`） |
 | 同梱 MIDlet | PlanetJump | PlanetJump、StarRaid、ManyBalls、診断用の Text・Size・RMS・AudioTest | PlanetJump、StarRaid、ManyBalls、診断用の Text・Size・RMS・AudioTest、Bench | PlanetJump、Hello、Text、Size、RMS |
 | 配布物 | `micromidp-<version>-pico2.zip`（uf2） | **バイナリは配布しない。ソースからビルド**（下記）。CI は検証用にビルドして照合する | `micromidp-<version>-linux-sbc.tar.gz`（コア `.so`、system データ、`run.sh`） | `micromidp-<version>-windows-x86.zip` |
 | 作りかた | [RELEASE.md](RELEASE.md) | [SETUP-ESP32S3-NANO.md](SETUP-ESP32S3-NANO.md)（検証用パッケージは [RELEASE.md](RELEASE.md)） | [RELEASE.md](RELEASE.md) | [RELEASE.md](RELEASE.md) |
@@ -75,12 +75,12 @@ esp32s3-nano は `targets/esp32s3/boards/esp32s3-nano.h`）。ここには書き
 
 ## Pico 2 の液晶
 
-**既定は ILI9341 の 240×320 モジュール**です。国内の大手店で在庫があり
+既定は ILI9341 の 240×320 モジュールです。国内の大手店で在庫があり
 （秋月電子 MSP2807 など）、最大構成の ESP32-S3-Nano と同じ液晶を使い回せます。
 キャンバスは 176×220 のまま、パネルの一部に表示します。
 実機で使う液晶の型番と確認範囲は [STATUS.md](STATUS.md) に記録します。
 
-**代替として ST7735S（1.8 インチ 128×160）も使えます**が、既定にはしません。
+代替として ST7735S（1.8 インチ 128×160）も使えますが、既定にはしません。
 
 - キャンバスを `VKVM_SCREEN=128x160` に変える必要があり、176×220 前提で座標を直書きした MIDlet は画面からはみ出す
 - 液晶の表示位置のずれ（オフセット）と色順がモジュールごとに違い、ビルド時の調整が要ることがある（[SETUP.md](SETUP.md)）
@@ -88,7 +88,7 @@ esp32s3-nano は `targets/esp32s3/boards/esp32s3-nano.h`）。ここには書き
 
 一方で、小さいキャンバスはヒープの消費が減る利点があります（[MEMORY.md](MEMORY.md) の 128×160 の実測）。
 
-**ST7789V（2.0 インチ IPS 240×320）もオプションとして使えます**が、配布物には含めません。
+ST7789V（2.0 インチ IPS 240×320）もオプションとして使えますが、配布物には含めません。
 使う場合は、ソースから `VKVM_PANEL=ST7789` でビルドします（7 ピン品は `VKVM_BL_LEVEL=-1` も付ける。[SETUP-PICO2.md](SETUP-PICO2.md)）。
 
 - 初期化とバックライトの扱いが違うので、ILI9341 用の uf2 はそのまま使えない

@@ -78,7 +78,7 @@ powershell.exe -NoProfile -File .\scripts\build-phoneme-windows.ps1 -Action Chec
 powershell.exe -NoProfile -File .\scripts\build-phoneme-windows.ps1 -Action Build -JdkDir $jdkDir -CygwinRoot $cygwinDir
 ```
 
-各コマンドが成功してから次へ進んでください。phoneME ソースと microMIDP の変更は
+各コマンドが成功してから次へ進んでください。phoneME ソースと micromidp の変更は
 このリポジトリに含まれます。ビルドするとランタイムとサンプルが
 `build/windows/i386/` に生成されます。
 

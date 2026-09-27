@@ -15,7 +15,7 @@
 | PS Vita / RetroArch | render-test の表示・キー入力（2026-08-21） | アプリ一覧（AMS）・ベンチマークは未確認 | [libretro](../targets/libretro/README.md) |
 | RP2350-USB-A | StarRaid、5 ボタン入力（2026-08-26） | 2MB フラッシュ構成で AMS は起動せず | [配線](SETUP-RP2350-USB-A.md) |
 | RP2350B-MINI-A | MIDlet・AMS（2026-08-30）、数字キー・テキスト入力（2026-09-01 まで） | PSRAM 付き構成 | [セットアップ](SETUP-RP2350B-MINI-A.md) |
-| Pico 2 | PlanetJump の 176×220 表示・操作・音声出力、24.2 fps（2026-09-14）。**ILI9225 パネルでの PlanetJump 実行（2026-09-15）**。**VM を意図的に停止させた状態で心拍が継続（2026-09-16、`hang.jar`）** | 音あり AMS は未確認。音あり 176×220 構成では StarRaid に必要なメモリが不足。ILI9225 は 32MHz・1 フレーム 27.2ms で確認反転は ILI9225 で確認、他コントローラは未確認 | [セットアップ](SETUP-PICO2.md) |
+| Pico 2 | PlanetJump の 176×220 表示・操作・音声出力、24.2 fps（2026-09-14）。ILI9225 パネルでの PlanetJump 実行（2026-09-15）。VM を意図的に停止させた状態で LED の明滅が継続（2026-09-16、`hang.jar`） | 音あり AMS は未確認。音あり 176×220 構成では StarRaid に必要なメモリが不足。ILI9225 は 32MHz・1 フレーム 27.2ms で確認。上下反転は ILI9225 で確認し、他のコントローラは未確認 | [セットアップ](SETUP-PICO2.md) |
 | Pico Plus 2 | ボード定義 | 実機動作は未確認 | [ボード定義](../targets/rp2350/boards/README.md) |
 | YD-ESP32-23 | StarRaid の実行・描画（2026-08-27） | N16R8・ILI9341 構成で確認 | [ESP32-S3](../targets/esp32s3/README.md) |
 | ESP32-S3-Nano | MIDlet・AMS・240×320 表示、PlanetJump の音声、audiotest（2026-09-11 まで） | 数字キーパッドはピンの制約あり。機能対応表を参照 | [セットアップ](SETUP-ESP32S3-NANO.md) |
@@ -43,15 +43,15 @@ Linux の HTTP 通信を実装しています。
 
 | 対象 | 状態 |
 |---|---|
-| Linux（armhf） | **実装済み・検証済み。** 下記の確認範囲 |
-| Linux（i386） | **実装済み・検証済み**（x86_64 ホストで確認。aarch64 では建てられない） |
-| Windows | **実装あり・未検証。** MSVC は Winsock、MinGW は `VKVM_NET` を選択 |
-| RP2350、ESP32-S3、PS Vita | **スタブ。** 通信対応は後続 |
+| Linux（armhf） | 実装済み・検証済み。下記の確認範囲 |
+| Linux（i386） | 実装済み・検証済み（x86_64 ホストで確認。aarch64 ではビルドできない） |
+| Windows | 実装あり・未検証。MSVC は Winsock、MinGW は `VKVM_NET` を選択 |
+| RP2350、ESP32-S3、PS Vita | スタブ。通信は未対応 |
 | HTTPS、OTA、PushRegistry、UDP、サーバー待受 | 対象外 |
 
 ### Linux（armhf）で確認したこと
 
-`samples/netsuite` を `scripts/nettest-server.py` に対して実行し、**12 項目すべて成功**。
+`samples/netsuite` を `scripts/nettest-server.py` に対して実行し、12 項目すべてが成功しました。
 再実行手順と合格条件は [samples/nettest/MEASUREMENTS.md](../samples/nettest/MEASUREMENTS.md)。
 
 | 項目 | |
@@ -61,22 +61,20 @@ Linux の HTTP 通信を実装しています。
 | chunked | `Content-Length` の無い応答 |
 | バイナリ本文 | 0〜255 の全バイトが往復すること |
 | 要求ヘッダ | `setRequestProperty` が実際に届くこと |
-| リダイレクト | 302 を**自動で追わず**、状態と `Location` を MIDlet に渡すこと（MIDP の仕様） |
-| 途中切断 | 転送中に RST されても**ハングせず、1000 バイト全量を受け取らず終了**（IOException、0ms） |
-| 接続拒否 | **ハングせず終了**（接続拒否、1ms） |
-| 繰り返し | 40 回接続して**FD が増えないこと** |
+| リダイレクト | 302 を自動で追わず、状態と `Location` を MIDlet に渡すこと（MIDP の仕様） |
+| 途中切断 | 転送中に RST されてもハングせず、1000 バイトを受け取り切らずに終了すること（IOException、0ms） |
+| 接続拒否 | ハングせずに終了すること（接続拒否、1ms） |
+| 繰り返し | 40 回接続して FD が増えないこと |
 
-**armhf と i386 の両方で同じ 12 項目が通ります。** 内訳と ABI ごとの環境は
+armhf と i386 の両方で、同じ 12 項目が通ります。 内訳と ABI ごとの環境は
 [MEASUREMENTS.md](../samples/nettest/MEASUREMENTS.md)。
 
 ### 確認していないことの扱い
 
-**`socket://`（SocketConnection）は未対応として扱ってください。** 下層の TCP 実装は
-存在しますが、未署名 suite では MIDP のポリシーが生ソケットを拒否します
-（`SecurityException: Target port denied to untrusted applications`）。
-**実装があることと使えることは別です。**
+`socket://`（SocketConnection）は未対応として扱います。
+下層の TCP 実装はありますが、未署名 suite では MIDP のポリシーが生ソケットを拒否します（`SecurityException: Target port denied to untrusted applications`）。
 
-スタブのターゲットでは、未対応の接続は**即座に例外**になります（無期限待ちにはなりません）。
+スタブのターゲットでは、未対応の接続はすぐに例外になります（無期限待ちにはなりません）。
 実測の手順と合格条件は [MEASUREMENTS.md](../samples/nettest/MEASUREMENTS.md) にまとめています。
 
 外部サービスの稼働状況はアプリごとに異なります。
