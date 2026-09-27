@@ -14,8 +14,7 @@ RP2350A / フラッシュ4MB / SRAM 520KB / PSRAMなし。
 
 ## ビルドせずに試す
 
-現在、公開済みの Release はありません。今すぐ試す場合は下のビルド手順を使います。
-以下はパッケージ公開後の手順です。
+配布物の公開状況は [配布構成](DISTRIBUTION.md) にあります。
 
 [Releases](https://github.com/ohayoyogi/micromidp/releases) の `micromidp-<版>-pico2.zip` に、
 既定の構成で作った書き込み用ファイル `micromidp-pico2.uf2` が入っています。

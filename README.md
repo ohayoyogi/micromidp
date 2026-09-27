@@ -22,9 +22,8 @@ KDDI/EZplus（`.kjx`）とDoJaは未対応です。音声の対応範囲・ネ�
 
 ## 配布予定の構成
 
-現在、公開済みの Release はありません。各環境を試すには、下記の「ソースから動かす・作る」から手順を選びます。
-公開後の配布物は [Releases](https://github.com/ohayoyogi/micromidp/releases) から取得できます。配布候補の構成と制限は
-[配布構成](docs/DISTRIBUTION.md) にまとめています。
+配布物は [Releases](https://github.com/ohayoyogi/micromidp/releases) から取得します。
+公開の状況と、配布する構成・制限は [配布構成](docs/DISTRIBUTION.md) にまとめています。
 
 | 試したいもの | 配布物 | 最短手順 | 詳しい手順 |
 |---|---|---|---|

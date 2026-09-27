@@ -1,8 +1,10 @@
 # JIT の対応範囲
 
-現在の配布構成は CLDC の C interpreter (`arch = c`) としてビルドし、JIT を使用しません。
-各 target configuration では `ENABLE_COMPILER := false` を設定しています。Windows 配布物も
-起動スクリプトで `-int` を明示します。
+RP2350、ESP32-S3、Linux、PS Vita の構成は CLDC の C インタプリタ（`arch = c`）でビルドし、
+各構成の設定で `ENABLE_COMPILER := false` を指定しています。これらの VM には JIT が含まれません。
+
+Windows 版（`javacall_i386_vc`）は i386 の VM で、動的コンパイラを含みます。
+配布パッケージの起動スクリプトが実行時に `-int` を付け、インタプリタで動かします。
 
 ## phoneME のバックエンド
 
