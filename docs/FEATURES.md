@@ -25,12 +25,12 @@
 |---|---|---|---|---|---|
 | `pico2` | RP2350A | 4 MB | なし | 最も入手しやすい標準ボード。既定は音なし 176x220 | [SETUP-PICO2.md](SETUP-PICO2.md) |
 | `rp2350-usb-a` | RP2350A | **2 MB** | なし | 小型安価だがフラッシュ容量に制約あり | [SETUP-RP2350-USB-A.md](SETUP-RP2350-USB-A.md) |
-| `pico-plus2` | RP2350B | 16 MB | 8 MB | 大容量フラッシュ・PSRAM搭載 | [ボード定義](../targets/rp2350/boards/README.md) |
-| `rp2350b-mini-a` | RP2350B | 16 MB | **8 MB** | PSRAM搭載で240x320対応。I2Sピン配置に注意 | [SETUP-RP2350B-MINI-A.md](SETUP-RP2350B-MINI-A.md) |
-| `esp32s3-nano` | ESP32-S3 | 16 MB | 8 MB | アンプ配線済み。240x320・音声・AMS動作確認済み。12キーピン割り当て済み | [SETUP-ESP32S3-NANO.md](SETUP-ESP32S3-NANO.md) |
-| `yd-esp32-23` | ESP32-S3 | 16 MB | 8 MB | N16R8構成。240x320対応 | [ESP32-S3](../targets/esp32s3/README.md) |
-| `esp32s3-zero` | ESP32-S3 | 4 MB | 2 MB | 超小型S3ボード。引き出しピン制約（12本）によりソフトキー・12キー・音声は非対応 | [ESP32-S3](../targets/esp32s3/README.md) |
-| `libretro` | ─ | ─ | ─ | PS Vita / PC用。ホスト環境のリソースを使用 | [libretro](../targets/libretro/README.md) |
+| `pico-plus2` | RP2350B | 16 MB | 8 MB | 大容量フラッシュ・PSRAM 搭載 | [ボード定義](../targets/rp2350/boards/README.md) |
+| `rp2350b-mini-a` | RP2350B | 16 MB | **8 MB** | PSRAM 搭載で 240x320 対応。I2S ピン配置に注意 | [SETUP-RP2350B-MINI-A.md](SETUP-RP2350B-MINI-A.md) |
+| `esp32s3-nano` | ESP32-S3 | 16 MB | 8 MB | アンプ配線済み。240x320・音声・AMS 動作確認済み。12 キーピン割り当て済み | [SETUP-ESP32S3-NANO.md](SETUP-ESP32S3-NANO.md) |
+| `yd-esp32-23` | ESP32-S3 | 16 MB | 8 MB | N16R8 構成。240x320 対応 | [ESP32-S3](../targets/esp32s3/README.md) |
+| `esp32s3-zero` | ESP32-S3 | 4 MB | 2 MB | 超小型 S3 ボード。引き出しピン制約（12 本）によりソフトキー・12 キー・音声は非対応 | [ESP32-S3](../targets/esp32s3/README.md) |
+| `libretro` | ─ | ─ | ─ | PS Vita / PC 用。ホスト環境のリソースを使用 | [libretro](../targets/libretro/README.md) |
 
 ---
 
@@ -52,7 +52,7 @@
 
 ---
 
-## 機能が制限される理由（4大ボトルネック）
+## 機能が制限される理由（4 大ボトルネック）
 
 「✕」となっている項目は、すべて実機検証・ハードウェア設計上の計測に基づく明確な物理制約があります。
 
@@ -68,7 +68,7 @@
 
 ---
 
-### 2. フラッシュ容量と配置境界（ROM不足）
+### 2. フラッシュ容量と配置境界（ROM 不足）
 
 #### 音声・AMS・日本語フォントが入らない理由（`rp2350-usb-a`）
 `rp2350-usb-a` はフラッシュが **2 MB** しかありません。フラッシュ内のレイアウトは `VKVM_FS_OFFSET_KB`（基板定義）によって「プログラム領域」と「ファイルシステム（FS）領域」に分割されます。
@@ -82,7 +82,7 @@
 
 ---
 
-### 3. 物理ピン配置制約（GPIO不足・ピン配置）
+### 3. 物理ピン配置制約（GPIO 不足・ピン配置）
 
 #### 音声が出せない理由（`rp2350b-mini-a`）
 - フラッシュは 16 MB ありますが、**ピン配置の物理制約**によって標準配線では音が出せません。
@@ -90,7 +90,7 @@
 - **制約**: `rp2350b-mini-a` のピンヘッダ（2.54 mm ピッチ）に出ているのは**偶数 GPIO のみ**です。隣り合う 2 本のピンをヘッダから取り出せないため、標準状態では I2S DAC を接続できません（※ 偶数パッドに直接 1 本はんだ付けすれば利用可能。詳細は `targets/rp2350/boards/rp2350b-mini-a.h`）。
 
 #### 12 キーが接続できない理由（`esp32s3-zero`）
-- 2.54 mm ピッチのピンヘッダに出ている GPIO が 12 本しかなく、液晶（6本）、MISO予約（1本）、ゲーム5キー（5本）ですべて使い切っています。I2C 拡張（MCP23017）やソフトキーに割り当て可能な空き GPIO が物理的に存在しません（`targets/esp32s3/boards/esp32s3-zero.h`）。
+- 2.54 mm ピッチのピンヘッダに出ている GPIO が 12 本しかなく、液晶（6 本）、MISO 予約（1 本）、ゲーム 5 キー（5 本）ですべて使い切っています。I2C 拡張（MCP23017）やソフトキーに割り当て可能な空き GPIO が物理的に存在しません（`targets/esp32s3/boards/esp32s3-zero.h`）。
 - ※ `esp32s3-nano` は D9 (GPIO18) と D10 (GPIO21) に I2C が割り当て済みで、設計上成立します（[SETUP-ESP32S3-NANO.md](SETUP-ESP32S3-NANO.md)）。
 
 ---

@@ -20,7 +20,7 @@ vitasdk/vitasdk:2026.08-20260919      （公式・日付で固定）
 | `javautil_unicode_utf16_to_utf8` の第 5 引数 | `(int*)` でキャストしていたが API は `javacall_int32*`。同幅・別型 |
 | `typedef int bool;` | **C23 で `bool` はキーワード**になり、GCC 15 の既定が C23。`#ifndef bool` はマクロしか見ないので**最初から効いていませんでした**。`<stdbool.h>` に置き換え |
 
-`REPORT_CRIT2` の引数、UTF-16変換のポインタ型、C23 の `bool` 定義を、現在のツールチェーンで
+`REPORT_CRIT2` の引数、UTF-16 変換のポインタ型、C23 の `bool` 定義を、現在のツールチェーンで
 コンパイルできる形に保ちます。
 
 ## SDK に実装されていない API

@@ -156,7 +156,7 @@ pcsl/types/javacall_<cpu>_gcc/
 pcsl/makefiles/platforms/javacall_<cpu>_gcc.gmk
 ```
 
-これらは通常のソースとして直接編集し、同じPRでビルドスクリプトと文書も更新します。
+これらは通常のソースとして直接編集し、同じ PR でビルドスクリプトと文書も更新します。
 
 ## ビルドの 4 段
 

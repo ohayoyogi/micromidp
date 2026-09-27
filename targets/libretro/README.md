@@ -37,11 +37,11 @@ VM は slave mode の契約に従って 1 スライスで戻ります。native �
 
 ## 静的コアと共有コア
 
-Vitaはdlopenが無いため、RetroArch本体へ`.a`を静的リンクします。LinuxのRetroArchは
-`.so`をdlopenするため、phoneME、MIDP、CLDC、PCSLを含む全スタックを`-fPIC`付きで別出力へ
-ビルドします。Pi 2 / Pi 4向けはこの共有コアが本番の形です。
+Vita は dlopen が無いため、RetroArch 本体へ `.a` を静的リンクします。Linux の RetroArch は
+`.so` を dlopen するため、phoneME、MIDP、CLDC、PCSL を含む全スタックを `-fPIC` 付きで別出力へ
+ビルドします。Pi 2 / Pi 4 向けはこの共有コアが本番の形です。
 
-`frontend`はVita相当の静的リンクを、`dynamic-frontend`はLinux RetroArch相当のdlopenを
+`frontend` は Vita 相当の静的リンクを、`dynamic-frontend` は Linux RetroArch 相当の dlopen を
 検証します。
 
 ## 建てかた
@@ -58,9 +58,9 @@ JDK8=/path/to/jdk8 LINUX_PIC=1 scripts/build-phoneme-linux.sh
 LINUX_PIC=1 SHARED=1 make -C targets/libretro dynamic-frontend
 ```
 
-共通スタックは **`build/linux/<arch>/`**、PIC版は **`build/linux/<arch>-pic/`**、接続層の
+共通スタックは **`build/linux/<arch>/`**、PIC 版は **`build/linux/<arch>-pic/`**、接続層の
 `micromidp_libretro.a`・`test_frontend_pme`・`obj/` は **`build/libretro/<arch>/`** に生成します。
-共有コアとdlopenフロントエンドは **`build/libretro/<arch>-pic/`** に生成します。
+共有コアと dlopen フロントエンドは **`build/libretro/<arch>-pic/`** に生成します。
 `<arch>` は `i386` または `armhf`。スクリプトと make は同じ設定表を読みます。
 出力先を分けて変更する場合は、両方に同じ `LINUX_BUILD_ROOT` を渡し、
 make には接続層の `LIBRETRO_BUILD_ROOT` も指定してください。旧変数だけの指定も互換対応しています。
@@ -307,8 +307,8 @@ brk アリーナしか数えず、**プールとヒープは mmap に載るの�
 | セーブステート | VM のスナップショットは無い |
 | `retro_reset` | MIDP は同じ VM でスイートを再起動できない |
 
-音声はJSR-135のトーン／MIDIを内蔵合成器で44.1kHz stereoのlibretroコールバックへ渡します。
-General MIDI音源の再現ではなく、矩形波・三角波・ノイズによる簡易合成です。
+音声は JSR-135 のトーン／MIDI を内蔵合成器で 44.1kHz stereo の libretro コールバックへ渡します。
+General MIDI 音源の再現ではなく、矩形波・三角波・ノイズによる簡易合成です。
 
 ## デスクトップでの再現（armhf / i386）
 

@@ -1,6 +1,6 @@
 # Windows ビルドの詳細
 
-利用手順は [Windowsで試す](WINDOWS.md)。以下はビルド構成、入力仕様、および検証環境の詳細です。
+利用手順は [Windows で試す](WINDOWS.md)。以下はビルド構成、入力仕様、および検証環境の詳細です。
 
 ## 構成
 
@@ -113,7 +113,7 @@ phoneME に必要な Windows 固有変更は該当するソースへ直接反映
 - MFC 専用 `afxres.h` を Windows SDK の `winres.h` に変更
 - Win32 フロントエンドの正常終了を process exit code 0 に変更
 
-共有ファイルへの変更も同じGit履歴で管理し、全ターゲットが同じ phoneME
+共有ファイルへの変更も同じ Git 履歴で管理し、全ターゲットが同じ phoneME
 共有コードを使います。非負の MIDP status を `JAVACALL_OK` に正規化する修正もここに
 含みます。また `romgen.exe` の実行直後に同じファイルを link し直す規則は共有されていますが、
 増分時に実測した self-relink の `LNK1104` を避ける 1 秒の待機は `host_os=win32` の場合だけ
