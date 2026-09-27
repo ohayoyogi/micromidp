@@ -1,26 +1,14 @@
-#78 の検証マトリクス。**nettest が通ることを前提に、その先を全部見る。**
+# Linux HTTP conformance MIDlet
 
-nettest は「そもそも何か起きるか」を答えるもので、新しいターゲットではまず
-そちらを動かすこと。これは GET が通った後に残る項目を順に確認する。
+`NetSuite.java` exercises the HTTP behavior after `NetTest` can connect. It covers GET,
+HEAD, POST, status codes, chunked responses, binary bodies, request headers, redirects,
+connection refusal, and repeated connections.
 
-  get       200 と本文
-  head      本文が来ないこと（Content-Length は GET の本文を指したまま）
-  post      本文を送り、echo が返ること
-  http404   / http500   応答コードが素通しされること
-  chunked   Content-Length の無い応答（MIDP の別経路）
-  binary    0..255 の全バイト（0x00 で切れる実装を捕まえる）
-  header    setRequestProperty が実際に届くこと
-  refused   誰も聴いていないポートで**ハングせず例外**になること
-  repeat    40 回繰り返し（FD が戻らなければ枯渇する）
+Build the preverified JAR with:
 
-**サーバのログが証拠の半分。** 「要求が届いた」ことが要点の項目（post、header）は
-MIDlet からも見えるようにしてあるが、**「出ていない」と「拒否された」の区別は
-scripts/nettest-server.py にしか分からない。**
+```sh
+JDK8=/path/to/jdk8 scripts/build-content.sh
+```
 
-FD の本数は MIDlet からは見えない。`repeat` の役目は漏れがあれば起こすことで、
-数えるのはホスト側（`/proc/<pid>/fd`）。手順は content/nettest/MEASUREMENTS.md。
-
-使いかた:
-  python3 scripts/nettest-server.py &
-  scripts/build-content.sh
-  （install と run は content/nettest/MEASUREMENTS.md と同じ）
+The result is `out/netsuite.jar`. Run it against the local server described in
+`content/nettest/MEASUREMENTS.md`; use the server log as part of the pass/fail evidence.

@@ -1,91 +1,28 @@
-# JIT は使えるか
+# JIT の対応範囲
 
-**コードベースで確認した結論: RP2350 と PS Vita には可能性があり、ESP32-S3 には無い。**
-ただし**どちらも「設定を変えるだけ」ではない。**
+現在の配布構成は CLDC の C interpreter (`arch = c`) としてビルドし、JIT を使用しません。
+各 target configuration では `ENABLE_COMPILER := false` を設定しています。Windows 配布物も
+起動スクリプトで `-int` を明示します。
 
-最終確認: 2026-08-29。数字はすべて、このリポジトリで直接管理する phoneME ソースを読んだ実測。
+## phoneME のバックエンド
 
-## phoneME は JIT を持っている
+phoneME には `cldc/src/vm/cpu/` の ARM、Thumb-2、Thumb、i386 の compiler backend が含まれます。
+`c` backend は interpreter stub です。ESP32-S3 の Xtensa 用 backend はありません。
 
-`cldc/src/vm/cpu/<arch>/CodeGenerator_<arch>.cpp` の行数がそのまま実体の有無を示します。
+したがって、JIT を有効にするには compiler backend の選択、target の命令キャッシュフック、
+生成コード用のメモリ領域をまとめて実装・検証する必要があります。`ENABLE_COMPILER` の変更だけでは
+JIT は有効になりません。
 
-| arch | CodeGenerator | 対応する CPU |
-|---|---|---|
-| `arm` | **6,130 行** | ARMv7-A ── **PS Vita（Cortex-A9）** |
-| `thumb2` | **4,117 行** | Thumb-2 ── **RP2350（Cortex-M33）** |
-| `thumb` | 3,273 行 | 旧 Thumb |
-| `i386` | 2,735 行 | x86 |
-| **`c`** | **27 行（スタブ）** | **私たちが使っている構成** |
+## メモリと検証条件
 
-**私たちは全ターゲットで `arch = c` を選び、`ENABLE_COMPILER := false` にしています**
-（`cldc/build/javacall_*/*.cfg`）。**JIT が無いのは移植の都合であって、
-phoneME に無いからではありません。**
+生成コード領域は Java heap と別の固定領域ではなく、VM のメモリ構成と競合します。RP2350 の
+小さい SRAM 構成では、[MEMORY.md](MEMORY.md) の heap 下限と同時に評価してください。
 
-**ESP32-S3 は Xtensa なのでバックエンドが存在せず、誰も書きません。** ここは打ち止めです。
+JIT を調査する場合は、次を個別に確認します。
 
-## Cortex-M33 で thumb2 バックエンドは使えるか
+1. 対象 backend で romgen と VM がビルドできること。
+2. `javacall_os_flush_icache()` が対象 CPU の仕様に合うこと。
+3. compiler area を含む heap 使用量が、対象 MIDlet の下限を満たすこと。
+4. `bench.jar` の CPU 測定、起動、描画、入力、保存を別々に検証すること。
 
-**吐かれるコードは問題ありません。** 特権命令や A プロファイル専用命令
-（`cps` / `mcr` / `mrc` / `rfe` / `srs` / `ldrex` / `strex`）を検索すると、
-**すべて `Disassembler_thumb2.cpp`（デバッグ用の逆アセンブラ）にしかありません。**
-**`CodeGenerator_thumb2.cpp` の出現回数は 0。**
-
-例外は 1 つだけ、`SharedStubs_thumb2.cpp` の CP15 キャッシュ操作
-（`generate_brute_force_icache_flush`）です。**M プロファイルに CP15 はありません。**
-
-**ただしこれは使われません。** 実際の経路は移植インタフェースを通ります:
-
-```c
-void CompiledMethod::flush_icache() {
-  OsMisc_flush_icache(entry(), size());     /* ← 移植層のフック */
-}
-```
-
-`os/javacall/OsMisc_javacall.cpp` はそれを `javacall_os_flush_icache()` に流すので、
-**機種ごとに正しいものを書けます。** RP2350 の M33 は SRAM に対する命令キャッシュを
-持たないので、`DSB` / `ISB` で足りる見込みです（未検証）。
-
-## 代償はメモリ
-
-**JIT のコード領域は Java ヒープの中から取られます**（`ObjectHeap.cpp`、
-`_compiler_area_start = inline_allocation_end`）。**別枠ではありません。**
-
-| | |
-|---|---|
-| RP2350 の現状 | ヒープ 256KB / SRAM 520KB 中 478KB 使用、**残り 43KB** |
-| Vita | 256MB。**問題にならない** |
-
-**RP2350 で JIT を入れるなら、ヒープを削るか画面を小さくするかの判断が要ります。**
-実測済みのヒープ床（最小級 MIDlet 192KB、StarRaid 256KB）を下回れません。
-
-## 効果の見込み
-
-**このプロジェクトで一度測っています**（miniJVM + sljit、`docs/` の旧計測）:
-
-| | |
-|---|---|
-| ロジック（インタプリタ単体） | **6.8 倍** |
-| 起動時間 | **6%**（750→800ms、むしろ悪化） |
-
-**JIT はロジック専用のレバーです。** ベンチの `CPU` 行が上がり、
-起動や描画はほぼ変わりません。**現在 ESP32-S3 の CPU が 2.0fps** なので、
-同種の倍率が出れば 13fps 相当 ── **体感が変わる領域です。**
-
-## 既知の障害
-
-**Vita 向けに `linux_arm`（アセンブリインタプリタ + JIT）を建てようとして、
-romgen が romize 中にクラッシュした記録があります。** `linux_c` は通るので、
-**アセンブリインタプリタか GP テーブル側**が疑わしい、というところで止まっています。
-
-**JIT を評価するにはここを通す必要があります。** `arch = c` のままでは
-CodeGenerator がスタブなので、`ENABLE_COMPILER := true` にしても何も起きません。
-
-## 順序
-
-1. **まず `arch = arm` / `thumb2` で VM が建つこと**（＝ romgen のクラッシュを解く）。
-   ここが本丸で、JIT の有無はその後の 1 行
-2. `javacall_os_flush_icache` を機種ごとに実装
-3. コード領域のぶんヒープを再配分
-4. `bench.jar` の **CPU 行**で効果を測る。他の行は動かないはず
-
-**1 が終わるまで 2〜4 は意味がありません。**
+現時点で JIT の有効化を配布構成へ追加する計画や性能保証はありません。

@@ -1,28 +1,9 @@
-Jars that were not built here.
+# Prebuilt MIDlet JARs
 
-WHY THIS EXISTS
+Place a preverified `.jar` here when an application is distributed separately from the Java
+sources in `content/`. The directory is ignored by Git; it is an input to
+`scripts/build-content.sh`, not a source archive.
 
-Almost every application from the period can be run and cannot be redistributed. ManyBalls
-is the exception -- Sun's own demo, GPLv2, already in the phoneME tree -- and it is the
-only one this repository ships. Everything else has to come from the copy you already have.
-
-Drop a .jar in here and it is installed alongside the ones built from content/*.java. The
-directory is in .gitignore for the whole class of file, so nothing lands in the repository
-by accident.
-
-WHAT IS CHECKED
-
-The same thing as everything else: that the classes carry StackMap attributes. CLDC HI
-accepts only preverified classes, and a jar that is not preverified INSTALLS SUCCESSFULLY
-and then fails at launch with an alert that says nothing -- the reason does not even reach
-the log. Catching it here costs a second; catching it on the board costs a round trip and
-looks like a bug in the launcher.
-
-A jar built for a real handset is preverified already. One built from source with plain
-javac is not; run phoneME's preverify over it first.
-
-EXAMPLE
-
-  midp-calc (https://midp-calc.sourceforge.net/) -- GPL, a scientific calculator with
-  graphing, complex numbers and matrices. Its page asks for "12 number keys and two
-  soft-keys", which is why the keypad in docs/KEYPAD.md exists. Take CalcMIDP2.jar.
+JARs must contain the StackMap attributes required by CLDC HI. A JAR produced by plain
+`javac` is not sufficient; run phoneME's preverifier first. The build checks each JAR and
+copies accepted inputs to `out/`.

@@ -15,32 +15,16 @@
 # The archive holds the image, MANIFEST.txt (what was built, from what, with which effective
 # settings), SHA256SUMS, a README, SOURCE.txt and the licences of everything linked in.
 #
-# WHY ESP32-S3 GOES TO out/verify AND NOT out/release
+# ESP32-S3 links this GPLv2 project with Apache License 2.0 ESP-IDF. The licenses are
+# incompatible for redistribution of the combined binary, so this configuration is
+# built and checked in out/verify and never attached to a release.
 #
-# The ESP32-S3 firmware links ESP-IDF, whose own code is Apache-2.0, and micromidp and
-# phoneME are GPLv2 with no linking exception. The FSF holds Apache-2.0 incompatible with
-# GPLv2, and the section 3 system-library exception does not cover a component that
-# accompanies the executable -- which a statically linked RTOS does. So that configuration is
-# built from source by whoever uses it (#63); this script still builds and
-# checks it, so that the maximum configuration is exercised on every candidate, but its
-# package is not a release asset.
+# The package is built from a fresh worktree at the requested commit, with isolated CLDC and
+# MIDP build directories. This keeps uncommitted edits and stale objects out of packages.
 #
-# WHY A FRESH WORKTREE AND NOT THIS CHECKOUT
-#
-# The package is built from `git worktree add` at the requested commit, with its own CLDC and
-# MIDP build directories. Two things this project has been bitten by cannot reach it that way:
-# an edit that was never committed (an image nobody can rebuild -- and the kind that gets sent
-# to somebody with hardware), and a stale object from an earlier build with other flags,
-# which links, runs, and answers differently. The cost is a full build every time. A release
-# is the one build where that is the right trade.
-#
-# WHY THE EFFECTIVE SETTINGS ARE READ BACK AND CHECKED
-#
-# Four settings reached the build or did not, in one week, without anybody noticing (#85,
-# #87). So the configuration below says what it expects, and the script preprocesses the
-# firmware's own sources with the build's own flags -- the values the banner prints, the
-# ones that won -- and refuses to package if any differ. The manifest records those values,
-# not the ones that were asked for.
+# The script preprocesses the firmware's own sources with the build's own flags and refuses
+# to package if effective settings differ from the requested configuration. The manifest
+# records effective values, not only requested values.
 #
 set -euo pipefail
 
@@ -473,13 +457,14 @@ with TinyUSB (MIT) from the pico-sdk. Their licences are in LICENSES/."
             "toolchain.gcc=$(sed -n 's/^gcc=//p' "$WORK/idf-info.txt")"
             "toolchain.image=$IDF_IMAGE"
             "dep.esp-idf=$idf_rev"
-            "redistribute=no (ESP-IDF is Apache-2.0; see docs/RELEASE.md)"
+            "redistribute=no (GPLv2 and ESP-IDF Apache-2.0 incompatibility; see docs/RELEASE.md)"
         )
         SOURCE_DEPS="using ESP-IDF $idf_rev ($IDF_IMAGE). ESP-IDF's own code is under the Apache
 License 2.0 (LICENSES/esp-idf/); its components' licences are listed in COPYRIGHT.rst.
 
-THIS PACKAGE IS FOR VERIFYING THE BUILD AND IS NOT A RELEASE. Do not redistribute it: the
-Apache License 2.0 is not compatible with the GPL version 2. Build it from source instead."
+THIS PACKAGE IS FOR VERIFYING THE BUILD AND IS NOT A RELEASE. Do not redistribute the
+combined binary: this project's GPLv2 is incompatible with ESP-IDF's Apache License 2.0.
+Build the configuration from source when an ESP32-S3 image is needed."
         SOURCE_ENV="JDK8=..."
         ;;
     libretro)

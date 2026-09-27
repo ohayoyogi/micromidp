@@ -41,7 +41,7 @@ Pi 2 / Pi 4向けの共有コアとJDK不要の実行パッケージは[Linux SB
 | `targets/libretro/` | スタックを libretro API に接続するコアと検証用フロントエンド |
 
 Vita 固有の phoneME 設定は `cldc/build/javacall_vita/` にあります。
-今回の整理は名前・配置の整理で、C インタプリタ・slave mode・パーミッション設定は変えません。
+名前・配置を変更しても、C インタプリタ・slave mode・パーミッション設定は変えません。
 
 ## 生成物
 
@@ -76,7 +76,7 @@ Raspberry Pi OS は名前を共有したまま下限が v6 で、libc も v6 で
 
 **これは「ARMv6 対応済み」ではありません。** 全てのオブジェクトが ARMv6 であることは
 確認済みですが、**700MHz シングルコア・RAM 256MB で実用になるかは実機でしか分かりません**
-（[#62](https://github.com/ohayoyogi/micromidp/issues/62)）。
+（`docs/LINUX-SBC.md` の対象 ABI 条件を参照）。
 
 ## 従来の手順との互換性
 

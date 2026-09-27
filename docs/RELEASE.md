@@ -18,11 +18,11 @@
 
 | ファイル | 内容 |
 |---|---|
-| `micromidp-<version>-<config>.zip` | 配布物 |
-| `micromidp-<version>-<config>.zip.sha256` | 配布物のチェックサム |
+| `micromidp-<version>-<config>.zip`（`linux-sbc` は `.tar.gz`） | 配布物 |
+| 上記ファイル名に `.sha256` を加えたもの | 配布物のチェックサム |
 
 `<version>` の既定値は、そのコミットに対する `git describe --tags --always` の結果です。
-どの構成を配布対象にするかは [配布構成（#63）](https://github.com/ohayoyogi/micromidp/issues/63) で決めます。
+どの構成を配布対象にするかは [配布構成](DISTRIBUTION.md) で決めます。
 
 ## CI
 
@@ -30,11 +30,11 @@
 
 | きっかけ | 動作 |
 |---|---|
-| Actions 画面からの手動実行 | 両方のパッケージを作り、Artifact に置く |
+| Actions 画面からの手動実行 | 3 つの配布パッケージと ESP32-S3 検証用パッケージを作り、Artifact に置く |
 | パッケージ関連ファイルを変えたブランチへの push | 同上 |
 | `v*` タグの push | 同上に加え、pico2・linux-sbc・windows-x86 を添付した GitHub Release を**下書き**で作る |
 
-Release の公開は人が行います（[#69](https://github.com/ohayoyogi/micromidp/issues/69)）。
+Release の公開は人が行います。CI はタグから下書き Release を作成します。
 PlanetJump の jar は Linux のジョブで 1 回だけ作り、同じものを Windows 版にも入れます。
 esp32s3-nano は毎回ビルドと照合を行いますが、成果物は Artifact `esp32s3-nano-verify`（14 日で消える）に置くだけで、Release には添付しません。
 
@@ -56,7 +56,7 @@ x86-64 ホストでは `HOST_GCC_PREFIX=`（空）と gcc-multilib が必要で�
 
 - **ビルド元は指定したコミットだけです。** `git worktree` でそのコミットを取り出し、
   CLDC と MIDP のビルドディレクトリも専用のものを使います。
-  コミットしていない編集も、以前のビルドの古い生成物も入りません。
+  コミットしていない編集や古い生成物はパッケージに入りません。
 - **実効値を配布構成と照合します。** ファームウェアのソース（`main.c`、`panel.c`）を
   ビルド自身のフラグでプリプロセスし、起動バナーと同じ値を読み取ります。
   1 つでも構成と違えば、パッケージを作らずに停止します。
@@ -85,7 +85,7 @@ pico-sdk は `PICO_SDK_PATH` のものを使い、その版を `MANIFEST.txt` �
 zip の中身の並びとタイムスタンプはコミット時刻に固定してあるので、
 差が出るとすればファイルそのものです。
 
-同じコミットで 2 回作って比べた結果（2026-09-23、`pico2`、aarch64 ホスト）:
+同じコミットから再生成した場合:
 
 | 部分 | 結果 |
 |---|---|
@@ -103,11 +103,12 @@ ESP-IDF は Docker イメージ（既定 `espressif/idf:release-v5.3`、`IDF_IMA
 x86-64 ホストでは、CLDC のホスト用ツールを `-m32` でビルドするので gcc-multilib が要ります
 （`HOST_GCC_PREFIX=` は空。aarch64 ホストは armhf のクロスコンパイラ）。
 
-**配布しない理由**: ファームウェアに ESP-IDF がリンクされ、その Espressif 製の部分は Apache License 2.0 です。
-micromidp と phoneME はリンク例外の無い GPLv2 で、FSF は Apache 2.0 を GPLv2 と両立しないとしています。
-OS（FreeRTOS と ESP-IDF）がファームウェアに焼き込まれるので、GPLv2 第 3 条のシステムライブラリの例外にも頼れません。
-**ESP32-S3 版は、利用者がソースからビルドする構成**です（[#63](https://github.com/ohayoyogi/micromidp/issues/63)）。
-それでも毎回ビルドするのは、最大構成がリリース候補でビルドでき、設定が意図どおりであることを確かめるためです。
+ESP32-S3 のファームウェアは、GPLv2 の micromidp・phoneME と Apache License 2.0 の ESP-IDF を
+組み合わせます。[GNU のライセンス互換性一覧](https://www.gnu.org/licenses/license-list.html#apache2)は
+Apache License 2.0 を GPLv2 と非互換としています。ESP-IDF のライセンスは
+[Espressif の v5.3 資料](https://docs.espressif.com/projects/esp-idf/en/v5.3/esp32/esp-idf-en-v5.3-esp32.pdf)を参照してください。
+このため ESP32-S3 のバイナリは再配布しません。スクリプトは毎回ビルドして最大構成と実効設定を照合し、成果物を `out/verify/`
+に置きます。この成果物は GitHub Release に添付しません。利用者が必要な場合は同じスクリプトでソースから作成します。
 
 pico2 と同じく、worktree から作り、実効値（ボード、パネル、キャンバス、音声、起動モード、12 キー、ヒープ、プール）を
 ビルド自身の設定でプリプロセスして読み取り、構成と照合します。ファームウェアが名乗るソースのリビジョン
@@ -191,9 +192,8 @@ powershell.exe -NoProfile -File .\scripts\package-release-windows.ps1 `
   **見た目が正しいことまでは判定しません。** 判定するのは起動・描画・終了です。
 
 **起動はインタプリタ（`-int`）です。** 既定の i386 VM は動的コンパイラ付きで、診断 MIDlet で
-ネイティブクラッシュ（終了コード `0xC0000029`）を起こしたことがあります（[#99](https://github.com/ohayoyogi/micromidp/issues/99)、原因は未解決）。
-このパッケージの検証でも、既定の VM では Size が同じコードで終了しました（2026-09-23、CI）。
-初回リリースは JIT を含めない方針です（[#37](https://github.com/ohayoyogi/micromidp/issues/37)）。
+既定の動的コンパイラは診断 MIDlet で異常終了することがあるため、パッケージの起動スクリプトは
+JIT を使用せず、インタプリタ（`-int`）を明示します。VM に JIT 実装が含まれるかどうかとは別の設定です。
 
 ### 配布物の中身
 
@@ -226,5 +226,5 @@ DLL を GPL の実行ファイルと一緒に配ることになるため、同�
 
 ## まだ無いもの
 
-- 配布物の実機・実環境での確認。これは [#67](https://github.com/ohayoyogi/micromidp/issues/67) で行います
+- 配布物の実機・実環境での確認。対象構成ごとに `docs/STATUS.md` へ記録します
 - Visual C++ ランタイムが入っていない Windows で、`micromidp.cmd` が案内を表示して止まることの確認（CI のランナーにはランタイムが入っているため、確かめられるのは「ある場合に通る」ことだけです）

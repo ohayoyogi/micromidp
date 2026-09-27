@@ -16,14 +16,16 @@ It targets standard MIDP 2.0 (a subset of it); the proprietary APIs of Japanese 
 
 Compatibility depends on the device and the APIs an application uses.
 **This does not run every mobile phone application unchanged.**
-**This project implements a subset of MIDP 2.0.** Networking is HTTP on Linux only; other targets have stubs. See [support status](docs/STATUS.md) for verified capabilities and plans.
+**This project implements a subset of MIDP 2.0.** Linux HTTP is implemented and verified; Windows has an unverified Winsock implementation, while RP2350, ESP32-S3, and PS Vita remain stubs. See [support status](docs/STATUS.md) for verified capabilities and plans.
 KDDI/EZplus (`.kjx`) and DoJa are unsupported. See [support status](docs/STATUS.md) for
 audio support and limitations including networking and Japanese text.
 
-## Try it without building
+## Planned packages
 
-Download a package from [Releases](https://github.com/ohayoyogi/micromidp/releases).
-What each package contains and its limits are in the [distribution table](docs/DISTRIBUTION.md).
+No Release is published yet. To try the current system, use the source build guides below.
+Once published, packages will be available from [Releases](https://github.com/ohayoyogi/micromidp/releases).
+The planned package contents and limits are in the
+[distribution table](docs/DISTRIBUTION.md).
 The detailed guides are currently in Japanese.
 
 | What to try | Package | Shortest path | Guide |
@@ -33,7 +35,12 @@ The detailed guides are currently in Japanese.
 | **Windows** (a look before buying parts) | `micromidp-<version>-windows-x86.zip` | Install the Visual C++ Redistributable (x86) → extract to a writable folder → double-click `micromidp.cmd` | [Windows guide](docs/WINDOWS.md) |
 | **ESP32-S3-Nano** (maximum) | Not distributed; build from source | With Docker, `scripts/package-release.sh esp32s3-nano` → write the `.bin` at 0x0 with esptool | [ESP32-S3-Nano setup](docs/SETUP-ESP32S3-NANO.md) |
 
-The ESP32-S3 firmware links ESP-IDF, which is under the Apache License 2.0 and not compatible with this project's GPLv2, so no ESP32-S3 binary is distributed.
+The ESP32-S3 firmware combines this GPLv2 project with Apache License 2.0 ESP-IDF. Because
+those licenses are incompatible, the binary is not redistributed. Build it from source with
+`scripts/package-release.sh esp32s3-nano` to check the maximum configuration and its
+effective settings. The result is written to `out/verify/` and is not attached to a
+GitHub Release. See [release packaging](docs/RELEASE.md) for the licensing rationale and
+the boundary between release packages and verification artifacts.
 
 To replace the MIDlet in a newly prepared microcontroller package, see
 [custom image generation](docs/CUSTOM-IMAGE.md). It uses `uv` and a preverified JAR; it does
@@ -44,7 +51,7 @@ not rebuild or flash firmware.
 | Goal | Start here | Result |
 |---|---|---|
 | Display and interact with a sample on a PC | **[Windows guide](docs/WINDOWS.md)** | Hello MIDlet with key input |
-| Try it on a Raspberry Pi 4 / Pi 2 | **[Linux SBC](docs/LINUX-SBC.md)** | Core for 32-bit RetroArch and install steps (not yet verified on hardware) |
+| Try it on a Raspberry Pi 4 / Pi 2 | **[Linux SBC](docs/LINUX-SBC.md)** | Core for 32-bit RetroArch and install steps; see [support status](docs/STATUS.md) for the verified scope |
 | Check startup and rendering on Linux | [Linux stack](docs/LINUX.md) → [test frontend](targets/libretro/README.md) | Headless execution, separate from interactive use |
 | Find out what to buy | **[Parts list](docs/PARTS.md)** | Parts per stage, substitutes, and what not to buy |
 | Run on a microcontroller | **[Choose and set up a board](docs/SETUP.md)** | Wiring, build and flashing |
@@ -56,9 +63,8 @@ Building the container also requires phoneME build outputs. Each guide lists its
 
 ## Supported environments
 
-There are hardware execution records for Pico 2, RP2350-USB-A, RP2350B-MINI-A, YD-ESP32-23, ESP32-S3-Nano and PS Vita.
-Pico 2 has been tested with PlanetJump at 176×220, including controls and audio output. Other configurations, such as Pico Plus 2, remain unverified on hardware.
-**Check the [support table](docs/STATUS.md) for the scope of execution, input and application-manager verification.**
+Execution, rendering, input, audio, and storage have different verification scopes on each target.
+See the [support status](docs/STATUS.md) for the current evidence.
 
 See the [feature matrix](docs/FEATURES.md) for constraints when combining screen sizes, audio and the application manager.
 

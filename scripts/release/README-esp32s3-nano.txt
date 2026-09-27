@@ -3,11 +3,9 @@
 
 *** 検証用のビルドです。再配布しないでください。 ***
 
-このファームウェアには ESP-IDF（Apache License 2.0）がリンクされています。
-micromidp と phoneME は GPL version 2 で、Apache License 2.0 はこれと両立しないため、
-ESP32-S3 版はバイナリを配布せず、ソースからビルドして使う構成にしています。
-このパッケージは、リリース候補のコミットで最大構成がビルドできることと、
-その実効値を確かめるためのものです。
+ESP32-S3 のバイナリは、本プロジェクトの GPLv2 と ESP-IDF の Apache License 2.0 が
+非互換のため再配布しません。成果物は `out/verify/` に置き、GitHub Release には添付しません。
+このパッケージは、指定したソースで最大構成がビルドできることと、その実効値を確かめるためのものです。
 
   source  @SHA@
 
@@ -49,6 +47,7 @@ ESP32-S3 版はバイナリを配布せず、ソースからビルドして使�
 English
 
 A verification build of the maximum configuration (ESP32-S3-Nano, 240x320, sound, AMS).
-NOT FOR REDISTRIBUTION: it links ESP-IDF (Apache-2.0), which is not compatible with the
-GPL version 2 that micromidp and phoneME are under. Build it from source instead.
+VERIFICATION ARTIFACT ONLY: this image validates the build and effective configuration.
+Do not redistribute the combined binary: this project's GPLv2 is incompatible with
+ESP-IDF's Apache License 2.0. It is not a release package.
 Flash: esptool.py --chip esp32s3 write_flash 0x0 @IMAGE@

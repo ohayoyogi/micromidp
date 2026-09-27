@@ -1,26 +1,17 @@
 # micromidp — libretro コア
 
 **phoneME Feature**
-（CLDC HI + Sun の MIDP）を `../javacall` の移植層経由で埋め込む。
+（CLDC HI + Sun の MIDP）を `../../javacall` の移植層経由で埋め込む。
 **どちらも機械に JVM を要求しない。** VM はコアの中にある。
 
 ## このコアを触る前に
 
-**`../core` の対応する層を先に読むこと。** こちらは 2 つめの libretro コアであり、
-**前身のプロジェクトが同じ機種で同じ層を一度書き終えている**。実機でしか出ない事実
+**`targets/libretro/src/` と `targets/libretro/vita/` の対応する層を先に読むこと。** 実機固有の事実
 （ScePvf のグリフ寸法、RetroArch のビューポート再計算の条件、`app0:` の読み取り専用）は
-向こうのソースにコメントとして残っている。
+対応する Vita 層のソースコメントに記載しています。
 
-対応表:
-
-| こちら | 向こう | そこにしか無い実機の事実 |
-|---|---|---|
-| `src/libretro_core.c` の映像 | 前身の `core_video.c` | フレームを画面の縦横比に合わせる理由 |
-| `src/libretro_core.c` の入力 | 前身の `button_vk()` | クイックメニューのコンボに壊す操作を置かない |
-| `vita/font_scepvf.c` | 前身の `core_font.c` | `ScePvfCharInfo.bitmap*` は実機で常に 0 |
-
-**読まずに書いて 3 回同じ問題を作り直した**（2026-08-20〜21: ScePvf のグリフ寸法、
-ビューポート、そしてレターボックス）。**「向こうにもあるか」を先に見る。**
+ScePvf のグリフ寸法、ビューポート、レターボックスは、`targets/libretro/src/` と
+`targets/libretro/vita/` の実装・コメントを確認して変更します。
 
 ## 動いていること（2026-08-20、armhf）
 
@@ -42,9 +33,7 @@ MIDlet に `KEYS 4 LAST 53` として届く（53 = `JAVACALL_KEY_5`）。
 戻り値が「次までどれだけ放っておいてよいか」を言う。**`retro_run` の契約そのもの**なので、
 「VM を回す」仕事は 1 行になる。
 
-前身のスタックはこれができなかった。miniJVM はスレッドを握るので、外部スレッドを attach し、
-native を短く保ち、**戻らない native があると stop-the-world GC が止まる**問題を
-避けて回る必要がある。**こちらが上手いのではなく、下の VM が違う形を許している。**
+VM は slave mode の契約に従って 1 スライスで戻ります。native 呼び出しもこの契約を保ち、libretro のフレーム処理を継続できます。
 
 ## 静的コアと共有コア
 
@@ -127,7 +116,7 @@ make -C targets/libretro platform=win                         # → micromidp_li
 **MSVC の `build-phoneme-windows.sh` とは別物で、両方必要。** あちらは Windows 上で動き、
 上流の `phoneMEFeature/win32_x86` javacall を建てる ── `runMidlet.exe` が乗っているのは
 そちら。こちらは**本プロジェクト自身の `javacall/implementation/`**、つまり MCU ターゲットと
-同じ移植層を Windows 向けに建てる。**コアが全ターゲットで同じコードであることが #23 の要点。**
+同じ移植層を Windows 向けに建てます。コアの共通コードとターゲット固有の frontend を分けます。
 
 必要なのは `gcc-mingw-w64-i686-posix` と `g++-mingw-w64-i686-posix`。**win32 スレッド版では
 建たない** — `net_posix` は名前解決を pthread で回しており、win32 版にはそれが無い。
@@ -156,7 +145,7 @@ gcc で、VM だけ MinGW で建てる。スクリプトはこれを 2 回の ma
 | `bootmark.jar` | 起動・生存・入力。`TICK` と動く四角、`KEYS n LAST k` |
 | `jp-test.jar` | 日本語。ひらがな・漢字・半角カナ・混在・**長音記号**（1 本の細い横棒で、フォントが最初に壊れるところ） |
 
-**前身のスタック用に作った jar は使えない。** あちらは miniJVM 用で
+**このツリーの phoneME 用に preverify した JAR を使用します。** miniJVM 用の JAR は
 **preverify されていない**。CLDC HI は preverify 済みクラスしか受け付けないので、
 **インストールは成功したうえで起動時に理由を何も言わないアラート**になる
 （`Logging.report` がアラートの後ろなので**ログにも出ない**）。
@@ -191,7 +180,7 @@ retro_run
 1. **何をしているか書く。** そうでないと「インストール中」と「失敗」が同じに見え、
    端末を持っている側はログを読めない。
 2. **動くこと。** 静止画面は「作業中」と「ハング」の両方の見た目。
-   **写真からは区別できない** — この案件で実際に報告された曖昧さ。
+   **写真だけでは区別できません。** ログと入力イベントを併せて確認します。
 
 進捗率は出さない。**MIDP のインストーラは進捗を報告しない**ので、
 分かっているふりのバーは**いちばん知りたいときに止まる嘘**になる。
@@ -234,7 +223,7 @@ ux0:/data/retroarch/system/micromidp-pme/lib/jwc_properties.ini
 **コア自身の文字は内蔵フォント**（`javacall/implementation/common/font_ascii_data.h`（Unifont の
 ASCII 範囲 95 グリフ・1,520 バイトを生成）。**読み込むフォントではいけない** —
 **いちばん理由を知りたい失敗は「データディレクトリが無い」で、そのときフォントも無い。**
-最初の版はまさにそれで、**動くバーだけで文字が 1 つも出なかった。**
+データディレクトリが無い場合は、動くバーだけで文字が出ない状態になります。
 
 なお**内蔵フォントは MIDP には渡らない。** `javacall_font_set_font` は
 グリフ供給が無ければ失敗を返し続けるので、MIDP は自前のフォントを使う
@@ -270,7 +259,7 @@ chmod -w out/core-pme-system/micromidp-pme/lib/*
 
 **インストールのループは待ち時間を守ること。**
 無視して空回りしても速くならない — VM は「N ミリ秒は何も走らない」と答えるだけで、
-すぐ呼び直しても同じ答えが返る。**最初の版は 200 万回空回りしてインストールが終わらなかった。**
+すぐ呼び直しても同じ答えが返ります。インストールの待ち時間を守ってください。
 
 **ボタン対応表はこのファイルに置く。** `SET_INPUT_DESCRIPTORS` と一致させる必要があり、
 かつ**フロントエンドが自分用に予約している組み合わせ**とも突き合わせる必要がある
@@ -342,55 +331,11 @@ VITAKVM_SAVE_DIR=/tmp/save ./test_frontend_pme x <system-dir> - 400
 
 キーは `SCRIPT[]` に書いてあるフレーム番号で自動的に押されます。
 
-### AMS から起動できなかった原因（2026-08-28、解決）
+### AMS から MIDlet を起動する
 
-**記録は正しく行われていて、私たちが読む前に消されていました。**
+AMS の次回起動 suite は `midpCommandState` の保存値から取得します。slave mode では
+ネイティブ側の巡回ループが常駐しないため、`midpGetNextSuiteToRun()` が保存直後の suite ID を返す
+経路を使います。`VKVM_TRACE_COMMAND_STATE` を定義するとライフサイクル通知ごとの状態を確認できます。
 
-デスクトップで Java 側とネイティブ側の両方に println を入れて順序を取ると:
-
-```
-[TRACE] AmsUtil.executeWithArgs id=2 midlet=BenchMIDlet   ← 呼ばれている
-[TRACE] recording next suite 2                            ← Java static に入る
-[TRACE] MIDletSuiteLoader.done next=2 last=-1             ← CommandState へ写す
-[TRACE] saveCommandState called                           ← ネイティブへ保存
-[TRACE] finalizeCommandState (suite was 2)                ← ★この時点では 2
-[TRACE] midpGetCommandState: RE-INIT (zeroing)            ← そして 0 になる
-```
-
-**`finalizeCommandState()` が `state_initialized` を落とすので、次の
-`midpGetCommandState()` は memset で 0 に作り直します。** 値は最後まで正しく、
-**読める瞬間の少し手前で消えるだけ**でした。
-
-**master モードでは起きません** ── `midp_run.c` の巡回ループが、何も finalize される前に
-`commandState->suiteId` を読むからです。**slave モードではそのループが起動時に
-終わっているので、読み手は組み込み側だけになり、順序が逆転します。**
-
-対処は `midp/src/ams/ams_base_cldc/reference/native/midpCommandState.c` の
-microMIDP 変更です:
-**保存された瞬間に suite ID を 1 つの int に控えるだけ**（`midpGetNextSuiteToRun()`）。
-`commandState->suiteId` を読んではいけません。
-
-**この診断はデスクトップだから 30 分で終わりました。** 実機だけなら
-1 往復ごとに焼き直しで、Java とネイティブに println を入れる発想にも至らなかったはずです。
-
-### ここで分かっていること（2026-08-28）
-
-- AMS は正しく一覧を出す（`Install Application` / `Manage …` / インストール済み suite）
-- 方向キーは効く
-- **一覧の 3 番目（インストール済み suite）を選んだときだけ反応する** ── 0/1/3 回の
-  下キーでは何も起きず、2 回のときだけ VM が終わる。**選択自体は正しい項目に届いている**
-- **それでも MIDP は何も記録しない**（`suite=0 last=0 status=0`）ので次に起動するものが
-  決まらない。**未解決**
-- **`suite=0` は 2 通りに読める。** `midpGetCommandState()` は
-  `finalizeCommandState()` の後に呼ばれると **memset で 0 に再初期化**するので、
-  「記録されなかった」と「記録された後に消えた」が区別できない。
-  ライフサイクル通知で先回りしようとしたが、**shutdown の通知は上がってこない**
-  （`started` しか来ない）ので、この経路では捕まえられない
-- **次の一手**: `AmsUtil.executeWithArgs`（`ams_util/svm`）に println を入れて MIDP を
-  建て直す。**`execute()` が呼ばれているか**が一発で分かる。MIDP のリビルドは 10 分ほど
-
-`VKVM_TRACE_COMMAND_STATE` を定義すると、ライフサイクル通知のたびに
-コマンド状態を出します（`VKVM_EXTRA_DEFS` に MIDP の include パスも渡す必要あり)。
-- 起動時に出る `The MIDlet suite could not be run.` は **`runMidlet.c` が
-  ネイティブ巡回ループの直後に出すもの**で、そのループは slave モードでは空回りする。
-  **実際の失敗ではない**
+起動時の `The MIDlet suite could not be run.` は、slave mode の巡回ループ終了時に表示されることがあるため、
+AMS の画面と suite ID のログを合わせて判定してください。

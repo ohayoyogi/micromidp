@@ -1,32 +1,9 @@
 #!/usr/bin/env bash
 #
-# Claims in the documents that the tree no longer supports.
+# Check repository-owned documentation for broken paths and links, and keep
+# verification facts in their canonical documents.
 #
-# WHY THIS EXISTS
-#
-# targets/esp32s3/README.md began with "実機での実行は未確認" for five days after the
-# ESP32-S3 ran MIDlets, and told the reader to run scripts/70-build-pme-esp32s3.sh, which
-# stopped existing when the scripts were renamed. targets/libretro/README.md named six more
-# that were equally gone. Those are the first commands a visitor types.
-#
-# Nothing could have caught it by reading, because the documents were not wrong when they
-# were written. They went wrong when something ELSE changed, and a document has no
-# compiler.
-#
-# So this is the compiler for the parts of a document that CAN be checked: does the file it
-# names exist, does the link resolve, and is it claiming to own a fact that belongs
-# somewhere else.
-#
-# WHAT IT CANNOT CHECK is whether the prose is true. That is handled by the rule below
-# rather than by a script: ONE FACT, ONE PLACE. A stale sentence is nearly always the
-# second copy of something -- the first copy got updated and the second did not. The
-# ownership table is what stops there being a second copy.
-#
-# NOT set -e. This is a reporter: it must run every check and then say what it found, and
-# an early exit would hide the sections after the first failure. An earlier version had
-# both that bug AND a fixed /tmp path that survived between runs, so a clean tree still
-# reported a failure -- the exact shape of staleness this script exists to catch, in the
-# script itself.
+# Keep running all sections so one failure does not hide later diagnostics.
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -38,15 +15,7 @@ fail=0
 PHONEME_BASE=5a13f65cff07b2211b7b867c51ada4bb9c7d4f32
 
 #
-# WITHOUT THE BASE COMMIT THIS SCRIPT CHECKS NOTHING, AND USED TO SAY NOTHING.
-#
-# Every document it examines comes from `git diff <base>`. In a shallow clone that commit is
-# absent, the diff fails, DOCS comes back empty, and the loop below iterates over no files --
-# so the script prints "(無し)" and exits 0 having looked at zero documents. That is what CI
-# did on every run after the history was replaced: green, and blind.
-#
-# A check that reports success without checking is worse than one that fails, so it now
-# refuses. The fix is on the checkout, not here: see fetch-depth in .github/workflows/.
+# The comparison base must exist so the changed-document set is meaningful.
 #
 if ! git cat-file -e "$PHONEME_BASE" 2>/dev/null; then
     echo "check-docs: phoneME の基点コミット $PHONEME_BASE がこのクローンにありません。" >&2

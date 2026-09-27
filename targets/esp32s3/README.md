@@ -2,17 +2,9 @@
 
 **MIDP スタック一式を ESP32-S3 向けにビルドする。**
 
-**実機で MIDlet が動いています** ── YD-ESP32-23 で 2026-08-27、ESP32-S3-Nano で 08-31。
-**AMS・ベンチマーク・240x320・転送の非同期化まで確認済み。**
-
-| | |
-|---|---|
-| **基板の組みかた・配線・書き込み** | **[../../docs/SETUP-ESP32S3-NANO.md](../../docs/SETUP-ESP32S3-NANO.md)** |
-| 検証状況の一覧 | [../../docs/STATUS.md](../../docs/STATUS.md) |
-
-**このファイルはターゲットの内部の話**（ビルドの構造、移植で踏んだこと、基板ごとの事情）
-です。**検証状況を書かないこと** ── STATUS.md が持ちます。2 か所に書くと必ず片方が古くなり、
-実際このファイルは「実機での実行は未確認」と 5 日間書いていました。
+この文書はターゲットのビルド構造、設定、基板ごとの条件を説明します。
+基板の配線と書き込みは [ESP32-S3-Nano のセットアップ](../../docs/SETUP-ESP32S3-NANO.md)、
+実行・実機検証の範囲は [対応状況](../../docs/STATUS.md) を参照してください。
 
 ## 実測（2026-08-21 時点、ビルドのみの数字）
 
@@ -36,10 +28,10 @@ IRAM                   16,383 / 16,384 (100%)
 
 | | |
 |---|---|
-| **ESP32-S3-DevKitC-1-N16R8** | **R8 必須**（8MB オクタル PSRAM）。16MB フラッシュ |
+| ボード構成 | N16R8/Nano は 16MB フラッシュ・8MB オクタル PSRAM。Zero は 4MB フラッシュ・2MB クアッド PSRAM |
 | ESP-IDF v5.3 | `espressif/idf:release-v5.3` の docker イメージを使う |
 
-**N8R2 を買わないこと。** 2MB のクアッド PSRAM ではヒープが取れない。
+N8R2 を含む構成は、選択したボード定義と PSRAM 容量に合わせて設定してください。Zero の構成は 2MB クアッド PSRAM を使用します。
 
 ## ビルドと書き込み
 
@@ -78,7 +70,7 @@ MARK-PAINT 128x128
 |                                |
 ```
 
-**`[vkvm] no PSRAM.` で止まったらボードが違う**（`N8R2` などは 2MB のクアッド PSRAM）。
+`[vkvm] no PSRAM.` が出る場合は、選択したボード定義と sdkconfig の PSRAM 設定を確認します。
 `MARK-START` まで出て `MARK-PAINT` が出ないなら VM は動いていて描画で止まっている。
 **フレーム番号と経過時間が進んでいるのに絵が変わらないのは正常**（MIDlet が静止しているだけ）。
 
@@ -142,7 +134,7 @@ python3 -m esptool --port rfc2217://127.0.0.1:5555 --chip esp32s3 write_flash ..
 ブートローダに入れられないため。**手で BOOT を押しながら RESET** すれば
 `--before no_reset` で焼けるが、素直に手元で `flash.sh` を実行するほうが速い。
 
-## Vita 版と違ったところ（全部この移植で踏んだ）
+## ESP32-S3 固有のビルド条件
 
 1. **`sys/statvfs.h` が無い。** 空き容量は「大きな値を返す」で足りる（`dir.c`）。
 2. **`-mlongcalls` が要る。** ESP32-S3 の直接 call は 1MB しか届かず、
@@ -151,39 +143,28 @@ python3 -m esptool --port rfc2217://127.0.0.1:5555 --chip esp32s3 write_flash ..
    何も悪くない libc 関数の名前で報告される。**javacall・pcsl・CLDC の 3 つ全部に要る。**
 3. **`GlobalDefinitions_gcc.hpp` のフォールバックが x86。** `int $03` を吐き、
    Xtensa のアセンブラが `unknown opcode or format name 'int'` と言う。
-   **これは ARM ホストで踏んだのと同じ罠**（`__XTENSA__` の分岐を足した）。
+   **Xtensa では `__XTENSA__` の分岐を使います。**
 4. **`-lpthread` が無い。** ESP-IDF がアプリのリンク時に供給するので、
    VM 単体の実行ファイルはリンクできない。**ライブラリは問題なくできる。**
-5. **`ftruncate` / `nanosleep` が届かない。** これはリンク順の問題だった —
-   **CMake は我々のアーカイブを IDF の全ライブラリの後ろ（1276 個中 1270 番目）に置く**ので、
-   そこから外向きの参照は 1 パスのリンカでは解決できない。
-   `REQUIRES` を足しても直らない。**呼び先の IDF アーカイブを絶対パスで
-   自分のグループに入れる**のが解。`nanosleep` は IDF に無いので `main.c` で実装した。
+5. **`ftruncate` / `nanosleep` は ESP-IDF の通常のリンク設定だけでは解決できない。**
+   CMake のアーカイブ順に依存するため、必要な IDF アーカイブを同じリンクグループへ含めます。
+   IDF に無い `nanosleep` は `main.c` の実装を使用します。
 6. **SPIFFS のファイル名長は既定 32 文字。** MIDP の skin
    （`/lib/datefield.image_icon_time.png` は 34 文字）が入らない。
    `CONFIG_SPIFFS_OBJ_NAME_LEN=64`。
 
-## 未確認（実機が要る）
-
-- **起動するか。** ここまでは「リンクが通った」だけ。
-- 起動時間とヒープの実測。**PSRAM は内蔵 SRAM より遅いので、
-  インタプリタの速度は Vita からの外挿では出ない。**
-- SPIFFS 上での RMS の往復。
-- 入力（今は何も繋がっていない）。
-
 ---
 
-## ESP32-S3-Zero 対応（2026-08-27）
+## ESP32-S3-Zero
 
-**実機未確認。ビルドが通り、4MB に収まるところまで。**
+4MB flash / 2MB quad PSRAM 向けの基板定義です。
 
-### 元の設定はこの基板と合っていなかった
+### ボード構成
 
-このターゲットは **-N16R8 モジュール**（フラッシュ 16MB・オクタル PSRAM 8MB）向けに
-書かれていました。ESP32-S3-Zero は **ESP32-S3FH4R2**（フラッシュ 4MB・**クアッド** PSRAM 2MB）で、
-**どちらの差も「遅くなる」ではなく「起動しない」に出ます。**
+ESP32-S3-Nano は 16MB flash / 8MB octal PSRAM、ESP32-S3-Zero は 4MB flash / 2MB quad PSRAM です。
+パーティション、PSRAM モード、VM pool はボード定義と sdkconfig を一致させます。
 
-| | 旧 | ESP32-S3-Zero |
+| | ESP32-S3-Nano | ESP32-S3-Zero |
 |---|---|---|
 | フラッシュ | 16MB | **4MB** |
 | パーティション合計 | **10MB 超** | 4MB に収める必要 |
@@ -254,7 +235,7 @@ ESP-IDF の 4 分割で焼く場合は `idf.py -p /dev/ttyUSB0 flash monitor` �
 
 ## ESP32-S3-Nano（Waveshare、ESP32-S3R8）
 
-**未検証（ビルドのみ、2026-08-29）。** 16MB フラッシュ / **8MB オクタル PSRAM** で、
+16MB フラッシュ / **8MB オクタル PSRAM** で、
 **メモリは YD-ESP32-23 と同一**。電気的には **Arduino Nano ESP32 のクローン**で、
 ヘッダのピン番号は Arduino 版と完全に一致します（回路図のネット名で確認済み）。
 
@@ -353,8 +334,7 @@ PWM 3 本の小さなバックエンドを書けば**この基板では実際に
 
 ## YD-ESP32-23（VCC-GND Studio、ESP32-S3-WROOM-1 N16R8）
 
-**実機で動作確認済み（2026-08-27）** ── suite のインストール、ILI9341 への描画、
-StarRaid が 176x220 で **21.5fps**。16MB フラッシュ / **8MB オクタル PSRAM**。DevKitC-1 クローンで、
+16MB フラッシュ / **8MB オクタル PSRAM**。DevKitC-1 クローンで、
 USB が 2 系統（CH343P の USB-UART と、ESP32-S3 のネイティブ USB）。
 
 ```sh
@@ -481,7 +461,7 @@ VKVM_BOARD=yd-esp32-23 VKVM_BOOT_MODE=ams scripts/build-phoneme-esp32s3.sh
 VKVM_SCREEN=176x220 VKVM_BOOT_MODE=ams scripts/build-phoneme-esp32s3.sh
 ```
 
-**既定は 240x320 です**（2026-09-23 に 176x220 から変更）。上は 176x220 を選ぶ例です。
+**既定は 240x320 です。** 上は 176x220 を選ぶ例です。
 
 **PSRAM がある基板ではフレームバッファは制約になりません**（150KB を 8MB から取るだけ）。
 RP2350 のように内蔵 SRAM を VM と奪い合う関係ではないので、**選択の問題**です。
@@ -489,7 +469,7 @@ RP2350 のように内蔵 SRAM を VM と奪い合う関係ではないので、
 | | フレームバッファ | 性格 |
 |---|---|---|
 | **240x320**（既定） | 150KB | **ILI9341 の実解像度そのもの。** 余白なく画面いっぱいになる。画素は 2.5 倍 |
-| **176x220** | 77KB | **当時の実機のサイズ。** MIDlet が座標直書きでもそこに収まる |
+| **176x220** | 77KB | 小さいキャンバス。MIDlet が座標直書きでも収まりやすい |
 
 **画素が 2.5 倍になる分は SPI が払います。** 描画系のベンチ（CLR / IMG）は落ちますが、
 **CPU 項目は変わらないはず**です ── そこがインタプリタ単体を見ている項目なので。

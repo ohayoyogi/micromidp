@@ -7,7 +7,7 @@
 #   - by hand (Actions > release packages > Run workflow), for a candidate commit
 #   - on a push that touches the packaging itself, on any branch
 #   - on a v* tag, which also drafts a GitHub Release with the packages attached.
-#     The release stays a draft: publishing it is a person's decision (#69).
+#     The release stays a draft until a maintainer publishes it.
 #
 # esp32s3-nano is built and checked alongside, but its package is a verification artifact
 # only and is never attached to the release.
@@ -109,8 +109,9 @@ jobs:
           name: pico2-build-log
           path: build/release/*/build.log
 
-  # The maximum configuration. Built and checked on every run, never attached to a release:
-  # the firmware links ESP-IDF (Apache-2.0), which GPLv2 does not admit (docs/RELEASE.md).
+  # The maximum configuration. GPLv2 and ESP-IDF's Apache License 2.0 are incompatible
+  # for redistribution of the combined binary, so this job uploads a verification artifact
+  # but never attaches it to a release.
   esp32s3-nano:
     # 22.04, not 24.04: the host preverifier built here runs inside the ESP-IDF container,
     # which is Ubuntu 22.04, and a binary linked against a newer glibc does not start there.
@@ -285,4 +286,4 @@ jobs:
           gh release create "$TAG" dist/*.zip dist/*.zip.sha256 dist/*.tar.gz dist/*.tar.gz.sha256 \
             --repo "$GITHUB_REPOSITORY" --verify-tag --draft --prerelease \
             --title "micromidp $TAG" \
-            --notes "Packages built by the release workflow from $GITHUB_SHA. Release notes are written before publishing (#69)."
+            --notes "Packages built by the release workflow from $GITHUB_SHA. Review the release notes before publishing."

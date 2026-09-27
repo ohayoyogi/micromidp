@@ -6,9 +6,8 @@
 #   scripts/check-targets.sh   one target has something another does not
 #   scripts/check-features.sh  a board exists that docs/FEATURES.md does not mention
 #
-# Both exist because the same two mistakes kept recurring and neither was findable by
-# reading: a renamed script leaves working prose pointing at nothing, and a fix applied to
-# one target is invisible from the other. See the header of each for what it cost.
+# These checks catch broken document paths, target asymmetry, missing board coverage,
+# artifact drift, and unsupported build options before a change is committed.
 #
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

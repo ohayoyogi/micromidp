@@ -13,9 +13,7 @@
 | `content/RMSMIDlet.java` / `rms.jar` | 保存・close/reopen・次回起動時の読み戻し | Exit |
 | `content/audiotest` / `audiotest.jar` | MIDI・playTone・トーン列とPlayerイベント | `0`またはExit（完了後も結果は画面に残る） |
 
-既存のText、Size、AudioTestを拡張しています。過去の[libretroの記録](../targets/libretro/README.md)に
-登場する `render-test.jar` と `bootmark.jar` は、現在の追跡ソースにはありません。
-再現可能な画面テストはSize、入力・生存の観察はTextとAudioTestの進行表示を使います。
+再現可能な画面テストは Size、入力・生存の観察は Text と AudioTest の進行表示を使います。
 PlanetJump等の配布ゲームは遊ぶためのコンテンツです。スコア保存があっても失敗原因を表示しないため、
 RMSの合否には専用サンプルを使います。Heap/Benchはメモリ・性能向け、Hangは意図的な停止試験で、
 この通常診断セットには含めません。

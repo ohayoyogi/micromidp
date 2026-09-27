@@ -16,14 +16,15 @@ SunのphoneME（CLDC HI + MIDP）をベースに、画面・入力・音声・�
 
 動作する範囲は機種とアプリが使うAPIによって異なります。
 **任意の携帯電話アプリがそのまま動くわけではありません。**
-**本プロジェクトはMIDP 2.0のサブセットです。** ネットワークは**LinuxのHTTPのみ実装済み**で、その他のターゲットはスタブです。確認した範囲と未確認の項目は[対応状況](docs/STATUS.md)を参照してください。
+**本プロジェクトはMIDP 2.0のサブセットです。** ネットワークは Linux の HTTP を実装・検証済みです。Windows には未検証の Winsock 実装があり、RP2350・ESP32-S3・PS Vita はスタブです。確認した範囲と未確認の項目は[対応状況](docs/STATUS.md)を参照してください。
 KDDI/EZplus（`.kjx`）とDoJaは未対応です。音声の対応範囲・ネットワーク、
 日本語表示などの制約は [対応状況](docs/STATUS.md) を参照してください。
 
-## ビルドせずに試す
+## 配布予定の構成
 
-[Releases](https://github.com/ohayoyogi/micromidp/releases) から配布物をダウンロードします。
-配布する構成と、それぞれの制限は [配布構成](docs/DISTRIBUTION.md) にまとめています。
+現在、公開済みの Release はありません。各環境を試すには、下記の「ソースから動かす・作る」から手順を選びます。
+公開後の配布物は [Releases](https://github.com/ohayoyogi/micromidp/releases) から取得できます。配布候補の構成と制限は
+[配布構成](docs/DISTRIBUTION.md) にまとめています。
 
 | 試したいもの | 配布物 | 最短手順 | 詳しい手順 |
 |---|---|---|---|
@@ -32,8 +33,10 @@ KDDI/EZplus（`.kjx`）とDoJaは未対応です。音声の対応範囲・ネ�
 | **Windows**（部品を買う前に中身を見る） | `micromidp-<版>-windows-x86.zip` | Visual C++再頒布可能パッケージ（x86）を入れる → 書き込みできるフォルダに展開 → `micromidp.cmd` をダブルクリック | [Windowsで試す](docs/WINDOWS.md) |
 | **ESP32-S3-Nano**（最大構成） | 配布しません（ソースからビルド） | ビルド環境（Docker）で `scripts/package-release.sh esp32s3-nano` → 出来た `.bin` をesptoolで0x0に書き込む | [ESP32-S3-Nanoを組む](docs/SETUP-ESP32S3-NANO.md) |
 
-ESP32-S3版は、ファームウェアにESP-IDF（Apache License 2.0）が入り、本プロジェクトのGPLv2と両立しないため、
-ビルド済みのバイナリを配布しません。
+ESP32-S3 のファームウェアは GPLv2 の本プロジェクトと Apache License 2.0 の ESP-IDF を組み合わせるため、
+ライセンスの非互換性によりバイナリを再配布しません。`scripts/package-release.sh esp32s3-nano` でソースからビルドし、
+最大構成のビルドと設定を確認できます。成果物は `out/verify/` に置かれ、GitHub Release には添付されません。
+理由と配布対象の境界は [配布パッケージ](docs/RELEASE.md) を参照してください。
 
 ## ソースから動かす・作る
 
@@ -43,7 +46,7 @@ ESP32-S3版は、ファームウェアにESP-IDF（Apache License 2.0）が入�
 | やりたいこと | 入口 | 得られる結果 |
 |---|---|---|
 | PCで画面を見て操作する | **[Windowsで試す](docs/WINDOWS.md)** | Hello MIDletの表示とキー入力 |
-| Raspberry Pi 4 / Pi 2で試す | **[Linux SBC](docs/LINUX-SBC.md)** | 32-bit RetroArch用のコアと導入手順（実機は未確認） |
+| Raspberry Pi 4 / Pi 2で試す | **[Linux SBC](docs/LINUX-SBC.md)** | 32-bit RetroArch用のコアと導入手順。確認範囲は [対応状況](docs/STATUS.md) を参照 |
 | Linuxで起動・描画を検証する | [Linuxスタック](docs/LINUX.md) → [検証フロントエンド](targets/libretro/README.md) | ヘッドレス実行。対話操作とは別 |
 | 何を買えばいいか知る | **[部品表](docs/PARTS.md)** | 段ごとの部品、代替できるモジュール、買ってはいけないもの |
 | マイコンで動かす | **[基板を選んでセットアップ](docs/SETUP.md)** | 配線・ビルド・書き込み |
@@ -55,9 +58,8 @@ ESP32-S3版は、ファームウェアにESP-IDF（Apache License 2.0）が入�
 
 ## 対応環境
 
-Pico 2、RP2350-USB-A、RP2350B-MINI-A、YD-ESP32-23、ESP32-S3-Nano、PS Vitaには実機動作の記録があります。
-Pico 2ではPlanetJumpの176×220表示・操作・音声出力を確認しています。Pico Plus 2など、実機未確認の構成もあります。
-**実行・入力・アプリ一覧などの確認範囲は [対応表](docs/STATUS.md) で確認してください。**
+実行、描画、入力、音声、保存の確認範囲は環境ごとに異なります。
+**確認済みの範囲と未確認の項目は [対応表](docs/STATUS.md) で確認してください。**
 
 画面サイズ・音声・アプリ一覧を組み合わせたときの制約は [機能対応表](docs/FEATURES.md) を参照してください。
 

@@ -29,18 +29,18 @@
 **片方に合わせると、もう片方にスケジューラを書くことになる** ── 消える重複より多いので、
 ループは各ターゲットが持ちます（40 行ほど）。
 
-**移植作業ではなく設定作業です。** 理由は実測で言えます: 移植層 5,152 行のうち、
-ターゲットで分岐しているのは **22 行**です（`javacall/implementation/` 全体を grep した結果）。
+共有する javacall 実装は `javacall/implementation/` に置き、ターゲット固有の能力と
+ツールチェーンの差は `javacall/configuration/` で選択します。
 
 CLDC の VM 本体を `arch = c`（C インタプリタ）構成で建てているため、
 **生成アセンブリもコンパイラも無く、VM 側にターゲット依存がありません。**
 
 ## ★ 3 つのディレクトリは、それぞれ違う軸で分かれています
 
-**同じ名前が並んでいると期待しないでください。** 実際はこうです（2026-09-08）:
+**同じ名前が並んでいると期待しないでください。** 配置の例:
 
 ```
-javacall/configuration   esp32s3  hosted          rp2350
+javacall/configuration   linux  vita  windows-mingw  esp32s3  rp2350
 cldc/build               javacall_esp32s3  javacall_c_linux  javacall_vita  javacall_rp2350
 targets                  esp32s3  libretro                                  rp2350  (+common)
 ```
@@ -49,13 +49,14 @@ targets                  esp32s3  libretro                                  rp23
 
 | ディレクトリ | 何で分かれるか | だから |
 |---|---|---|
-| `javacall/configuration/` | **OS があるか** | Linux・Vita・libretro は同じ `hosted` を共有します |
+| `javacall/configuration/` | **OS とツールチェーン** | Linux・Vita・MinGW・MCU の port を分けます |
 | `cldc/build/javacall_*` | **phoneME 側の機種** | Windows は上流の `javacall_i386_vc` を使います |
 | `targets/` | **移植層が何の上に載るか** | Pico SDK / ESP-IDF / libretro API |
 
 **探しているものが見つからないときは、軸を間違えています。**
-`libretro` の javacall 設定は専用ディレクトリではなく `hosted` にあり、
-`windows` の `targets/` はありません ── 上流のエミュレータをそのまま使うためです。
+libretro は Linux または Vita の javacall port 上の frontend です。
+MSVC の設定は `javacall/configuration/phoneMEFeature/win32_x86/`、MinGW は
+`javacall/configuration/windows-mingw/` にあります。
 
 ## 何を書くことになるか
 
@@ -82,8 +83,7 @@ port は **frontend を知りません** — 同じ port から runMidlet も li
 **port は、OS とツールチェーンが提供するものだけで自分を正当化できます。**
 実行時に frontend が何をするかを根拠に何かを決めた時点で、その port は
 別の frontend から使えなくなります。実例が `configuration/vita` の
-`-DVKVM_NO_FRAMEBUFFER` で、一度「libretro コアが自前の sink を入れるから安全」と
-書かれていました。正しい理由は **VitaSDK に `linux/fb.h` も `sys/mman.h` も無いから
+`-DVKVM_NO_FRAMEBUFFER` です。正しい理由は **VitaSDK に `linux/fb.h` も `sys/mman.h` も無いから
 コンパイルできない**という、ツールチェーンの事実だけです。
 Linux はその区別が効く側で、**`/dev/fb0` を持つので `present_fb.c` を普通に建て、
 libretro コアは実行時に sink を差し替えます。同じ port・2 つの frontend・フラグ不要。**
@@ -98,11 +98,9 @@ libretro コアは実行時に sink を差し替えます。同じ port・2 つ�
 **そのまま共有しています**。機種名でディレクトリを増やす場所ではありません。
 
 **この 2 つを取り違えると、定義したフラグが読まれないまま静かに無視されます。**
-`VKVM_NO_FRAMEBUFFER` を `targets/libretro/Makefile` に書いた例があります（#77）。
-libretro の関心事に見えますが、`implementation/common/` を建てているのは
-**各ターゲットの javacall ビルド**であって frontend の Makefile ではないので、
-定義はフラグが読まれる場所に届きませんでした。**フラグは何も言わずに無効になり**、
-Vita のビルドは `<linux/fb.h>` で失敗し続けました。
+`VKVM_NO_FRAMEBUFFER` のような javacall の条件は、libretro の Makefile ではなく
+`configuration/<ターゲット>/environment.gmk` から渡します。frontend の Makefile にだけ
+書いた定義は `implementation/common/` のビルドに届かず、無視されます。
 
 **`implementation/` の下のファイルを条件で外すフラグは、必ず
 `configuration/<ターゲット>/environment.gmk` に書きます。**
@@ -138,12 +136,10 @@ SUBSYSTEM_EVENTS_MODULES=slave_mode    # 5 ターゲット全部がこれ
 `configuration/` の新項目ではなく**まず設計の再検討**です（master mode は
 このツリーでどのターゲットも使っておらず、実績がありません）。
 
-いま `configuration/` にあるものが全てではありません。たとえば **win32 で libretro
-コアを出す**なら、足すのは `configuration/libretro/` ではなく
-**`configuration/win32/`** です（そしてそれは Windows の単体フロントエンドとも共有されます）。
-その際に書くことになるのは `implementation/common/` の POSIX 依存を外す条件で、
-現状の依存は `file.c` 4 箇所・`present_fb.c` 5 箇所・`dir.c` 2 箇所・`events.c` 1 箇所、
-残る 8 ファイルは依存なしです。**仕組みは上の `VKVM_NO_*` と同じで、新しい軸は要りません。**
+Windows の MinGW ビルドは `javacall/configuration/windows-mingw/` を使い、
+`scripts/build-phoneme-windows-mingw.sh` がスタックと libretro コアを組み立てます。
+MSVC の単体フロントエンドは `javacall/configuration/phoneMEFeature/win32_x86/` を使います。
+frontend の名前ではなく、OS とツールチェーンが提供する機能で port を選びます。
 
 ## phoneME 側に足すファイル
 
@@ -194,16 +190,15 @@ romgen はそのモデルごとイメージを組み立てるからです。
 **誰も頼んでいない構成について報告します。** 警告も出ません ──
 ビルドから見れば**何も要求されていない**ので。
 
-**この 1 週間で 4 件、届かないまま気づかれずにいました。**
-そのうち 6 個は `docs/SETUP.md` が**パネルが映らないときに使えと案内していたもの**です。
-**映らなくて困っている人が、書いてあるとおりにやって、1 つも効かない。**
+**転送漏れはビルド成功のまま設定を無効にするため、必ず検証します。**
+設定の受け渡しは `scripts/check-options.sh` とプリプロセス結果で確認します。
 
 #### 足すときは 2 か所
 
 | | |
 |---|---|
 | `targets/<機種>/CMakeLists.txt` | `option()` か `set(... CACHE ...)` で宣言し、`target_compile_definitions` で渡す |
-| `scripts/build-<機種>.sh` | **転送リストに足す。**ここを忘れるのが 4 件中 2 件でした |
+| `scripts/build-<機種>.sh` | 転送リストに追加し、`scripts/check-options.sh` で CMake の宣言との対応を検査する |
 
 **`scripts/check-options.sh` が 2 つを突き合わせます**（`scripts/check.sh` から呼ばれます）。
 意図的に渡さないものは、そのスクリプトの `KNOWN_UNFORWARDED` に**理由つきで**書くこと。
@@ -226,13 +221,12 @@ arm-none-eabi-gcc -E -dM "${C[@]}" "${D[@]}" "${I[@]}" targets/rp2350/src/main.c
 **行ごと `eval` すること。`-D` を自分で拾い直さないこと。**
 `VKVM_BOARD_HEADER` は引用符を含むので、`grep -o '\-D[^ ]*'` のように拾うと
 **基板ヘッダが読まれないまま**通り、**「そのマクロは未定義」という嘘の答え**が返ります。
-これは実際にやって、存在する設定を「消えている」と誤診しかけました。
+設定を確認するときは、実際に評価された `C_FLAGS` とマクロをプリプロセス出力で確認します。
 
 **`C_FLAGS` も渡すこと。** 無くても答えは出ますが、SDK のヘッダが
 `#error no SW_SPIN_TRY_LOCK ...` を並べるので、**失敗したように見えます。**
 
-（include パスは CMake が絶対パスで書くので、ビルドディレクトリへ `cd` する必要はありません。
-最初はここで `cd -` を使う版を書いて、**書いたとおりに実行したら壊れました。**）
+include パスは CMake が絶対パスで書くため、ビルドディレクトリへ移動する必要はありません。
 
 #### 故障の型は 3 つあり、捕まる場所が違います
 

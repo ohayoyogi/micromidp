@@ -133,7 +133,7 @@ RP2350 のような奇数ピン制約はありません ── **どのピンで
 
 #### ★★ 無音のときに最初に疑うのは SD ではなくピンの取り違え
 
-**実際にここで丸一日溶かした原因は、DIN が D13 ではなく D10 に刺さっていたこと**です
+**DIN は D10 に接続します。**
 （2026-09-09）。**キーパッドが D9/D10、音が D11/D12/D13 と隣り合っているので、
 1 本ずれても見た目には気づけません。**
 
@@ -195,8 +195,9 @@ VKVM_AUDIO_TONE=440 JDK8=/path/to/jdk8 scripts/build-phoneme-esp32s3.sh esp32s3-
 
 ### 配布構成（最大構成）と同じイメージを作る
 
-**ESP32-S3 版はビルド済みのバイナリを配布しません。** ファームウェアに ESP-IDF（Apache License 2.0）が入り、
-本プロジェクトの GPLv2 と両立しないためです。代わりに、配布構成と同じイメージを 1 つのコマンドで作れます。
+ESP32-S3 のバイナリは GPLv2 と ESP-IDF の Apache License 2.0 が非互換のため再配布せず、
+GitHub Release に添付しません。ライセンスと配布方針は [配布パッケージ](RELEASE.md) を参照してください。
+配布構成と同じイメージを、Docker を使ってソースから作れます。
 
 ```sh
 JDK8=/path/to/jdk8 scripts/package-release.sh esp32s3-nano
@@ -207,7 +208,7 @@ JDK8=/path/to/jdk8 scripts/package-release.sh esp32s3-nano
   （`esptool.py --chip esp32s3 write_flash 0x0 micromidp-esp32s3-nano.bin`）。
 - 構成: 240x320、アプリ一覧（AMS）、音声あり、12 キーあり。PlanetJump・StarRaid・ManyBalls と診断用の MIDlet が入ります。
   ビルド後に実効値を読み取って構成と照合し、`MANIFEST.txt` に残します（[配布パッケージの作り方](RELEASE.md)）。
-- 作った zip は検証用です。**再配布しないでください。**
+- 作った zip は検証用です。GitHub Release の配布物には含めません。
 
 ### 設定を変えてビルドする
 

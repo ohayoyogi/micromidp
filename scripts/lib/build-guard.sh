@@ -1,30 +1,9 @@
-# Guards against the two ways this project's builds have lied about what they produced.
+# Guards against stale build output and mixed target architectures.
 #
 # Sourced, not run:  . "$ROOT/scripts/lib/build-guard.sh"
 #
-# WHY THIS EXISTS
-#
-# Both failures below cost several hardware round trips in a single day, and both presented
-# as a fault in the thing being built rather than in the build:
-#
-#   * A bisection over compiler flags produced three different answers because make does not
-#     rebuild when flags change. The library under test had objects compiled both ways, so
-#     every measurement was noise -- and noise that looks like data, because each run
-#     completes and reports something.
-#
-#   * MIDP does not inherit CLDC's flags, so its objects came out ARMv4T while the VM's were
-#     ARMv8-M. The linker's complaint was "conflicting CPU architectures 17/2", which names
-#     two numbers and no file.
-#
-#   * A build directory outlived a rename of the tree. phoneME writes ABSOLUTE paths into
-#     the makefiles it generates -- root.make:332 echoes $(JVMWorkSpace) and $(THISDIR)
-#     into $(OUTDIR)/tools/Makefile -- and that rule has NO PREREQUISITES, so once the file
-#     exists make treats it as current forever and never notices the paths inside are dead.
-#     The build then fails with "No such file or directory" naming the path the tree used
-#     to have, which reads as a broken checkout rather than a moved one.
-#
-# Neither is detectable by reading the output of a successful build, which is why they are
-# checked rather than watched for.
+# The guard invalidates output when the source tree, flags, toolchain, or configuration
+# changes, and rejects archives containing mixed architectures.
 
 # Wipe an output directory when the flags that produced it have changed.
 #

@@ -5,7 +5,7 @@
 #   javacall -> pcsl -> CLDC -> MIDP -> core
 #
 # Same order and the same sources as scripts/build-phoneme-linux.sh, which builds the
-# Linux stack for armhf/i386. The hosted javacall configuration is shared, while the
+# Linux stack for armhf/i386. The Linux and Vita javacall configurations are selected explicitly, while the
 # toolchain, CLDC configuration and libretro platform adapter are selected separately.
 #
 # THE ONE STRUCTURAL DIFFERENCE, and it is why this is a separate script:

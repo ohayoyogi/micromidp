@@ -18,11 +18,14 @@ Pi固有の描画コードは持たず、映像・USBキーボード／ゲーム
 
 ## 配布物を使う
 
+現在、公開済みの Release はありません。利用するには下の「ソースから配布物を作る」でパッケージを生成します。
+公開後は次の手順で配布物を利用できます。
+
 実行だけならJDK、コンパイラ、ソースツリーは不要です。必要なのは次のものです。
 
 - 32-bit ARMユーザーランド（glibc 2.36 以上。32-bit Raspberry Pi OS なら trixie（現行）か bookworm（Legacy）。bullseye 以前は対象外）
 - 32-bit ARM版RetroArch
-- `micromidp-<version>-linux-sbc.tar.gz`（Release に添付）
+- `micromidp-<version>-linux-sbc.tar.gz`（公開済み Release に添付される場合）
 
 OSとRetroArchのABIを先に確認します。`uname -m`だけではユーザーランドABIを判定できません。
 

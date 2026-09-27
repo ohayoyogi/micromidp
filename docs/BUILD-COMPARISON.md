@@ -13,7 +13,7 @@ DIFFERENT のときだけ終了コードが 1 です。
 
 ## 基準の取りかた
 
-**`build/` に残っているものを基準にしないでください。** それは以前のコミットのビルドです。
+**`build/` に残っているものを基準にしないでください。** 現在のソースから再生成した成果物を比較します。
 
 ```sh
 git stash -u && git checkout main
@@ -24,10 +24,8 @@ scripts/build-phoneme-linux.sh
 scripts/compare-builds.sh /tmp/before build/linux/armhf/midp/bin/arm/runMidlet
 ```
 
-この省略で 1 セッションを溶かした実例があります。`build/` に残っていたバイナリと比べて
-`.text` が 432 バイト増えているのを追い、原因は自分の変更ではなく
-**基準が 2 つ前のコミットのものだった**というものでした。
-**シンボル名を比べれば一目で分かります** — 設定を変えただけで新しい関数は増えません。
+`build/` に残っていたバイナリを基準にせず、同じ手順で生成した成果物を比較します。
+シンボル名も比較すると、設定変更とソース変更を区別できます。
 `compare-builds.sh` はこの場合に、その旨を表示します。
 
 ## 判定の意味
@@ -116,8 +114,7 @@ romizer が生成する `build/<target>/midp/ROMImage.cpp` の **247,293 行の�
 
 **これは回避であって修正ではありません。** 成果物にはホストのアドレスの残骸が残り、
 `setarch` の無いホストでは非再現のままです。
-詳細と、修正が難しいと判断した理由は
-[Issue #89](https://github.com/ohayoyogi/micromidp/issues/89) にあります。
+詳細はビルドスクリプトの `vkvm_docker_deterministic_init` 実装を参照してください。
 
 ## 比較できないもの
 

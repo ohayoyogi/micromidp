@@ -1,13 +1,12 @@
-# Windows ビルドの詳細と検証記録
+# Windows ビルドの詳細
 
 利用手順は [Windowsで試す](WINDOWS.md)。以下はビルド構成、入力仕様、および検証環境の詳細です。
 
 ## 構成
 
 phoneME 既存の Win32 構成は、最小限の互換修正を加えることで現在の MSVC でも使用できます。
-2026-09-04 に、x86 `runMidlet.exe` のビルド、空の appdb への MIDlet インストール、
-既存 Win32/GDI ウィンドウでの描画とキー入力、正常終了まで確認しました。2026-09-08 に
-画面サイズとキーマップを MCU 側と照合し、開発用プロファイルの扱いを決めました。
+Windows x86 では `runMidlet.exe` をビルドし、MIDlet のインストール、Win32/GDI ウィンドウでの
+描画、キー入力、正常終了を確認します。画面サイズとキーマップは MCU 側の定義とそろえます。
 
 これは開発用フロントエンドです。このリポジトリの `rp2350`、`esp32s3`、`libretro`
 ターゲットとは別に扱います。
@@ -102,7 +101,7 @@ GAME A-D であり、MCU の主要 7 キーには含めません。
 `0-9`・`*`・`#` は Win32 でも MCU でも同じ文字コードとして MIDP に届きます。
 その先のマルチタップは共有の `AlphaNumericInputMode` が処理し、
 `midp/src/highlevelui/nim_port/stubs/nim_impl.c` の microMIDP 変更が Windows
-を含む全構成でこの入力方式を先頭にします。したがって処理経路は共通ですが、今回保存できた
+を含む全構成でこの入力方式を先頭にします。したがって処理経路は共通ですが、Windows の入力検証は
 Windows の実入力証跡は 5 の再描画と 0 の正常終了までです。マルチタップのキー間隔や
 Windows のキーリピートを含む操作感は、実画面での追加確認項目として残します。
 
@@ -131,7 +130,5 @@ host、ARM/AArch64、GNU assembler、Linux slave mode の各修正箇所は VC/i
 使い回すことはせず、同じ修正済みソースから MSVC x86 verifier を別出力へ作っています。
 
 古いソースと生成 ROM に対する MSVC C4838 narrowing、deprecated CRT、enum mismatch、
-および古い PCSL make target 重複の警告は残りますが、今回のビルド・実行検証は通ります。
-ソース直接管理への移行時に、旧パッチ由来の末尾空白3行は正規化しました。
-
+および古い PCSL make target 重複の警告は残ります。ビルド・実行検証ではこれらを警告として扱います。
 正確な検証結果と証跡の境界は [STATUS.md](STATUS.md) を参照してください。
