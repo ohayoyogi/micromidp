@@ -13,7 +13,7 @@
 [SIZE] small font:   height 14
 [SIZE] large font:   height 14
 ```
-*（測定環境: `content/SizeMIDlet.java`, libretro デスクトップコア実測値）*
+*（測定環境: `samples/size/src/SizeMIDlet.java`, libretro デスクトップコア実測値）*
 
 ---
 

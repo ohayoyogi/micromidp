@@ -12,4 +12,4 @@ JDK8=/path/to/jdk8 scripts/build-content.sh
 ```
 
 The result is `out/nettest.jar`. Installation and execution are documented in
-`content/nettest/MEASUREMENTS.md`.
+`samples/nettest/MEASUREMENTS.md`.

@@ -1,15 +1,15 @@
 # MIDlet ゲーム開発の実践ガイド
 
 この文書は micromidp 上でゲームを反復開発するための注意点を持つ。API の一般論ではなく、
-`games/planet-jump` と同じ手順で、コンテナとヘッドレス実行器を使って確認します。
+`samples/planet-jump` と同じ手順で、コンテナとヘッドレス実行器を使って確認します。
 
 ## 最短の反復
 
 ゲームごとに `src/`、`tests/`、`dist/` と小さな `build.sh` を持たせる。変更ごとの基本形は次。
 
 ```sh
-games/planet-jump/test.sh
-games/planet-jump/build.sh --run
+samples/planet-jump/test.sh
+samples/planet-jump/build.sh --run
 ```
 
 成功条件は jar ができたことだけではない。次の全部を見る。

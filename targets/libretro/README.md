@@ -141,9 +141,13 @@ gcc で、VM だけ MinGW で建てる。スクリプトはこれを 2 回の ma
 
 | | 何を見るためのものか |
 |---|---|
-| `render-test.jar` | **テストカード。** 正しい見た目が意見の問題にならないものだけを描く — 四辺に接する 1px の枠、正方形に見えるべき 64px 角、ラベル付き RGB バー、グレーランプ。**写真から判定するために作ってある** |
-| `bootmark.jar` | 起動・生存・入力。`TICK` と動く四角、`KEYS n LAST k` |
-| `jp-test.jar` | 日本語。ひらがな・漢字・半角カナ・混在・**長音記号**（1 本の細い横棒で、フォントが最初に壊れるところ） |
+| `size.jar` | 画面の枠、RGB、正方形と円、Canvas 寸法を確認する診断 |
+| `text.jar` | キー押下・解放・リピート、Command、文字・数字入力を確認する診断 |
+| `rms.jar` | RecordStore の保存、close/reopen、次回起動時の読み戻しを確認する診断 |
+| `hello-midlet.jar` | 最小の起動・描画確認。Windows と開発用の standalone sample |
+
+各アプリのソースと用途は [samples/README.md](../../samples/README.md)、操作手順は
+[診断手順](../../docs/DIAGNOSTICS.md)を参照してください。
 
 **このツリーの phoneME 用に preverify した JAR を使用します。** miniJVM 用の JAR は
 **preverify されていない**。CLDC HI は preverify 済みクラスしか受け付けないので、

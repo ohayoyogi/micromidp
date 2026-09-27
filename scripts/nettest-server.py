@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 #
-# The other end of content/nettest. HTTP on 127.0.0.1:8080, nothing else.
+# The other end of samples/nettest. HTTP on 127.0.0.1:8080, nothing else.
 #
 #   python3 scripts/nettest-server.py &
 #
 # WHY A SERVER IN THE REPOSITORY
 #
-# content/nettest has to be runnable on a board in a room with no internet, and on a CI
+# samples/nettest has to be runnable on a board in a room with no internet, and on a CI
 # runner with no egress. A test that reaches out to some host on the internet fails for
 # reasons that have nothing to do with this project -- DNS, a proxy, someone else's
 # outage -- and a network test that cannot tell "our socket layer is a stub" from "the

@@ -62,7 +62,7 @@ OUT="$HERE/out"
 mkdir -p "$OUT"
 
 #
-# Every MIDlet in content/, not one named here.
+# Every maintained MIDlet in samples/BUILD, not one named here.
 #
 # The manifest it writes beside them is what the board reads to know what to install --
 # see targets/*/main. A directory listing would do the same job on a filesystem with real
@@ -73,17 +73,17 @@ MANIFEST="$OUT/apps.txt"
 : > "$MANIFEST"
 
 #
-# Built, but not installed. See content/EXCLUDE for why.
+# Built, but not installed. See samples/EXCLUDE for why.
 #
 excluded() {
     # VKVM_CONTENT_INCLUDE overrides the file, so that a jar which is excluded for good
-    # reasons -- content/EXCLUDE has one that hangs the machine -- can still be put on a
+    # reasons -- samples/EXCLUDE has one that hangs the machine -- can still be put on a
     # board for one build without editing a tracked file and remembering to edit it back.
     case " ${VKVM_CONTENT_INCLUDE:-} " in
         *" $1 "*) return 1 ;;
     esac
-    [ -f "$HERE/content/EXCLUDE" ] || return 1
-    grep -vE '^[[:space:]]*(#|$)' "$HERE/content/EXCLUDE" |
+    [ -f "$HERE/samples/EXCLUDE" ] || return 1
+    grep -vE '^[[:space:]]*(#|$)' "$HERE/samples/EXCLUDE" |
         awk -v j="$1" '$1 == j { found = 1 } END { exit !found }'
 }
 
@@ -102,55 +102,9 @@ sys.exit(0 if have else 1)
 CHECK
 }
 
-build_one() {
-    local src="$1" class name jar work license
-    class="$(basename "$src" .java)"
-    name="${class%MIDlet}"
-    jar="$(echo "$name" | tr 'A-Z' 'a-z').jar"
-    work=$(mktemp -d)
-    mkdir -p "$work/c" "$work/pv" "$work/m/META-INF"
-
-    # -source 1.3 -target 1.1 is what CLDC accepts, and only JDK 8's javac still emits it.
-    # The bootclasspath is phoneME's own class library, not a copy from elsewhere -- it is
-    # what the board actually runs, so compiling against it is the accurate check.
-    "$JDK8/bin/javac" -encoding UTF-8 -source 1.3 -target 1.1 \
-        -bootclasspath "$CLDC_ZIP:$MIDP_ZIP" \
-        -d "$work/c" "$src" 2>&1 | grep -viE "bootstrap|warning" || true
-
-    "$PREVERIFY" -classpath "$CLDC_ZIP:$MIDP_ZIP" -d "$work/pv" "$work/c"
-
-    cat > "$work/m/META-INF/MANIFEST.MF" <<MF
-Manifest-Version: 1.0
-MIDlet-Name: $name
-MIDlet-Version: 1.0.0
-MIDlet-Vendor: micromidp
-MicroEdition-Profile: MIDP-2.0
-MicroEdition-Configuration: CLDC-1.1
-MIDlet-1: $name,,$class
-MF
-    license="${src%.java}.LICENSE"
-    if [ -f "$license" ]; then
-        mkdir -p "$work/pv/META-INF"
-        cp "$license" "$work/pv/META-INF/LICENSE"
-    fi
-    ( cd "$work/pv" && "$JDK8/bin/jar" cfm "$OUT/$jar" "$work/m/META-INF/MANIFEST.MF" . )
-    rm -rf "$work"
-
-    if excluded "$jar"; then
-        echo "    (built, not installed -- see content/EXCLUDE)"
-    else
-        echo "$jar" >> "$MANIFEST"
-    fi
-    check_preverified "$OUT/$jar"
-}
-
-#
-# A directory is a MIDlet made of more than one source file, which a single .java cannot
-# be: Sun's demos come in packages. The directory holds the sources and a file named
-# MIDLET containing the fully-qualified class to start.
-#
+# Each application has a directory and a MIDLET entry naming its main class.
 build_dir() {
-    local dir="$1" class name jar work sources license
+    local dir="$1" class name jar work sources license source_dir source_rel source_real root_real
     class="$(head -1 "$dir/MIDLET" | tr -d ' \r\n')"
     #
     # NAME, if present, is what the application manager shows. Without it the directory
@@ -170,15 +124,31 @@ build_dir() {
     # A src/ tree, or flat files beside the MIDLET.
     #
     # Anything with more than a handful of classes wants packages and therefore
-    # directories, and games/planet-jump is laid out that way. Flat stays supported:
-    # content/manyballs is Sun's demo, which is four files with a package declaration and
-    # no directories to match, and rearranging someone else's source to suit a build script
-    # is not an improvement.
+    # directories. A sample may provide SOURCE_DIR when its source is maintained in an
+    # upstream phoneME tree; the descriptor is checked below before it is used.
     #
-    if [ -d "$dir/src" ]; then
-        sources=$(find "$dir/src" -name '*.java')
+    source_dir="$dir"
+    if [ -f "$dir/SOURCE_DIR" ]; then
+        source_rel="$(head -1 "$dir/SOURCE_DIR" | tr -d ' \r\n')"
+        case "$source_rel" in
+            /*|*\\*|../*|*/../*|*.. )
+                echo "invalid SOURCE_DIR in $dir/SOURCE_DIR" >&2
+                exit 1
+                ;;
+        esac
+        source_dir="$HERE/$source_rel"
+        [ -d "$source_dir" ] || { echo "missing SOURCE_DIR $source_rel" >&2; exit 1; }
+        source_real="$(realpath -e "$source_dir")"
+        root_real="$(realpath -e "$HERE")"
+        case "$source_real" in
+            "$root_real"/*) ;;
+            *) echo "SOURCE_DIR escapes repository: $source_rel" >&2; exit 1 ;;
+        esac
+    fi
+    if [ -d "$source_dir/src" ]; then
+        sources=$(find "$source_dir/src" -name '*.java')
     else
-        sources=$(ls "$dir"/*.java)
+        sources=$(find "$source_dir" -maxdepth 1 -name '*.java')
     fi
     # shellcheck disable=SC2086
     "$JDK8/bin/javac" -encoding UTF-8 -source 1.3 -target 1.1 \
@@ -224,7 +194,7 @@ MF
             # Sources, the directory's bookkeeping, and anything that GENERATES a
             # resource rather than being one. The generator for a bundled .mid was
             # shipped inside the jar once; harmless, but it is not content.
-            *.java|*.py|*.sh|Makefile|MIDLET|NAME|README|README.md|LICENSE) continue ;;
+            *.java|*.py|*.sh|Makefile|MIDLET|NAME|SOURCE_DIR|README|README.md|LICENSE) continue ;;
             src|tests|dist) continue ;;
         esac
         [ -f "$res" ] || continue
@@ -241,40 +211,28 @@ MF
     rm -rf "$work"
 
     if excluded "$jar"; then
-        echo "    (built, not installed -- see content/EXCLUDE)"
+        echo "    (built, not installed -- see samples/EXCLUDE)"
     else
         echo "$jar" >> "$MANIFEST"
     fi
     check_preverified "$OUT/$jar"
 }
 
-for src in "$HERE"/content/*.java; do
-    build_one "$src"
-done
-for dir in "$HERE"/content/*/; do
-    [ -f "$dir/MIDLET" ] || continue
-    build_dir "${dir%/}"
-done
+while IFS= read -r app; do
+    [ -n "$app" ] || continue
+    case "$app" in \#*) continue ;; esac
+    dir="$HERE/samples/$app"
+    [ -f "$dir/MIDLET" ] || { echo "missing samples/$app/MIDLET" >&2; exit 1; }
+    build_dir "$dir"
+done < "$HERE/samples/BUILD"
 
 #
-# Games, built from their own source trees rather than copied into content/.
-#
-# They are developed and tested on their own -- games/planet-jump has a test.sh that runs
-# its logic on a desktop JVM -- and a second copy under content/ would be the kind of
-# duplicate that goes stale. A MIDLET file is what says "this one belongs on the board".
-#
-for dir in "$HERE"/games/*/; do
-    [ -f "$dir/MIDLET" ] || continue
-    build_dir "${dir%/}"
-done
-
-#
-# Jars that were not built here. See content/prebuilt/README.
+# Jars that were not built here. See samples/prebuilt/README.
 #
 # Checked exactly like the others: an unpreverified jar installs and then fails at launch
 # with an alert that does not say why, so the cheap place to notice is here.
 #
-for jar in "$HERE"/content/prebuilt/*.jar; do
+for jar in "$HERE"/samples/prebuilt/*.jar; do
     [ -f "$jar" ] || continue
     cp "$jar" "$OUT/$(basename "$jar")"
     echo "$(basename "$jar")" >> "$MANIFEST"

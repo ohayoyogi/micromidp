@@ -40,6 +40,8 @@ ESP32-S3 のファームウェアは GPLv2 の本プロジェクトと Apache Li
 
 ## ソースから動かす・作る
 
+ゲーム・診断・Helloなどのソースは [サンプル一覧](samples/README.md) から選べます。
+
 マイコンで自分のJARを試す場合は、[JARを差し替える手順](docs/CUSTOM-IMAGE.md)を参照してください。
 対応するパッケージの `image-kit/` とuvがあれば、ファームウェアの再コンパイルは不要です。
 
@@ -78,7 +80,7 @@ phoneME本体とmicroMIDPの変更を同じソースツリーで直接管理し�
 phoneMEを公開したSun Microsystems、およびlittlefs、Pico SDK、ESP-IDF、libretroの開発者に感謝します。
 依存コンポーネントのライセンスは各配布元の表記を参照してください。
 
-PlanetJump（`games/planet-jump`）と StarRaid（`content/StarRaidMIDlet.java`）のゲーム部分は、
-Copyright (c) 2026 ohayoyogi の [MIT License](games/planet-jump/LICENSE)（StarRaid の notice は
-[こちら](content/StarRaidMIDlet.LICENSE)）です。ゲームを動かす
+PlanetJump（`samples/planet-jump`）と StarRaid（`samples/starraid/src/StarRaidMIDlet.java`）のゲーム部分は、
+Copyright (c) 2026 ohayoyogi の [MIT License](samples/planet-jump/LICENSE)（StarRaid の notice は
+[こちら](samples/starraid/LICENSE)）です。ゲームを動かす
 ランタイムとその他のソースは上記の GPLv2 または各コンポーネントのライセンスに従います。

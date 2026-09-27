@@ -10,6 +10,8 @@ It targets standard MIDP 2.0 (a subset of it); the proprietary APIs of Japanese 
 
 ## What you can do
 
+Browse the [sample catalog](samples/README.md) for game, diagnostic, and Hello sources.
+
 - Run MIDlets (J2ME applications) on supported hardware.
 - Interact with a sample on Windows, or check startup and rendering with a Linux headless frontend.
 - Compile Java sources into MIDlets and develop applications for the hardware.
@@ -83,7 +85,7 @@ and the micromidp changes in one source tree.
 Thanks to Sun Microsystems for phoneME, and to the developers of littlefs, Pico SDK, ESP-IDF and libretro.
 See each dependency's distribution for its license terms.
 
-The PlanetJump game (`games/planet-jump`) and the StarRaid game source
-(`content/StarRaidMIDlet.java`) are separately licensed under the [MIT License](games/planet-jump/LICENSE)
-([StarRaid notice](content/StarRaidMIDlet.LICENSE)), Copyright (c) 2026 ohayoyogi. The runtime and other
+The PlanetJump game (`samples/planet-jump`) and the StarRaid game source
+(`samples/starraid/src/StarRaidMIDlet.java`) are separately licensed under the [MIT License](samples/planet-jump/LICENSE)
+([StarRaid notice](samples/starraid/LICENSE)), Copyright (c) 2026 ohayoyogi. The runtime and other
 source components remain under the GPLv2 or their respective component licenses.
