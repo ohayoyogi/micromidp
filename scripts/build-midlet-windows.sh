@@ -39,8 +39,8 @@ build_sample() {
         -bootclasspath "$classpath" -d "$(cygpath -m "$classes")" "$(cygpath -m "$source")"
     "$PREVERIFY" -classpath "$classpath" -d "$(cygpath -m "$pv")" "$(cygpath -m "$classes")"
     if [ "$name" = audiotest ]; then
-        ( cd "$ROOT/content/audiotest" && "$UV" run --no-project --managed-python --python 3 python make-demo-mid.py )
-        cp "$ROOT/content/audiotest/demo.mid" "$pv/demo.mid"
+        ( cd "$ROOT/samples/audiotest" && "$UV" run --no-project --managed-python --python 3 python make-demo-mid.py )
+        cp "$ROOT/samples/audiotest/demo.mid" "$pv/demo.mid"
     fi
     cat > "$manifest" <<EOF
 Manifest-Version: 1.0
@@ -78,13 +78,13 @@ EOF
     printf 'sample JAD: %s\n' "$jad"
 }
 
-build_sample hello-midlet HelloMIDlet "$ROOT/examples/hello-midlet/src/HelloMIDlet.java" \
+build_sample hello-midlet HelloMIDlet "$ROOT/samples/hello-midlet/src/HelloMIDlet.java" \
     'Win32 drawing and key-input smoke test'
-build_sample text TextMIDlet "$ROOT/content/TextMIDlet.java" \
+build_sample text TextMIDlet "$ROOT/samples/text/src/TextMIDlet.java" \
     'Key press, release, repeat, Command, and numeric text diagnostic'
-build_sample size SizeMIDlet "$ROOT/content/SizeMIDlet.java" \
+build_sample size SizeMIDlet "$ROOT/samples/size/src/SizeMIDlet.java" \
     'Display and Canvas geometry, color, and rotation diagnostic'
-build_sample rms RMSMIDlet "$ROOT/content/RMSMIDlet.java" \
+build_sample rms RMSMIDlet "$ROOT/samples/rms/src/RMSMIDlet.java" \
     'RecordStore persistence diagnostic'
-build_sample audiotest AudioTest "$ROOT/content/audiotest/AudioTest.java" \
+build_sample audiotest AudioTest "$ROOT/samples/audiotest/AudioTest.java" \
     'MMAPI API and event diagnostic; audible output requires hardware'

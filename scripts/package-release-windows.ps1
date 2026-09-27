@@ -277,8 +277,10 @@ Copy-Item -LiteralPath (Join-Path $repoRoot 'LICENSE') -Destination (Join-Path $
 $pmLegal = Join-Path $licenses 'phoneME'
 New-Item -ItemType Directory -Path $pmLegal -Force | Out-Null
 Copy-Item -Path (Join-Path $repoRoot 'legal\*') -Destination $pmLegal
-$planetLicense = Join-Path $repoRoot 'games\planet-jump\LICENSE'
-$starLicense = Join-Path $repoRoot 'content\StarRaidMIDlet.LICENSE'
+$planetLicense = Join-Path $repoRoot 'samples\planet-jump\LICENSE'
+$starLicense = Join-Path $repoRoot 'samples\starraid\LICENSE'
+if (-not (Test-Path -LiteralPath $planetLicense -PathType Leaf)) { $planetLicense = Join-Path $repoRoot 'games\planet-jump\LICENSE' }
+if (-not (Test-Path -LiteralPath $starLicense -PathType Leaf)) { $starLicense = Join-Path $repoRoot 'content\StarRaidMIDlet.LICENSE' }
 if (Test-Path -LiteralPath $planetLicense -PathType Leaf) {
     Copy-Item -LiteralPath $planetLicense -Destination (Join-Path $licenses 'PlanetJump-MIT.txt')
 }

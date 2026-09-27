@@ -52,8 +52,8 @@ Linux の HTTP 通信を実装しています。
 
 ### Linux（armhf）で確認したこと
 
-`content/netsuite` を `scripts/nettest-server.py` に対して実行し、**12 項目すべて成功**。
-再実行手順と合格条件は [content/nettest/MEASUREMENTS.md](../content/nettest/MEASUREMENTS.md)。
+`samples/netsuite` を `scripts/nettest-server.py` に対して実行し、**12 項目すべて成功**。
+再実行手順と合格条件は [samples/nettest/MEASUREMENTS.md](../samples/nettest/MEASUREMENTS.md)。
 
 | 項目 | |
 |---|---|
@@ -68,7 +68,7 @@ Linux の HTTP 通信を実装しています。
 | 繰り返し | 40 回接続して**FD が増えないこと** |
 
 **armhf と i386 の両方で同じ 12 項目が通ります。** 内訳と ABI ごとの環境は
-[MEASUREMENTS.md](../content/nettest/MEASUREMENTS.md)。
+[MEASUREMENTS.md](../samples/nettest/MEASUREMENTS.md)。
 
 ### 確認していないことの扱い
 
@@ -78,7 +78,7 @@ Linux の HTTP 通信を実装しています。
 **実装があることと使えることは別です。**
 
 スタブのターゲットでは、未対応の接続は**即座に例外**になります（無期限待ちにはなりません）。
-実測の手順と合格条件は [MEASUREMENTS.md](../content/nettest/MEASUREMENTS.md) にまとめています。
+実測の手順と合格条件は [MEASUREMENTS.md](../samples/nettest/MEASUREMENTS.md) にまとめています。
 
 外部サービスの稼働状況はアプリごとに異なります。
 検証はローカルのテストサーバーとMIDletで行い、外部サービスの存続に依存させません。

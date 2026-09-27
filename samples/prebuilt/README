@@ -1,8 +1,9 @@
 # Prebuilt MIDlet JARs
 
 Place a preverified `.jar` here when an application is distributed separately from the Java
-sources in `content/`. The directory is ignored by Git; it is an input to
-`scripts/build-content.sh`, not a source archive.
+sources in `samples/`. The directory is ignored by Git; it is an input to
+`scripts/build-content.sh`, not a source archive. Older checkouts used
+`content/prebuilt`; move those local inputs to this directory.
 
 JARs must contain the StackMap attributes required by CLDC HI. A JAR produced by plain
 `javac` is not sufficient; run phoneME's preverifier first. The build checks each JAR and

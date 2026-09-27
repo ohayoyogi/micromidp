@@ -3,7 +3,7 @@
  *
  * This is the acceptance test for A-02 and it cannot be written any other way. The claim
  * is "the LED keeps breathing when the VM does not", and the only way to see that is to
- * have a VM that does not. Every other MIDlet in content/ is careful not to do this.
+ * have a VM that does not. Every other MIDlet in samples/ is careful not to do this.
  *
  * WHAT IT DOES
  *
@@ -24,7 +24,7 @@
  * whose LED breathes and whose log has gone quiet is a hung VM, and that is a different
  * diagnosis from a board that has gone dark altogether.
  *
- * NOT INSTALLED BY DEFAULT. It is listed in content/EXCLUDE, because a MIDlet that hangs
+ * NOT INSTALLED BY DEFAULT. It is listed in samples/EXCLUDE, because a MIDlet that hangs
  * the machine is not something to leave in an application list by accident. Build with
  * VKVM_CONTENT_INCLUDE=hang.jar to put it on a board.
  */

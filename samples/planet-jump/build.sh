@@ -5,7 +5,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-GAME="$ROOT/games/planet-jump"
+GAME="$ROOT/samples/planet-jump"
 NAME=PlanetJump
 OUT="$GAME/dist"
 mkdir -p "$OUT"
@@ -15,7 +15,7 @@ OUT="$OUT" MIDLET_CLASS=com.micromidp.planetjump.PlanetJumpMIDlet \
   MIDLET_VENDOR=micromidp midletc "$NAME" "$GAME/src" "$@"
 
 # Keep the game's complete MIT notice beside the classes in every standalone JAR.
-command -v jar >/dev/null || { echo 'jar is required to embed games/planet-jump/LICENSE' >&2; exit 1; }
+command -v jar >/dev/null || { echo 'jar is required to embed samples/planet-jump/LICENSE' >&2; exit 1; }
 LICENSE_TMP=$(mktemp -d)
 trap 'rm -rf "$LICENSE_TMP"' EXIT
 mkdir -p "$LICENSE_TMP/META-INF"

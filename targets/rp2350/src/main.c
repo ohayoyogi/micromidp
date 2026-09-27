@@ -506,7 +506,7 @@ static void core1_keys(void *user) {
  * AND THE HEARTBEAT IS THE POINT OF ALL OF IT. Called from the slice loop it stops when the
  * VM stops -- at the one moment anybody needs it, a hung board and a working board look
  * identical. On core 1 it keeps going, and the stillness of the SCREEN becomes the signal
- * instead. content/HangMIDlet.java is the test.
+ * instead. samples/HangMIDlet.java is the test.
  */
 static void start_core1_and_audio(void) {
     vkvm_core1_add(core1_heartbeat, NULL, 20000, "heartbeat");

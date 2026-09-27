@@ -5,7 +5,7 @@ on:
     paths:
       - ".devcontainer/**"
       - "docker/midlet/**"
-      - "examples/**"
+      - "samples/**"
       - "javacall/**"
       - "cldc/**"
       - "midp/**"
@@ -18,7 +18,7 @@ on:
     paths:
       - ".devcontainer/**"
       - "docker/midlet/**"
-      - "examples/**"
+      - "samples/**"
       - "javacall/**"
       - "cldc/**"
       - "midp/**"
@@ -100,7 +100,7 @@ jobs:
             -w /workspaces/micromidp \
             micromidp/devcontainer:ci \
             /bin/bash -lc '
-              OUT=/tmp/micromidp-smoke midletc DevContainerSmoke examples/hello-midlet/src
+              OUT=/tmp/micromidp-smoke midletc DevContainerSmoke samples/hello-midlet/src
             '
 
       - name: Log in to GHCR

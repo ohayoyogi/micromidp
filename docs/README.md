@@ -6,6 +6,7 @@
 
 | 目的 | 手順 |
 |---|---|
+| ゲーム・診断サンプルのソースを探す | [サンプル一覧](../samples/README.md) |
 | Windowsでサンプルを操作する | [Windowsで試す](WINDOWS.md) |
 | Windowsのboundedネイティブテストを実行する | [Windows test interface](WINDOWS-TEST-INTERFACE.md) |
 | Linuxでビルドする | [Linuxスタック](LINUX.md)、[libretro検証フロントエンド](../targets/libretro/README.md) |
@@ -47,7 +48,8 @@
 | `targets/rp2350/`, `targets/esp32s3/`, `targets/libretro/` | ボード固有の event loop、表示、入力、音声、保存 | 各ターゲット README、`SETUP*.md` |
 | `scripts/` | ビルド、コンテンツ生成、イメージ生成、配布検証 | [ビルド](BUILDING.md)、[配布パッケージ](RELEASE.md) |
 | `tools/make-image.py`、`tests/test_make_image.py` | 配布済み image-kit の JAR 差し替えと検証 | [カスタムイメージ](CUSTOM-IMAGE.md) |
-| `content/`、`games/`、`profiles/` | サンプル MIDlet、ゲーム、Java プロファイル | [MIDlet 開発](MIDLET-DEVELOPMENT.md) |
+| `samples/` | ゲーム・診断・最小サンプルと外部JARの入力先 | [サンプル一覧](../samples/README.md)、[MIDlet 開発](MIDLET-DEVELOPMENT.md) |
+| `profiles/` | MIDP以外のJava APIプロファイル用の案内。サンプルではない | [プロファイル](../profiles/README.md) |
 | `.github/workflows/` | consistency、image-tools、release CI | 変更後に `scripts/check.sh` と対象 workflow を確認 |
 
 実機の確認値は `docs/STATUS.md`、配線と書き込みは `docs/SETUP-PICO2.md` などのセットアップ文書、機能の組み合わせは

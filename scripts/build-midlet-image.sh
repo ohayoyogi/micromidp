@@ -180,6 +180,6 @@ built $IMAGE
   cd <your midlet sources>
   docker run --rm --user "\$(id -u):\$(id -g)" -v "\$PWD:/work" $IMAGE MyGame
 
-writes /work/out/MyGame.jar. Put it in content/prebuilt/ and scripts/build-content.sh
+writes /work/out/MyGame.jar. Put it in samples/prebuilt/ and scripts/build-content.sh
 ships it to the board, or install it from the application manager.
 NOTE

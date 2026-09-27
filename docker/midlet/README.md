@@ -29,11 +29,11 @@ scripts/build-midlet-image.sh
 
 ```sh
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" \
-  micromidp/midlet Hello examples/hello-midlet/src
+  micromidp/midlet Hello samples/hello-midlet/src
 ```
 
 成功すると `out/Hello.jar` が生成されます。
-自分のソースを使う場合は、`Hello` を出力名、`examples/hello-midlet/src` を
+自分のソースを使う場合は、`Hello` を出力名、`samples/hello-midlet/src` を
 リポジトリ内のソースディレクトリに置き換えます。
 **このコマンドはJavaソース用です。既存JARのパスは渡せません。**
 
@@ -57,7 +57,7 @@ MIDletクラスが複数ある場合は `-e MIDLET_CLASS=com.example.MainMIDlet`
 make -C targets/libretro frontend
 scripts/build-midlet-image.sh
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" \
-  micromidp/midlet Hello examples/hello-midlet/src --run
+  micromidp/midlet Hello samples/hello-midlet/src --run
 ```
 
 成功の目安は終了コード0、`install OK`、`start OK`、1以上の描画フレーム数です。

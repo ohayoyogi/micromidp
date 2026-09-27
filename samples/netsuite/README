@@ -11,4 +11,4 @@ JDK8=/path/to/jdk8 scripts/build-content.sh
 ```
 
 The result is `out/netsuite.jar`. Run it against the local server described in
-`content/nettest/MEASUREMENTS.md`; use the server log as part of the pass/fail evidence.
+`samples/nettest/MEASUREMENTS.md`; use the server log as part of the pass/fail evidence.

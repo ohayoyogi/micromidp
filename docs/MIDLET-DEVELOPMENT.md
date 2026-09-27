@@ -1,5 +1,7 @@
 # MIDlet 開発環境
 
+既存のゲームや診断を参考にする場合は、[サンプル一覧](../samples/README.md)からソースを選びます。
+
 このリポジトリには、複数の人やコーディングエージェントが同じ条件で MIDlet を作るための
 devcontainer がある。ファームウェアを作る環境ではなく、**Java アプリをコンパイルし、
 preverify し、この移植上で起動・描画まで確認する環境**である。
@@ -35,7 +37,7 @@ scripts/build-midlet-image.sh
 [docker/midlet/README.md](../docker/midlet/README.md) にある。
 
 続いてリポジトリを開き、`Dev Containers: Reopen in Container` を実行する。初回作成の最後に
-`examples/hello-midlet` のコンパイルと preverify が成功すれば環境の準備完了。smoke test の
+`samples/hello-midlet` のコンパイルと preverify が成功すれば環境の準備完了。smoke test の
 jar は `/tmp` で削除するため、checkout を汚さない。コンテナ内では非 root の `ubuntu`
 ユーザーを使い、複数エージェントがホスト側に root 所有ファイルを残すことを防ぐ。
 
@@ -114,14 +116,14 @@ settingsでvisibilityをpublicにする必要がある。
 ソースを一つのディレクトリに置き、出力名とそのディレクトリを渡す。
 
 ```sh
-midletc Hello examples/hello-midlet/src
+midletc Hello samples/hello-midlet/src
 # out/Hello.jar
 ```
 
 実行器を含むイメージなら、install、start、描画まで検査できる。
 
 ```sh
-midletc Hello examples/hello-midlet/src --run
+midletc Hello samples/hello-midlet/src --run
 # out/Hello.jar と out/Hello-frame150.png
 ```
 
@@ -133,7 +135,7 @@ MIDLET_CLASS=com.example.MainMIDlet MIDLET_VENDOR=Example \
 ```
 
 生成物は `out/` に置かれ、Git からは無視される。実機のファームウェアへ同梱するときだけ、
-完成した jar を `content/prebuilt/` に置き、既存の `scripts/build-content.sh` と各ターゲットの
+完成した jar を `samples/prebuilt/` に置き、既存の `scripts/build-content.sh` と各ターゲットの
 イメージ作成手順を使う。
 
 ## エージェントへの完了条件

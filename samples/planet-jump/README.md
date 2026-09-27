@@ -18,19 +18,19 @@
 リポジトリの devcontainer 内で実行する。
 
 ```sh
-games/planet-jump/build.sh
-# games/planet-jump/dist/PlanetJump.jar
-# games/planet-jump/dist/PlanetJump.jad
+samples/planet-jump/build.sh
+# samples/planet-jump/dist/PlanetJump.jar
+# samples/planet-jump/dist/PlanetJump.jad
 
-games/planet-jump/build.sh --run
+samples/planet-jump/build.sh --run
 # 加えてヘッドレス起動結果と PNG
 
-games/planet-jump/test.sh
+samples/planet-jump/test.sh
 # 固定小数点三角関数、角度、円衝突、スコア、初期配置を検査
 ```
 
 devcontainer の準備は [../../docs/MIDLET-DEVELOPMENT.md](../../docs/MIDLET-DEVELOPMENT.md)。
-実機へは JAR/JAD を AMS で導入するか、JAR を `content/prebuilt/` に置いてファームウェアへ
+実機へは JAR/JAD を AMS で導入するか、JAR を `samples/prebuilt/` に置いてファームウェアへ
 同梱する。
 
 ## 進行と制約

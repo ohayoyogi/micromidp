@@ -5,13 +5,15 @@
 
 ## 配布する診断と用途
 
+ゲーム・性能測定・通信テストを含む全体の入口は [サンプル一覧](../samples/README.md) です。
+
 | ソース / JAR | 用途 | 終了操作 |
 |---|---|---|
-| `examples/hello-midlet` / `hello-midlet.jar` | 最小の起動確認。ソフトキー判定には使わない | `0` |
-| `content/TextMIDlet.java` / `text.jar` | キー押下・解放・リピート、左右Command、文字・数字入力 | `#`またはRightを2回 → Exit |
-| `content/SizeMIDlet.java` / `size.jar` | 枠、RGB、正方形と円、Canvas寸法 | `0`、通常画面ではExitも可 |
-| `content/RMSMIDlet.java` / `rms.jar` | 保存・close/reopen・次回起動時の読み戻し | Exit |
-| `content/audiotest` / `audiotest.jar` | MIDI・playTone・トーン列とPlayerイベント | `0`またはExit（完了後も結果は画面に残る） |
+| `samples/hello-midlet` / `hello-midlet.jar` | 最小の起動確認。ソフトキー判定には使わない | `0` |
+| `samples/text/src/TextMIDlet.java` / `text.jar` | キー押下・解放・リピート、左右Command、文字・数字入力 | `#`またはRightを2回 → Exit |
+| `samples/size/src/SizeMIDlet.java` / `size.jar` | 枠、RGB、正方形と円、Canvas寸法 | `0`、通常画面ではExitも可 |
+| `samples/rms/src/RMSMIDlet.java` / `rms.jar` | 保存・close/reopen・次回起動時の読み戻し | Exit |
+| `samples/audiotest` / `audiotest.jar` | MIDI・playTone・トーン列とPlayerイベント | `0`またはExit（完了後も結果は画面に残る） |
 
 再現可能な画面テストは Size、入力・生存の観察は Text と AudioTest の進行表示を使います。
 PlanetJump等の配布ゲームは遊ぶためのコンテンツです。スコア保存があっても失敗原因を表示しないため、
@@ -63,7 +65,7 @@ JDK8=/path/to/jdk8 VKVM_CONTENT_INCLUDE="text.jar size.jar rms.jar audiotest.jar
 
 必要に応じて同スクリプトの `CLDC_BUILD` / `MIDP_BUILD` を対象出力に指定します。
 `out/` にJARと `apps.txt` ができます。必要な診断名が `apps.txt` にあることを確認してから、
-対象の[書き込み手順](SETUP.md)でイメージに含めます。`content/EXCLUDE` の診断除外は
+対象の[書き込み手順](SETUP.md)でイメージに含めます。`samples/EXCLUDE` の診断除外は
 この環境変数で一時的に解除します。配布ゲーム向けの通常ビルドへ戻すときは変数を外します。
 音声非対応構成では `audiotest.jar` を省けます。複数アプリを置けない構成では診断JARを1本ずつ
 単体起動用に選びます。イメージ容量を確認し、RMSの再起動試験中は再書き込みしないでください。
