@@ -381,6 +381,9 @@ if [ "$TARGET" = libretro ]; then
     mkdir -p "$STAGE/cores" "$STAGE/info" "$STAGE/system/micromidp" "$STAGE/samples" "$STAGE/tools"
     cp "$CORE" "$STAGE/cores/"
     cp "$SRC/targets/libretro/micromidp_libretro.info" "$STAGE/info/"
+    # RetroArch caches core metadata. Force one refresh so supported_extensions is
+    # available immediately after installing a newly packaged core.
+    : > "$STAGE/info/core_info.refresh"
     cp -a "$MIDP_DATA/lib" "$MIDP_DATA/appdb" "$STAGE/system/micromidp/"
     cp "$MIDP_DATA/bin/arm/jwc_properties.ini" "$SRC/targets/libretro/system/manager.jad" \
        "$STAGE/system/micromidp/lib/"
