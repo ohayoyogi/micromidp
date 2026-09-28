@@ -82,6 +82,16 @@ javacall_result javacall_file_open(const javacall_utf16 *unicodeFileName,
     if (flags & JAVACALL_FILE_O_TRUNC)  { oflags |= O_TRUNC;  }
     if (flags & JAVACALL_FILE_O_APPEND) { oflags |= O_APPEND; }
 
+    /*
+     * The MinGW CRT opens descriptors in text mode by default. That mode treats
+     * 0x1a as EOF, which truncates binary resources such as skin.bin and JARs even
+     * though stat() reports their complete size. O_BINARY is absent on POSIX
+     * targets, so this keeps the shared implementation portable.
+     */
+#ifdef O_BINARY
+    oflags |= O_BINARY;
+#endif
+
     fd = open(path, oflags, 0666);
 
     /*
