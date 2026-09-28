@@ -118,6 +118,12 @@ Windows は `.dll` で、スタックを `--start-group` で解決してから `
 `-static` で libgcc・libstdc++・winpthread を取り込むので、完成した DLL の依存は KERNEL32 / WS2_32 / msvcrt だけです。
 RetroArch のコアは 1 ファイルで完結する必要があり、`libwinpthread-1.dll` に依存する DLL は、依存先が無いことを示すメッセージだけを出して読み込みに失敗します。
 
+### RetroArchでJARを読み込む
+
+JARは「コアをロード」では選びません。この画面では `cores/micromidp_libretro.dll` を選び、コアを読み込んだ後に「コンテンツをロード」から `*.jar` または `*.jad` を選びます。JARを省略して起動すると、コンテンツを持たないアプリケーションマネージャを起動します。
+
+`*.jar` がコンテンツ一覧に出ない場合は、`info/micromidp_libretro.info` をRetroArchのCore Infoディレクトリへ置き、RetroArchを終了してから `info/core_info.cache` を削除してください。次回起動時にキャッシュが再生成されます。配布パッケージにはこの更新を自動で行う `info/core_info.refresh` を含めています。
+
 ホスト側とターゲット側を分ける点は Vita と同じです。
 CLDC は romgen を実行して ROM を作るので、Windows 向けにクロスコンパイルした romgen は Linux で動きません。
 生成器はホストの gcc で、VM だけを MinGW でビルドします。
