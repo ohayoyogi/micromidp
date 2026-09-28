@@ -45,6 +45,8 @@ microMIDPで試す・開発するゲームと診断アプリの入口です。1�
 JDK8=/path/to/jdk8 scripts/build-content.sh
 ```
 
-すでに preverify 済みで別配布する JAR は `samples/prebuilt/` に置きます。以前の `content/prebuilt/` にあるローカル入力はここへ移してください（どちらもソースには含めません）。古い `content/*.java` と `content/*`、`examples/hello-midlet`、`games/planet-jump` はそれぞれ `samples/` 以下へ移動しました。
+すでに preverify 済みで別に配布する JAR は `samples/prebuilt/` に置きます（ソースには含めません）。
+以前の作業コピーで `content` ディレクトリの下の `prebuilt` に置いていた JAR は、`samples/prebuilt/` へ移してください。
+旧 `content`、`examples/hello-midlet`、`games/planet-jump` にあったサンプルは、すべて `samples/` 以下に移動しています。
 
 詳細は [MIDlet 開発](../docs/MIDLET-DEVELOPMENT.md)、[診断手順](../docs/DIAGNOSTICS.md)、[ドキュメント一覧](../docs/README.md)を参照してください。PlanetJump と StarRaid のゲーム部分は各ディレクトリの MIT notice、phoneME runtime とその他のサンプルはそれぞれの upstream ライセンスに従います。
