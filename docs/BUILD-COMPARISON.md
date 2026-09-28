@@ -1,19 +1,19 @@
 # ビルド成果物を比較する
 
-「この変更は出力を変えていないはず」を確かめるための手順です。
-設定の分割、ディレクトリの改名、コメントの追加のように**何も変えないことが価値**である変更で、
-いちばん安く、いちばん強い検査になります。
+変更が出力を変えていないことを確かめる手順です。
+設定の分割、ディレクトリの改名、コメントの追加のように、出力を変えないことが目的の変更で使います。
+こうした変更では、成果物の比較が最も手間が少なく、確実な検査になります。
 
 ```sh
 scripts/compare-builds.sh <before> <after>
 ```
 
-ELF の実行形と静的アーカイブを受け取り、**IDENTICAL / EQUIVALENT / DIFFERENT** を返します。
-DIFFERENT のときだけ終了コードが 1 です。
+ELF の実行形式と静的アーカイブを受け取り、`IDENTICAL` / `EQUIVALENT` / `DIFFERENT` のいずれかを返します。
+終了コードが 1 になるのは `DIFFERENT` のときだけです。
 
 ## 基準の取りかた
 
-**`build/` に残っているものを基準にしないでください。** 現在のソースから再生成した成果物を比較します。
+`build/` に残っている成果物は基準にせず、比較する両方のソースから再生成した成果物を比べます。
 
 ```sh
 git stash -u && git checkout main
@@ -24,38 +24,39 @@ scripts/build-phoneme-linux.sh
 scripts/compare-builds.sh /tmp/before build/linux/armhf/midp/bin/arm/runMidlet
 ```
 
-シンボル名も比較すると、設定変更とソース変更を区別できます。
-`compare-builds.sh` はこの場合に、その旨を表示します。
+シンボル名も比較すると、設定の変更とソースの変更を区別できます。
+`compare-builds.sh` は、この場合にその旨を表示します。
 
 ## 判定の意味
 
-| 判定 | 意味 | どうする |
+| 判定 | 意味 | 対応 |
 |---|---|---|
 | `IDENTICAL` | バイト単位で同一 | そのまま |
 | `EQUIVALENT` | サイズ・シンボル・セクション（アーカイブはメンバー）が一致し、残差が既知の範囲 | そのまま |
-| `DIFFERENT` | 上記のどれかがちがう | 意図した変更か確認する |
+| `DIFFERENT` | 上記のどれかが異なる | 意図した変更か確認する |
 
-**`EQUIVALENT` が出るのは 2 つの場合だけです。**
+`EQUIVALENT` になるのは次の 2 つの場合だけです。
 
-1. **アーカイブのヘッダだけがちがう** — `ar` と `ranlib` が書く時刻・uid・gid
-2. **25 バイト以内の残差** — romizer の 5 バイトと、それを含めて計算される GNU build-id の 20 バイト
+1. アーカイブのヘッダだけが異なる（`ar` と `ranlib` が書く時刻・uid・gid）
+2. 残差が 25 バイト以内（romizer の 5 バイトと、それを含めて計算される GNU build-id の 20 バイト）
 
-どちらも下の「既知の非決定要因」です。**これを超える差は素通ししません。**
+どちらも下の「既知の非決定要因」に当たります。
+これを超える差は `DIFFERENT` と判定します。
 
 ## 既知の非決定要因
 
-**通常のビルドでは両方とも解消済みです。** ビルドスクリプトが対処しているので、
-`IDENTICAL` が出るのが正常です。`EQUIVALENT` が出たら、対処が効いていない環境だということです。
+通常のビルドでは、下の 3 つはビルドスクリプトが対処しているので、`IDENTICAL` になるのが正常です。
+`EQUIVALENT` になった場合は、その環境で対処が効いていません。
 
 ### 1. `ar` / `ranlib` が時刻を書く
 
-アーカイブのメンバーヘッダには mtime・uid・gid が入ります。ar の仕様どおりの動作です。
+アーカイブのメンバーヘッダには mtime・uid・gid が入ります。
+これは ar の仕様どおりの動作です。
 
-**ホストの `ar` は deterministic が既定なので、これを完全に隠します。**
-`arm-vita-eabi-ar` はそうではありません。症状は
-**「サイズが同じ・メンバーが全て一致・md5 がちがう」**でした。
+ホストの `ar` は deterministic モードが既定なので、この差は現れません。
+`arm-vita-eabi-ar` は既定が異なり、サイズとメンバーがすべて一致しても md5 が異なるアーカイブを作ります。
 
-対処は `D` 修飾子（`ar -rcsD` / `ranlib -D`）で、3 箇所に入っています。
+対処は `D` 修飾子（`ar -rcsD` / `ranlib -D`）で、次の 3 か所に入れています。
 
 | 場所 | 対象 |
 |---|---|
@@ -63,24 +64,44 @@ scripts/compare-builds.sh /tmp/before build/linux/armhf/midp/bin/arm/runMidlet
 | `scripts/mergelib` | Vita の 1 本化アーカイブ |
 | `targets/libretro/Makefile` の `$(AR) rcsD` | コア自身のオブジェクト |
 
-`D` は GNU binutils の拡張です。持たない `ar` を使う環境では
-`VKVM_AR_DETERMINISTIC=` を空にすると外れます（そのぶん再現しなくなります）。
+`D` は GNU binutils の拡張です。
+`D` を持たない `ar` を使う環境では、`VKVM_AR_DETERMINISTIC=` を空にすると外せます（その場合、アーカイブは再現しなくなります）。
+
+### 2. romizer がホストのアドレス由来のバイトを書く
+
+romizer が生成する `build/<target>/midp/ROMImage.cpp`（リポジトリには含まない生成物）は、247,293 行のうち 5 行がビルドのたびに変わります。
+いずれも `_rom_data_block_src` の `ROM_BL(...,BBBB)` で、次の性質があります。
+
+- 5 か所の相対値は毎回同じ（`base+0, +8, +9, +9, +9`）
+- base だけが変わる（3 回の測定で 191 → 128 → 98）
+
+つまり乱数ではなく、ランダム化された 1 つのアドレスに由来します。
+`setarch -R` の下で全消しビルドを 2 回行うと、`ROMImage.cpp`、`libjvm.a`、`runMidlet` がすべて一致することで確認しました。
+
+対処は `scripts/lib/build-guard.sh` の `vkvm_reexec_deterministic` で、各ビルドスクリプトが自分自身を `setarch -R` の下で再実行します。
+
+コンテナでは別の対処が必要です。
+コンテナはホストの personality を継承せず、docker の既定の seccomp プロファイルは `personality` システムコールを拒否します（`setarch` はあっても `Operation not permitted` になります）。
+`vkvm_docker_deterministic_init` が `--security-opt seccomp=unconfined` を付け、コンテナ内のコマンドにも `setarch -R` を前置します。
+
+これは回避策で、原因の修正ではありません。
+成果物はホストのアドレスに依存したままで、`setarch` の無いホストでは再現しません。
+詳細は `vkvm_docker_deterministic_init` の実装を参照してください。
 
 ### 3. ESP-IDF がアプリ記述子にビルド日時を書く
 
-**esp32s3 のファームウェアだけの話です。** `CONFIG_APP_REPRODUCIBLE_BUILD=y` を
-`targets/esp32s3/sdkconfig.defaults` に入れてあります。
+これは esp32s3 のファームウェアだけに当てはまります。
+`targets/esp32s3/sdkconfig.defaults` で `CONFIG_APP_REPRODUCIBLE_BUILD=y` を指定しています。
 
-無いと 2 回のビルドで **67 バイト**ちがいます。**そのうち時刻そのものは 3 バイトだけ**で、
-残り 64 はそこから計算されるハッシュです — 記述子の `app_elf_sha256`（32）と、
-`.bin` の末尾に付く イメージの SHA256（32）。
+指定しないと、2 回のビルドで 67 バイトが異なります。
+そのうち時刻そのものは 3 バイトで、残りの 64 バイトはそこから計算されるハッシュ（記述子の `app_elf_sha256` の 32 バイトと、`.bin` の末尾に付くイメージの SHA256 の 32 バイト）です。
 
-**`libjvm.a` を含むスタック全体が既にバイト一致していた状態で出た差**なので、
-「スタックが一致していればファームも一致する」とは言えません。**両方見てください。**
+この差は、`libjvm.a` を含むスタック全体がバイト一致している状態で現れました。
+スタックが一致していてもファームウェアが一致するとは限らないので、両方を比較します。
 
 ## 確認済みの範囲
 
-**4 ターゲットとも、全消しビルド 2 回でバイト一致することを確認しています。**
+4 ターゲットとも、全消しビルドを 2 回行ってバイト単位で一致することを確認しています。
 
 | ターゲット | 確認した成果物 |
 |---|---|
@@ -89,44 +110,20 @@ scripts/compare-builds.sh /tmp/before build/linux/armhf/midp/bin/arm/runMidlet
 | rp2350 | `libjvm.a`、`micromidp.uf2`（ファームウェアまで） |
 | esp32s3 | `libjvm.a`、`micromidp_esp32s3.bin`（ファームウェアまで） |
 
-### 2. romizer がホストのアドレス由来のバイトを書く
+## この検査で分からないこと
 
-romizer が生成する `build/<target>/midp/ROMImage.cpp` の **247,293 行のうち 5 行**が、
-ビルドのたびに変わります（リポジトリには無い生成物です）。
-いずれも `_rom_data_block_src` の `ROM_BL(...,BBBB)` で、
+この検査は、変更が正しいことを示しません。
+出力が同一であることが示すのは、その変更が出力に何も影響しなかったことだけです。
+そのため、出力を変えないはずの変更にだけ意味があります。
 
-- 5 箇所の**相対値は毎回同じ**（`base+0, +8, +9, +9, +9`）
-- **base だけが動く**（3 回の測定で 191 → 128 → 98）
+差のある部分を除外して比較できるかどうかは、原因によって異なります。
 
-つまり乱数ではなく、**ランダム化された 1 つのアドレス**です。
-`setarch -R` で全消しビルドを 2 回すると `ROMImage.cpp` も `libjvm.a` も `runMidlet` も
-完全に一致することで確認しました。
-
-対処は `scripts/lib/build-guard.sh` の `vkvm_reexec_deterministic` で、
-各ビルドスクリプトが自分自身を `setarch -R` の下で再実行します。
-
-**コンテナには別の対処が要ります。** コンテナはホストの personality を継承せず、
-さらに docker の既定 seccomp プロファイルが `personality` システムコールを拒否します
-（`setarch` は在るのに `Operation not permitted` になります）。
-`vkvm_docker_deterministic_init` が `--security-opt seccomp=unconfined` を付け、
-コンテナ内のコマンドにも `setarch -R` を前置します。
-
-**これは回避であって修正ではありません。** 成果物にはホストのアドレスの残骸が残り、
-`setarch` の無いホストでは非再現のままです。
-詳細はビルドスクリプトの `vkvm_docker_deterministic_init` 実装を参照してください。
-
-## 比較できないもの
-
-**この検査は「変更が正しい」ことを言いません。** 出力が同一であることが示すのは
-「その変更が何もしなかった」ことだけで、**何もしないはずだった変更にだけ意味があります。**
-
-**一部を切り落とせば回避できるか** という問いには、原因によって答えが分かれます。
-
-| 原因 | 位置 | 切り落とし |
+| 原因 | 位置 | 除外 |
 |---|---|---|
-| GNU build-id | `.note.gnu.build-id` | **できる**（`objcopy --remove-section`） |
-| `ar` / `ranlib` の時刻 | アーカイブのヘッダ | **できる**（メンバーを展開して比較。`compare-builds.sh` がこれを行います） |
-| romizer の 5 バイト | **`.data.rel.ro` = ROM イメージ本体** | **できない** |
+| GNU build-id | `.note.gnu.build-id` | できる（`objcopy --remove-section`） |
+| `ar` / `ranlib` の時刻 | アーカイブのヘッダ | できる（メンバーを展開して比較。`compare-builds.sh` がこれを行う） |
+| romizer の 5 バイト | `.data.rel.ro`（ROM イメージ本体） | できない |
 
-romizer のバイトは実データの中にあります。切り落とすと ROM イメージそのものが
-比較対象から外れ、検査の意味が消えます。**だから環境を固定する側で対処しています。**
+romizer のバイトは実データの中にあります。
+除外すると ROM イメージそのものが比較対象から外れ、検査の意味が無くなります。
+そのため、ビルド環境を固定する側で対処しています。
