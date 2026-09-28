@@ -75,9 +75,9 @@ switch ($App) {
             Write-Host "Unknown application '$App'. Available: $($apps.Keys -join ', '), list, manager"
             exit 1
         }
-        # -int: the interpreter. The default i386 VM compiles, and has crashed natively with
-        # 0xC0000029 on diagnostics that pass under -int (#99); #37 leaves the JIT out of the
-        # first release in any case.
+        # -int: the interpreter. The i386 VM is built with the dynamic compiler, and has crashed
+        # natively with 0xC0000029 on diagnostics that pass under -int (#99). The compiler stays
+        # in the binary; #37 keeps the first release from using it, and -int is how.
         $arguments = @('-int', $apps[$App][0], $apps[$App][1])
     }
 }

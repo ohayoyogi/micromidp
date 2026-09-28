@@ -24,7 +24,6 @@ scripts/build-phoneme-linux.sh
 scripts/compare-builds.sh /tmp/before build/linux/armhf/midp/bin/arm/runMidlet
 ```
 
-`build/` に残っていたバイナリを基準にせず、同じ手順で生成した成果物を比較します。
 シンボル名も比較すると、設定変更とソース変更を区別できます。
 `compare-builds.sh` はこの場合に、その旨を表示します。
 

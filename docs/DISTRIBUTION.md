@@ -50,7 +50,7 @@ esp32s3-nano は `targets/esp32s3/boards/esp32s3-nano.h`）。ここには書き
 
 | 構成 | 制限 | 関連 |
 |---|---|---|
-| 全体 | MIDP 2.0 のサブセット。JIT、KDDI / DoJa、日本語の追加フォントは含まない。通信は Linux HTTP を検証済み、Windows は実装あり・未検証、RP2350・ESP32-S3・PS Vita はスタブ | [STATUS.md](STATUS.md) |
+| 全体 | MIDP 2.0 のサブセット。JIT は使わない（Windows 版の VM は動的コンパイラを含むが、起動スクリプトが `-int` を指定する。[JIT.md](JIT.md)）。KDDI / DoJa、日本語の追加フォントは含まない。通信は Linux HTTP を検証済み、Windows は実装あり・未検証、RP2350・ESP32-S3・PS Vita はスタブ | [STATUS.md](STATUS.md) |
 | pico2 | 音声なし。PSRAM が無いため、ヒープの大きいアプリは動かない | [MEMORY.md](MEMORY.md) |
 | pico2 | 書き込むたびにセーブデータも消える | [SETUP-PICO2.md](SETUP-PICO2.md) |
 | esp32s3-nano | **バイナリは再配布しない。** GPLv2 と ESP-IDF の Apache License 2.0 が非互換のため。ソースから Docker でビルドし、成果物は `out/verify/` に置く | [RELEASE.md](RELEASE.md) |

@@ -8,7 +8,7 @@
 それを読むドライバだけです。
 
 ```sh
-scripts/build-rp2350.sh                      # 既定 = rp2350-usb-a
+scripts/build-rp2350.sh                      # 既定 = pico2
 VKVM_BOARD=rp2350b-mini-a scripts/build-rp2350.sh
 VKVM_BOARD=rp2350b-mini-a scripts/make-rp2350-image.sh
 ```
@@ -22,7 +22,8 @@ UF2 には対象基板の情報が無く boot ROM はどれでも受け取るの
 
 | 名前 | チップ | フラッシュ |
 |---|---|---|
-| **`rp2350-usb-a`**（既定） | RP2350A・15 GPIO | 2MB |
+| **`pico2`**（既定） | RP2350A・30 GPIO | 4MB |
+| `rp2350-usb-a` | RP2350A・15 GPIO | 2MB |
 | `rp2350b-mini-a` | RP2350B・48 GPIO<br>**うち 23 本しか配線できない** | **16MB** |
 | `pico-plus2` | RP2350B・48 GPIO | 16MB |
 

@@ -34,8 +34,9 @@
 
 ## 文書の使い分け
 
-対応状況は `STATUS.md`、配線と書き込みは `SETUP*.md`、メモリ条件は `MEMORY.md`、
+対応状況は `STATUS.md`、配線と書き込みは `SETUP*.md`、機能の組み合わせは `FEATURES.md`、メモリ条件は `MEMORY.md`、
 フォント寸法は `FONT.md` がそれぞれの基準です。ほかの文書はこれらを繰り返さずリンクします。
+実装を変更したときは、対応するビルドスクリプトと、下の表の「変更時の入口」もあわせて確認します。
 
 ## 保守者向けリポジトリ map
 
@@ -51,7 +52,3 @@
 | `samples/` | ゲーム・診断・最小サンプルと外部JARの入力先 | [サンプル一覧](../samples/README.md)、[MIDlet 開発](MIDLET-DEVELOPMENT.md) |
 | `profiles/` | MIDP以外のJava APIプロファイル用の案内。サンプルではない | [プロファイル](../profiles/README.md) |
 | `.github/workflows/` | consistency、image-tools、release CI | 変更後に `scripts/check.sh` と対象 workflow を確認 |
-
-実機の確認値は `docs/STATUS.md`、配線と書き込みは `docs/SETUP-PICO2.md` などのセットアップ文書、機能の組み合わせは
-`docs/FEATURES.md` を更新します。実装を変更したら、対応するビルドスクリプトとこの map の入口を
-同時に確認してください。

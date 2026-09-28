@@ -191,9 +191,9 @@ powershell.exe -NoProfile -File .\scripts\package-release-windows.ps1 `
   保存した描画バッファとログは、CI では Artifact `windows-x86-logs` に残ります。
   **見た目が正しいことまでは判定しません。** 判定するのは起動・描画・終了です。
 
-**起動はインタプリタ（`-int`）です。** 既定の i386 VM は動的コンパイラ付きで、診断 MIDlet で
-既定の動的コンパイラは診断 MIDlet で異常終了することがあるため、パッケージの起動スクリプトは
-JIT を使用せず、インタプリタ（`-int`）を明示します。VM に JIT 実装が含まれるかどうかとは別の設定です。
+**起動はインタプリタ（`-int`）です。** Windows 版の VM は i386 で、動的コンパイラを含みます。
+`-int` を付けずに起動すると、診断 MIDlet が終了コード `0xC0000029` で異常終了したことがあります。
+原因は特定できていません（[#99](https://github.com/ohayoyogi/micromidp/issues/99)）。
 
 ### 配布物の中身
 
