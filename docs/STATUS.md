@@ -1,58 +1,57 @@
 # 対応状況
 
-この表は、環境ごとに確認できた範囲を記録します。「実行確認」は記載したサンプル・機能の確認を意味し、
-すべてのMIDletへの対応を意味しません。ビルド成功、起動、描画、入力、音声、保存、実機確認は別の結果です。
-観測日と対象コミットは検証範囲を特定する条件です。表の結果は記載した構成での確認を示し、
-現在の全構成で同じ動作を保証するものではありません。
+この表は、環境ごとに確認できた範囲を、観測日と対象コミットとともに記録します。
+結果は記載したサンプル・機能・構成での確認で、ほかの MIDlet や現在の全構成で同じように動くことを意味しません。
+ビルド成功、起動、描画、入力、音声、保存、実機確認は、それぞれ別の結果として扱います。
 
 ## 環境ごとの確認範囲
 
 | 環境 | 確認したこと | 制約・未確認事項 | 手順 |
 |---|---|---|---|
-| Windows / MSVC x86 | `6cb83865` で Hello のインストール・描画・数字/方向/Enter 入力・正常終了（2026-09-15） | 240×320 / 320×240。F1/F2はHelloでは判定不能。176×220、マルチタップは対象外 | [Windows](WINDOWS.md) |
-| Linux / x86_64上のi386 | `7d106e43` で PlanetJump のインストール・起動・300 フレーム実行と描画（2026-09-14） | ヘッドレス検証。対話操作は含まない | [Linux](LINUX.md) |
-| Linux / ARM64上のarmhf | `6cb83865` で PlanetJump のインストール・起動・300 フレーム実行と描画（2026-09-15） | ヘッドレス検証。入力と実音声は対象外 | [Linux](LINUX.md) |
-| デスクトップRetroArch / armhf | RetroArch 1.14.0でheap.jarのインストール・起動・ヒープ検証（2026-09-08） | armhf共有コアを使用。他のホスト構成まで確認した意味ではない | [libretro](../targets/libretro/README.md) |
-| PS Vita / RetroArch | render-testの表示・キー入力（2026-08-21） | アプリ一覧（AMS）・ベンチマークは未確認 | [libretro](../targets/libretro/README.md) |
-| RP2350-USB-A | StarRaid、5ボタン入力（2026-08-26） | 2MBフラッシュ構成でAMSは起動せず | [配線](SETUP-RP2350-USB-A.md) |
-| RP2350B-MINI-A | MIDlet・AMS（2026-08-30）、数字キー・テキスト入力（2026-09-01まで） | PSRAM付き構成 | [セットアップ](SETUP-RP2350B-MINI-A.md) |
-| Pico 2 | PlanetJumpの176×220表示・操作・音声出力、24.2 fps（2026-09-14）。**ILI9225パネルでのPlanetJump実行（2026-09-15）**。**VMを意図的に停止させた状態で心拍が継続（2026-09-16、`hang.jar`）** | 音ありAMSは未確認。音あり176×220構成ではStarRaidに必要なメモリが不足。ILI9225は32MHz・1フレーム27.2msで確認反転はILI9225で確認、他コントローラは未確認 | [セットアップ](SETUP-PICO2.md) |
+| Windows / MSVC x86 | `6cb83865` で Hello のインストール・描画・数字/方向/Enter 入力・正常終了（2026-09-15） | 240×320 / 320×240。F1/F2 は Hello では判定不能。176×220、マルチタップは対象外 | [Windows](WINDOWS.md) |
+| Linux / x86_64 上の i386 | `7d106e43` で PlanetJump のインストール・起動・300 フレーム実行と描画（2026-09-14） | ヘッドレス検証。対話操作は含まない | [Linux](LINUX.md) |
+| Linux / ARM64 上の armhf | `6cb83865` で PlanetJump のインストール・起動・300 フレーム実行と描画（2026-09-15） | ヘッドレス検証。入力と実音声は対象外 | [Linux](LINUX.md) |
+| デスクトップ RetroArch / armhf | RetroArch 1.14.0 で heap.jar のインストール・起動・ヒープ検証（2026-09-08） | armhf 共有コアを使用。他のホスト構成まで確認した意味ではない | [libretro](../targets/libretro/README.md) |
+| PS Vita / RetroArch | render-test の表示・キー入力（2026-08-21） | アプリ一覧（AMS）・ベンチマークは未確認 | [libretro](../targets/libretro/README.md) |
+| RP2350-USB-A | StarRaid、5 ボタン入力（2026-08-26） | 2MB フラッシュ構成で AMS は起動せず | [配線](SETUP-RP2350-USB-A.md) |
+| RP2350B-MINI-A | MIDlet・AMS（2026-08-30）、数字キー・テキスト入力（2026-09-01 まで） | PSRAM 付き構成 | [セットアップ](SETUP-RP2350B-MINI-A.md) |
+| Pico 2 | PlanetJump の 176×220 表示・操作・音声出力、24.2 fps（2026-09-14）。ILI9225 パネルでの PlanetJump 実行（2026-09-15）。VM を意図的に停止させた状態で LED の明滅が継続（2026-09-16、`hang.jar`） | 音あり AMS は未確認。音あり 176×220 構成では StarRaid に必要なメモリが不足。ILI9225 は 32MHz・1 フレーム 27.2ms で確認。上下反転は ILI9225 で確認し、他のコントローラは未確認 | [セットアップ](SETUP-PICO2.md) |
 | Pico Plus 2 | ボード定義 | 実機動作は未確認 | [ボード定義](../targets/rp2350/boards/README.md) |
-| YD-ESP32-23 | StarRaidの実行・描画（2026-08-27） | N16R8・ILI9341構成で確認 | [ESP32-S3](../targets/esp32s3/README.md) |
-| ESP32-S3-Nano | MIDlet・AMS・240×320表示、PlanetJumpの音声、audiotest（2026-09-11まで） | 数字キーパッドはピンの制約あり。機能対応表を参照 | [セットアップ](SETUP-ESP32S3-NANO.md) |
-| ESP32-S3-Zero | 4MB/2MB quad構成のビルド | 実機動作は未確認 | [ESP32-S3](../targets/esp32s3/README.md) |
+| YD-ESP32-23 | StarRaid の実行・描画（2026-08-27） | N16R8・ILI9341 構成で確認 | [ESP32-S3](../targets/esp32s3/README.md) |
+| ESP32-S3-Nano | MIDlet・AMS・240×320 表示、PlanetJump の音声、audiotest（2026-09-11 まで） | 数字キーパッドはピンの制約あり。機能対応表を参照 | [セットアップ](SETUP-ESP32S3-NANO.md) |
+| ESP32-S3-Zero | 4MB/2MB quad 構成のビルド | 実機動作は未確認 | [ESP32-S3](../targets/esp32s3/README.md) |
 
-## アプリ・APIの対応
+## アプリ・API の対応
 
 | 項目 | 状態 |
 |---|---|
-| CLDC / MIDP 2.0 | phoneMEを使用。個々のアプリは必要なAPIとメモリ条件を確認 |
+| CLDC / MIDP 2.0 | phoneME を使用。個々のアプリは必要な API とメモリ条件を確認 |
 | KDDI / EZplus（.kjx） | 未対応。調査記録あり |
 | DoJa（i-appli） | 未対応 |
-| 音声（playTone・トーン列・MIDI） | Pico 2、ESP32-S3-Nanoで実音声確認。libretroは録音による検証あり。RP2350-USB-AとRP2350B-MINI-Aの既定構成は非対応 |
-| ネットワーク | LinuxのHTTPは実装済み・armhf と i386 で検証済み。WindowsにはWinsock実装がありますが、この表の検証記録はありません。RP2350、ESP32-S3、PS Vitaはスタブ。下記「ネットワークの対応方針」 |
-| 日本語表示 | VitaはScePvf経由。他機種のUnifont利用は未検証 |
-| フォント | Windowsと実機で異なる。[フォント仕様](FONT.md) |
-| 保存・アプリ一覧 | 機種の容量と入力構成に依存。AMSの確認範囲は上表を参照 |
+| 音声（playTone・トーン列・MIDI） | Pico 2、ESP32-S3-Nano で実音声確認。libretro は録音による検証あり。RP2350-USB-A と RP2350B-MINI-A の既定構成は非対応 |
+| ネットワーク | Linux の HTTP は実装済み・armhf と i386 で検証済み。Windows には Winsock 実装がありますが、この表の検証記録はありません。RP2350、ESP32-S3、PS Vita はスタブ。下記「ネットワークの対応方針」 |
+| 日本語表示 | Vita は ScePvf 経由。他機種の Unifont 利用は未検証 |
+| フォント | Windows と実機で異なる。[フォント仕様](FONT.md) |
+| 保存・アプリ一覧 | 機種の容量と入力構成に依存。AMS の確認範囲は上表を参照 |
 
 ## ネットワークの対応方針
 
-本プロジェクトはMIDP 2.0のサブセットです。ネットワークAPIの対応はターゲットごとに扱います。
-JavaのAPIクラスが含まれていても、その下の通信処理が使えるとは限りません。
+本プロジェクトは MIDP 2.0 のサブセットです。ネットワーク API の対応はターゲットごとに扱います。
+Java の API クラスが含まれていても、その下の通信処理が使えるとは限りません。
 
 Linux の HTTP 通信を実装しています。
 
 | 対象 | 状態 |
 |---|---|
-| Linux（armhf） | **実装済み・検証済み。** 下記の確認範囲 |
-| Linux（i386） | **実装済み・検証済み**（x86_64 ホストで確認。aarch64 では建てられない） |
-| Windows | **実装あり・未検証。** MSVCはWinsock、MinGWは`VKVM_NET`を選択 |
-| RP2350、ESP32-S3、PS Vita | **スタブ。** 通信対応は後続 |
+| Linux（armhf） | 実装済み・検証済み。下記の確認範囲 |
+| Linux（i386） | 実装済み・検証済み（x86_64 ホストで確認。aarch64 ではビルドできない） |
+| Windows | 実装あり・未検証。MSVC は Winsock、MinGW は `VKVM_NET` を選択 |
+| RP2350、ESP32-S3、PS Vita | スタブ。通信は未対応 |
 | HTTPS、OTA、PushRegistry、UDP、サーバー待受 | 対象外 |
 
 ### Linux（armhf）で確認したこと
 
-`samples/netsuite` を `scripts/nettest-server.py` に対して実行し、**12 項目すべて成功**。
+`samples/netsuite` を `scripts/nettest-server.py` に対して実行し、12 項目すべてが成功しました。
 再実行手順と合格条件は [samples/nettest/MEASUREMENTS.md](../samples/nettest/MEASUREMENTS.md)。
 
 | 項目 | |
@@ -62,40 +61,38 @@ Linux の HTTP 通信を実装しています。
 | chunked | `Content-Length` の無い応答 |
 | バイナリ本文 | 0〜255 の全バイトが往復すること |
 | 要求ヘッダ | `setRequestProperty` が実際に届くこと |
-| リダイレクト | 302 を**自動で追わず**、状態と `Location` を MIDlet に渡すこと（MIDP の仕様） |
-| 途中切断 | 転送中に RST されても**ハングせず、1000バイト全量を受け取らず終了**（IOException、0ms） |
-| 接続拒否 | **ハングせず終了**（接続拒否、1ms） |
-| 繰り返し | 40 回接続して**FD が増えないこと** |
+| リダイレクト | 302 を自動で追わず、状態と `Location` を MIDlet に渡すこと（MIDP の仕様） |
+| 途中切断 | 転送中に RST されてもハングせず、1000 バイトを受け取り切らずに終了すること（IOException、0ms） |
+| 接続拒否 | ハングせずに終了すること（接続拒否、1ms） |
+| 繰り返し | 40 回接続して FD が増えないこと |
 
-**armhf と i386 の両方で同じ 12 項目が通ります。** 内訳と ABI ごとの環境は
+armhf と i386 の両方で、同じ 12 項目が通ります。 内訳と ABI ごとの環境は
 [MEASUREMENTS.md](../samples/nettest/MEASUREMENTS.md)。
 
 ### 確認していないことの扱い
 
-**`socket://`（SocketConnection）は未対応として扱ってください。** 下層の TCP 実装は
-存在しますが、未署名 suite では MIDP のポリシーが生ソケットを拒否します
-（`SecurityException: Target port denied to untrusted applications`）。
-**実装があることと使えることは別です。**
+`socket://`（SocketConnection）は未対応として扱います。
+下層の TCP 実装はありますが、未署名 suite では MIDP のポリシーが生ソケットを拒否します（`SecurityException: Target port denied to untrusted applications`）。
 
-スタブのターゲットでは、未対応の接続は**即座に例外**になります（無期限待ちにはなりません）。
+スタブのターゲットでは、未対応の接続はすぐに例外になります（無期限待ちにはなりません）。
 実測の手順と合格条件は [MEASUREMENTS.md](../samples/nettest/MEASUREMENTS.md) にまとめています。
 
 外部サービスの稼働状況はアプリごとに異なります。
-検証はローカルのテストサーバーとMIDletで行い、外部サービスの存続に依存させません。
+検証はローカルのテストサーバーと MIDlet で行い、外部サービスの存続に依存させません。
 自作アプリや代替サーバーとの通信も用途に含めますが、既存サービスの復元は対象外です。
 
-HTTP対応だけで完全なMIDP 2.0準拠を宣言せず、実装後も検証したAPIとターゲットを明記します。
+HTTP 対応だけで完全な MIDP 2.0 準拠を宣言せず、実装後も検証した API とターゲットを明記します。
 配布構成とネットワーク対応の範囲は、実装と検証がそろった構成ごとに判断します。
 
-MIDletにはpreverifyが必要です。[開発環境](MIDLET-DEVELOPMENT.md) は
-コンパイルとpreverifyをまとめて行います。
-Javaクラスが含まれていることだけで、その下の機器依存機能まで使えるとは限りません。
+MIDlet には preverify が必要です。[開発環境](MIDLET-DEVELOPMENT.md) は
+コンパイルと preverify をまとめて行います。
+Java クラスが含まれていることだけで、その下の機器依存機能まで使えるとは限りません。
 
-音源は矩形波・三角波・ノイズを使い、General MIDIの音色は再現しません。Pico 2では音声のunderrunが記録されており、RMS保存との併用にも注意が必要です。機能の組み合わせとメモリ・ピンの制約は [FEATURES.md](FEATURES.md) を参照してください。
+音源は矩形波・三角波・ノイズを使い、General MIDI の音色は再現しません。Pico 2 では音声の underrun が記録されており、RMS 保存との併用にも注意が必要です。機能の組み合わせとメモリ・ピンの制約は [FEATURES.md](FEATURES.md) を参照してください。
 
 ## 検証条件・測定データ
 
-- [Windowsのビルド構成と検証記録](WINDOWS-REFERENCE.md)
+- [Windows のビルド構成と検証記録](WINDOWS-REFERENCE.md)
 - [メモリ条件](MEMORY.md)、[入力仕様](KEYPAD.md)
 
 具体的な操作は環境別の利用手順を参照してください。

@@ -3,8 +3,8 @@
 ビルド環境の無い人が試せる配布物を、1 つのコミットから作ります。
 通常は CI（`.github/workflows/release.yml`）が作ります。手元でも同じスクリプトを実行できます。
 
-新しいマイコンパッケージの作成にはuvも必要です。`image-kit/` を書き出した後、
-同梱JARを指定して利用者用コマンドを実行し、イメージを再生成できることを検査します。
+新しいマイコンパッケージの作成には uv も必要です。`image-kit/` を書き出した後、
+同梱 JAR を指定して利用者用コマンドを実行し、イメージを再生成できることを検査します。
 
 | 構成 | 内容 | 作るスクリプト |
 |---|---|---|
@@ -32,7 +32,7 @@
 |---|---|
 | Actions 画面からの手動実行 | 3 つの配布パッケージと ESP32-S3 検証用パッケージを作り、Artifact に置く |
 | パッケージ関連ファイルを変えたブランチへの push | 同上 |
-| `v*` タグの push | 同上に加え、pico2・linux-sbc・windows-x86 を添付した GitHub Release を**下書き**で作る |
+| `v*` タグの push | 同上に加え、pico2・linux-sbc・windows-x86 を添付した GitHub Release を下書きで作る |
 
 Release の公開は人が行います。CI はタグから下書き Release を作成します。
 PlanetJump の jar は Linux のジョブで 1 回だけ作り、同じものを Windows 版にも入れます。
@@ -54,13 +54,13 @@ x86-64 ホストでは `HOST_GCC_PREFIX=`（空）と gcc-multilib が必要で�
 
 ### このスクリプトが保証すること
 
-- **ビルド元は指定したコミットだけです。** `git worktree` でそのコミットを取り出し、
+- ビルド元は指定したコミットだけです。 `git worktree` でそのコミットを取り出し、
   CLDC と MIDP のビルドディレクトリも専用のものを使います。
   コミットしていない編集や古い生成物はパッケージに入りません。
-- **実効値を配布構成と照合します。** ファームウェアのソース（`main.c`、`panel.c`）を
+- 実効値を配布構成と照合します。 ファームウェアのソース（`main.c`、`panel.c`）を
   ビルド自身のフラグでプリプロセスし、起動バナーと同じ値を読み取ります。
   1 つでも構成と違えば、パッケージを作らずに停止します。
-- **ファームウェアが名乗るソースと、コミットが一致すること**を確かめます（`-dirty` があれば停止）。
+- ファームウェアが名乗るソースと、コミットが一致することを確かめます（`-dirty` があれば停止）。
 - ビルド中に追跡対象のファイルが書き換えられた場合も停止します。
 
 ### 配布物の中身
@@ -69,7 +69,7 @@ x86-64 ホストでは `HOST_GCC_PREFIX=`（空）と gcc-multilib が必要で�
 |---|---|
 | `micromidp-pico2.uf2` | 書き込み用イメージ |
 | `planetjump.jar` | 同梱の MIDlet |
-| `image-kit/` | 独自JAR入りイメージをコンパイラなしで作る素材とツール。[利用手順](CUSTOM-IMAGE.md) |
+| `image-kit/` | 独自 JAR 入りイメージをコンパイラなしで作る素材とツール。[利用手順](CUSTOM-IMAGE.md) |
 | `MANIFEST.txt` | コミット、実効値（`effective.*`）、MIDlet、ツールチェーンと依存物の版 |
 | `SHA256SUMS` | 同梱ファイルのチェックサム |
 | `README.txt` | 書き込み手順、操作、この構成の制限（雛形は `scripts/release/README-pico2.txt`） |
@@ -123,7 +123,7 @@ SOURCE、LICENSES（micromidp、phoneME、ESP-IDF の LICENSE と COPYRIGHT）�
 JDK8=/path/to/jdk8 scripts/package-release.sh linux-sbc
 ```
 
-**ビルドは `docker/linux-sbc-build`（Debian 12、glibc 2.36）のコンテナの中で行います。**
+ビルドは `docker/linux-sbc-build`（Debian 12、glibc 2.36）のコンテナの中で行います。
 スクリプトがイメージを作り、自分自身をその中で実行し直すので、必要なのは Docker と JDK 8 です。
 コアは共有オブジェクトで、Pi の C ライブラリにあるシンボルの版しか使えません。
 対象は Raspberry Pi OS trixie（現行、glibc 2.41）と bookworm（Legacy、2.36）で、それより新しい環境でリンクすると
@@ -135,16 +135,16 @@ AArch32 を実行できる aarch64 ホストならそのまま動き、x86-64 �
 ### このスクリプトが保証すること
 
 - pico2 と同じく、worktree から全体をビルドします。
-- **コアの ELF を構成と照合します**: ELF32、ARM、共有オブジェクト（DYN）、`Tag_CPU_arch: v7`、`Tag_ABI_VFP_args: VFP registers`。
+- コアの ELF を構成と照合します: ELF32、ARM、共有オブジェクト（DYN）、`Tag_CPU_arch: v7`、`Tag_ABI_VFP_args: VFP registers`。
   ARM64・ARMv6・静的アーカイブが混ざると止まります。
-- **glibc の版を検査します**: コアと `test_frontend_dynamic` が要求する `GLIBC_*` の最大が 2.36 を超えると止まります。
+- glibc の版を検査します: コアと `test_frontend_dynamic` が要求する `GLIBC_*` の最大が 2.36 を超えると止まります。
   ビルドしたホストでの動作確認では、この不一致は分かりません（ホストには新しい glibc があるため）。
-- **配布物に入れたコアを、配布物の中から dlopen して動かします。** 別の場所に置いた配布物で、
+- 配布物に入れたコアを、配布物の中から dlopen して動かします。 別の場所に置いた配布物で、
   配布物の tools フォルダにある `test_frontend_dynamic` が PlanetJump を最大 600 フレーム動かします。
-  合格の条件は、**MIDlet 自身が最初のフレームを描いたこと**（コアのログ `[micromidp] BOOT ... to the first MIDlet frame`）、
+  合格の条件は、MIDlet 自身が最初のフレームを描いたこと（コアのログ `[micromidp] BOOT ... to the first MIDlet frame`）、
   エラーレベルのログが無いこと、「MIDlet が終了した」ログが無いことです。
   画面が変化しているだけでは合格にしません。コアは失敗した状態でも、動くロード画面を描き続けるためです。
-- **判定そのものも毎回検査します。** system データを消した配布物と、jar を途中で切った配布物を同じ判定に通し、
+- 判定そのものも毎回検査します。 system データを消した配布物と、jar を途中で切った配布物を同じ判定に通し、
   どちらかが合格したら止まります（判定が壊れていれば、壊れた配布物も通ってしまうため）。
   結果は `MANIFEST.txt` の `smoke.*` に残ります。**実機（HDMI・USB 入力・実出音）の確認ではありません。**
 
@@ -162,7 +162,7 @@ AArch32 を実行できる aarch64 ホストならそのまま動き、x86-64 �
 
 ## windows-x86
 
-[Windowsで試す](WINDOWS.md) と同じツール（MSVC、Cygwin、JDK 8、uv）を使います。
+[Windows で試す](WINDOWS.md) と同じツール（MSVC、Cygwin、JDK 8、uv）を使います。
 
 ```powershell
 powershell.exe -NoProfile -File .\scripts\package-release-windows.ps1 `
@@ -174,8 +174,8 @@ powershell.exe -NoProfile -File .\scripts\package-release-windows.ps1 `
 
 ### このスクリプトが保証すること
 
-- **追跡対象のファイルに変更があれば停止します。** ビルドは `-Clean` で行います。
-- **パッケージを別の場所に展開して、同梱のファイルだけで動かします**
+- 追跡対象のファイルに変更があれば停止します。 ビルドは `-Clean` で行います。
+- パッケージを別の場所に展開して、同梱のファイルだけで動かします
   （`scripts/release/verify-windows-package.ps1`）。
   - zip のエントリ名の区切りがすべて `/` であること（`\` だと Windows 以外で展開できない）
   - `SHA256SUMS` が全ファイルと一致すること
@@ -183,17 +183,17 @@ powershell.exe -NoProfile -File .\scripts\package-release-windows.ps1 `
   - 移動後の保存領域から、インストール済みの suite が一覧に出ること
   - `bin\apps.txt` のすべてのアプリが起動し、最初の描画をし、描画バッファを保存し、
     shutdown で正常終了すること（[テスト用インターフェース](WINDOWS-TEST-INTERFACE.md) を使用）
-  - **利用者と同じ経路**で起動できること: パッケージの最上位を作業ディレクトリにして
+  - 利用者と同じ経路で起動できること: パッケージの最上位を作業ディレクトリにして
     `micromidp.cmd planetjump` を実行し（ダブルクリックと同じ）、描画と正常終了まで確かめる。
     `runMidlet.exe` は `jwc_properties.ini` を作業ディレクトリから相対名で開くので、
     起動スクリプトが `bin\` に移り忘れると、ここで失敗する
 
   保存した描画バッファとログは、CI では Artifact `windows-x86-logs` に残ります。
-  **見た目が正しいことまでは判定しません。** 判定するのは起動・描画・終了です。
+  見た目が正しいことまでは判定しません。 判定するのは起動・描画・終了です。
 
-**起動はインタプリタ（`-int`）です。** 既定の i386 VM は動的コンパイラ付きで、診断 MIDlet で
-既定の動的コンパイラは診断 MIDlet で異常終了することがあるため、パッケージの起動スクリプトは
-JIT を使用せず、インタプリタ（`-int`）を明示します。VM に JIT 実装が含まれるかどうかとは別の設定です。
+起動はインタプリタ（`-int`）です。 Windows 版の VM は i386 で、動的コンパイラを含みます。
+`-int` を付けずに起動すると、診断 MIDlet が終了コード `0xC0000029` で異常終了したことがあります。
+原因は特定できていません（[#99](https://github.com/ohayoyogi/micromidp/issues/99)）。
 
 ### 配布物の中身
 
@@ -216,7 +216,7 @@ Win32 の実装に `LoadLibrary` は無いので、実行時に増えること�
 
 Microsoft の条件では、この DLL を exe の隣に置いて配布できます。しかし、micromidp と phoneME は
 リンク例外の無い GPLv2 です。GPLv2 第 3 条のシステムライブラリの例外は、その部品が
-**"itself accompanies the executable"** のときは適用されません。同梱すると、ソースを出せない
+"itself accompanies the executable" のときは適用されません。同梱すると、ソースを出せない
 DLL を GPL の実行ファイルと一緒に配ることになるため、同梱しません。`/MT` の静的リンクも、
 ランタイムが実行ファイルの中に入るので同じ扱いです。
 

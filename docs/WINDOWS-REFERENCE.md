@@ -1,6 +1,6 @@
 # Windows ビルドの詳細
 
-利用手順は [Windowsで試す](WINDOWS.md)。以下はビルド構成、入力仕様、および検証環境の詳細です。
+利用手順は [Windows で試す](WINDOWS.md)。以下はビルド構成、入力仕様、および検証環境の詳細です。
 
 ## 構成
 
@@ -13,7 +13,7 @@ Windows x86 では `runMidlet.exe` をビルドし、MIDlet のインストー�
 
 ## 検証したソースとツール
 
-- microMIDP 起点: `a3307b0f2f8922f1ca584b43d70908a01933430b`
+- micromidp 起点: `a3307b0f2f8922f1ca584b43d70908a01933430b`
   (`origin/refactor/linux-build-naming`)
 - phoneME: `5a13f65cff07b2211b7b867c51ada4bb9c7d4f32`
   (`https://github.com/magicus/phoneME.git`)
@@ -100,7 +100,7 @@ GAME A-D であり、MCU の主要 7 キーには含めません。
 
 `0-9`・`*`・`#` は Win32 でも MCU でも同じ文字コードとして MIDP に届きます。
 その先のマルチタップは共有の `AlphaNumericInputMode` が処理し、
-`midp/src/highlevelui/nim_port/stubs/nim_impl.c` の microMIDP 変更が Windows
+`midp/src/highlevelui/nim_port/stubs/nim_impl.c` の micromidp の変更が Windows
 を含む全構成でこの入力方式を先頭にします。したがって処理経路は共通ですが、Windows の入力検証は
 Windows の実入力証跡は 5 の再描画と 0 の正常終了までです。マルチタップのキー間隔や
 Windows のキーリピートを含む操作感は、実画面での追加確認項目として残します。
@@ -113,7 +113,7 @@ phoneME に必要な Windows 固有変更は該当するソースへ直接反映
 - MFC 専用 `afxres.h` を Windows SDK の `winres.h` に変更
 - Win32 フロントエンドの正常終了を process exit code 0 に変更
 
-共有ファイルへの変更も同じGit履歴で管理し、全ターゲットが同じ phoneME
+共有ファイルへの変更も同じ Git 履歴で管理し、全ターゲットが同じ phoneME
 共有コードを使います。非負の MIDP status を `JAVACALL_OK` に正規化する修正もここに
 含みます。また `romgen.exe` の実行直後に同じファイルを link し直す規則は共有されていますが、
 増分時に実測した self-relink の `LNK1104` を避ける 1 秒の待機は `host_os=win32` の場合だけ

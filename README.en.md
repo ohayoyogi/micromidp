@@ -20,9 +20,8 @@ See [support status](docs/STATUS.md) for API coverage and verification results f
 
 ## Planned packages
 
-No Release is published yet. To try the current system, use the source build guides below.
-Once published, packages will be available from [Releases](https://github.com/ohayoyogi/micromidp/releases).
-The planned package contents and limits are in the
+Packages are published on [Releases](https://github.com/ohayoyogi/micromidp/releases).
+Whether a release is out yet, and the contents and limits of each package, are in the
 [distribution table](docs/DISTRIBUTION.md).
 The detailed guides are currently in Japanese.
 

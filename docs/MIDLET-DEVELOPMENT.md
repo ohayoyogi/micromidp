@@ -42,7 +42,7 @@ jar は `/tmp` で削除するため、checkout を汚さない。コンテナ�
 ユーザーを使い、複数エージェントがホスト側に root 所有ファイルを残すことを防ぐ。
 
 `postCreateCommand` は開発環境だけを検査し、特定ゲームのテストは実行しない。各ゲームの
-ロジックテストと実行テストは、そのゲームの作業時またはCIから明示的に呼び出す。
+ロジックテストと実行テストは、そのゲームの作業時または CI から明示的に呼び出す。
 
 既定では上のスクリプトが作る `micromidp/midlet:latest` を使う。GHCR パッケージが匿名で
 pull できる設定になった後は、ホストに合う公開イメージを選ぶこともできる。
@@ -79,16 +79,16 @@ docker build -t micromidp-dev -f .devcontainer/Dockerfile \
 
 ## GitHub Actions で両方のイメージを作る
 
-`.github/workflows/devcontainer.yml` は、一つのjob内で次を順に行う。
+`.github/workflows/devcontainer.yml` は、一つの job 内で次を順に行う。
 
-1. 追跡済みphoneMEソースから、RP2350経路でCLDC/MIDPクラスライブラリを生成
-2. `micromidp-midlet` のamd64 compile-onlyイメージを作成
-3. そのローカルイメージをFROMにしてdevcontainerを作成
-4. サンプルMIDletによる環境smoke testを実行
-5. PR以外では両イメージをGHCRへpush
+1. 追跡済み phoneME ソースから、RP2350 経路で CLDC/MIDP クラスライブラリを生成
+2. `micromidp-midlet` の amd64 compile-only イメージを作成
+3. そのローカルイメージを FROM にして devcontainer を作成
+4. サンプル MIDlet による環境 smoke test を実行
+5. PR 以外では両イメージを GHCR へ push
 
-同じjobに置く理由は、2で作った未公開イメージを3がDocker daemonから直接参照できるため。
-先にGHCR packageを用意する必要はない。PRでは外部から渡されたコードへpackage書き込み権限を
+同じ job に置く理由は、2 で作った未公開イメージを 3 が Docker daemon から直接参照できるため。
+先に GHCR package を用意する必要はない。PR では外部から渡されたコードへ package 書き込み権限を
 与えず、ビルドと検証だけを行う。
 
 公開タグは次のとおり。
@@ -100,16 +100,16 @@ ghcr.io/<owner>/micromidp-devcontainer:amd64
 ghcr.io/<owner>/micromidp-devcontainer:sha-<commit>
 ```
 
-まだ単一アーキテクチャなので、別CPUでも使えると誤解させる`latest`は発行しない。
+まだ単一アーキテクチャなので、別 CPU でも使えると誤解させる `latest` は発行しない。
 
-workflowが初めて作ったpackageはリポジトリと関連付けられ、`GITHUB_TOKEN` と
-`packages: write` でpushする。一般の利用者が匿名pullするには、作成後にGitHubのpackage
-settingsでvisibilityをpublicにする必要がある。
+workflow が初めて作った package はリポジトリと関連付けられ、`GITHUB_TOKEN` と
+`packages: write` で push する。一般の利用者が匿名 pull するには、作成後に GitHub の package
+settings で visibility を public にする必要がある。
 
-標準runnerはx86-64なので、このworkflowのベースにはarmhfヘッドレス実行器を含めない。
-したがってCIで確認するのはサンプルのコンパイルとpreverifyまでで、`--run` は行わない。
-個々のMIDletのロジックテストとJAR/JAD生成はアプリ側のworkflowが担当する。ヘッドレス実行を
-含む`full-arm64`は、arm64/self-hosted runner用の別jobを追加してから同じmanifestへ統合する。
+標準 runner は x86-64 なので、この workflow のベースには armhf ヘッドレス実行器を含めない。
+したがって CI で確認するのはサンプルのコンパイルと preverify までで、`--run` は行わない。
+個々の MIDlet のロジックテストと JAR/JAD 生成はアプリ側の workflow が担当する。ヘッドレス実行を
+含む `full-arm64` は、arm64/self-hosted runner 用の別 job を追加してから同じ manifest へ統合する。
 
 ## MIDlet を作る
 
