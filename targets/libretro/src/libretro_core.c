@@ -1121,11 +1121,11 @@ static int opt_mb(const char *key, int fallback) {
 }
 
 void retro_set_environment(retro_environment_t cb) {
-    bool no_content = false;
+    bool supports_no_game = true;
 
     env_cb = cb;
     cb(RETRO_ENVIRONMENT_SET_VARIABLES, (void *) CORE_OPTIONS);
-    cb(RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME, &no_content);
+    cb(RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME, &supports_no_game);
 }
 
 void retro_set_video_refresh(retro_video_refresh_t cb)      { video_cb = cb; }
