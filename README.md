@@ -4,9 +4,8 @@
 
 ブレッドボードで動く、ケータイ Java。
 
-Raspberry Pi Pico 2 や ESP32-S3 などのマイコンと、Raspberry Pi で、J2ME（CLDC 1.1 / MIDP 2.0）のアプリを動かします。
-Sun の phoneME（CLDC HI + MIDP）をベースに、画面・入力・音声・保存を各環境につなぐ移植層を提供します。
-対象は標準の MIDP 2.0（のサブセット）です。i アプリ（DoJa）や EZ アプリ（KDDI）の独自 API には対応していません。
+microMIDP は、JVM が提供されない組み込み機器で MIDP アプリを動かす実行環境です。
+Sun の phoneME（CLDC HI + MIDP）をベースに、各機器の画面、入力、音声、保存に対応します。
 
 ## 何ができるか
 
@@ -14,10 +13,8 @@ Sun の phoneME（CLDC HI + MIDP）をベースに、画面・入力・音声・
 - Windows でサンプルを操作し、Linux のヘッドレス環境で起動・描画を検証する。
 - Java ソースから MIDlet を作り、実機向けのアプリを開発する。
 
-動作する範囲は機種とアプリが使う API によって異なり、**任意の携帯電話アプリがそのまま動くわけではありません。**
-ネットワークは Linux の HTTP を実装・検証済みです。Windows には未検証の Winsock 実装があり、RP2350・ESP32-S3・PS Vita はスタブです。
-KDDI/EZplus（`.kjx`）と DoJa は未対応です。
-音声、ネットワーク、日本語表示などの確認範囲と制約は [対応状況](docs/STATUS.md) を参照してください。
+動作する範囲は機種とアプリが使う API によって異なります。
+API の対応範囲と機器ごとの確認結果は [対応状況](docs/STATUS.md) を参照してください。
 
 ## 配布予定の構成
 

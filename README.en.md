@@ -4,9 +4,8 @@
 
 **Feature-phone Java on a breadboard.**
 
-micromidp runs J2ME (CLDC 1.1 / MIDP 2.0) applications on microcontrollers such as the Raspberry Pi Pico 2 and the ESP32-S3, and on a Raspberry Pi.
-Built on Sun's phoneME (CLDC HI + MIDP), it connects the runtime to each environment's display, input, sound and storage.
-It targets standard MIDP 2.0 (a subset of it); the proprietary APIs of Japanese i-appli (DoJa) and EZ apps (KDDI) are not supported.
+microMIDP is a runtime for MIDP applications on embedded devices that do not provide a JVM.
+Built on Sun's phoneME (CLDC HI + MIDP), it connects the runtime to each device's display, input, sound and storage.
 
 ## What you can do
 
@@ -17,10 +16,7 @@ Browse the [sample catalog](samples/README.md) for game, diagnostic, and Hello s
 - Compile Java sources into MIDlets and develop applications for the hardware.
 
 Compatibility depends on the device and the APIs an application uses.
-**This does not run every mobile phone application unchanged.**
-**This project implements a subset of MIDP 2.0.** Linux HTTP is implemented and verified; Windows has an unverified Winsock implementation, while RP2350, ESP32-S3, and PS Vita remain stubs. See [support status](docs/STATUS.md) for verified capabilities and plans.
-KDDI/EZplus (`.kjx`) and DoJa are unsupported. See [support status](docs/STATUS.md) for
-audio support and limitations including networking and Japanese text.
+See [support status](docs/STATUS.md) for API coverage and verification results for each device.
 
 ## Planned packages
 
