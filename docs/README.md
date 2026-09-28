@@ -13,6 +13,7 @@
 | Raspberry Pi 2 / Pi 4 で使う | [Linux SBC 向け配布・実機確認](LINUX-SBC.md) |
 | Windows/MSVC で確認する | [Windows で試す](WINDOWS.md)、[Windows ビルド詳細](WINDOWS-REFERENCE.md) |
 | マイコンを組んで動かす | [基板の選択・配線](SETUP.md)、[ファームウェアビルド](BUILDING.md) |
+| Waveshare ESP32-S3-Zero の構成を検討する | [ESP32-S3-Zero 構成案](ESP32S3-ZERO-PROPOSAL.md) |
 | PS Vita 向けにビルドする | [libretro コア](../targets/libretro/README.md) |
 | Java アプリを開発する | [MIDlet 開発環境](MIDLET-DEVELOPMENT.md)、[ゲーム開発](MIDLET-GAME-DEVELOPMENT.md) |
 | 診断 MIDlet で入力・画面・音声・保存を確認する | [診断手順](DIAGNOSTICS.md) |
