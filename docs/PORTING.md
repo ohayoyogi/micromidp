@@ -32,8 +32,9 @@
 共有する javacall 実装は `javacall/implementation/` に置き、ターゲット固有の能力と
 ツールチェーンの差は `javacall/configuration/` で選択します。
 
-CLDC の VM 本体を `arch = c`（C インタプリタ）構成で建てているため、
-**生成アセンブリもコンパイラも無く、VM 側にターゲット依存がありません。**
+RP2350、ESP32-S3、Linux、PS Vita は CLDC の VM 本体を `arch = c`（C インタプリタ）構成でビルドするため、
+生成アセンブリもコンパイラも無く、VM 側にターゲット依存がありません。
+例外は Windows MSVC 版（`javacall_i386_vc`、`arch = i386`）で、VM は動的コンパイラを含みます（[JIT.md](JIT.md)）。
 
 ## ★ 3 つのディレクトリは、それぞれ違う軸で分かれています
 
