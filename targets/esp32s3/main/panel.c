@@ -83,9 +83,9 @@
  * SPI clock. This is the frame rate ceiling, not a tuning knob: a full 240x320 frame is
  * 153,600 bytes, so 40 MHz caps the panel near 32 fps.
  *
- * 40 MHz is available here and was not on the RP2350 because the three fast lines are on
- * SPI2's IO_MUX pins (see the board header). Routed through the GPIO matrix instead, the
- * ceiling drops to about 40 MHz with added skew, and this would have to come down.
+ * ESP-IDF v5.3 permits the same GPIO-matrix treatment at 80 MHz and below. IO_MUX pins are
+ * still a useful wiring choice, but the effective limit depends on the panel and signal
+ * integrity. Do not infer a 40 MHz ceiling from GPIO-matrix routing alone.
  *
  * If the picture tears or shows confetti while the geometry stays correct, that is this
  * clock and not the wiring.

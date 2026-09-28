@@ -29,7 +29,7 @@
 | `rp2350b-mini-a` | RP2350B | 16 MB | 8 MB | PSRAM 搭載で 240x320 対応。I2S ピン配置に注意 | [SETUP-RP2350B-MINI-A.md](SETUP-RP2350B-MINI-A.md) |
 | `esp32s3-nano` | ESP32-S3 | 16 MB | 8 MB | 240x320・音声・AMS を実機で確認済み。12 キーのピンは割り当て済み | [SETUP-ESP32S3-NANO.md](SETUP-ESP32S3-NANO.md) |
 | `yd-esp32-23` | ESP32-S3 | 16 MB | 8 MB | N16R8 構成。240x320 対応 | [ESP32-S3](../targets/esp32s3/README.md) |
-| `esp32s3-zero` | ESP32-S3 | 4 MB | 2 MB | 小型の基板。配線できるピンが 12 本のため、ソフトキー・12 キー・音声は非対応 | [ESP32-S3](../targets/esp32s3/README.md) |
+| `esp32s3-zero` | ESP32-S3 | 4 MB | 2 MB | 小型の基板。現行定義は 5 キー・音声なし。ソフトキー、12 キー、音声の候補は[構成案](ESP32S3-ZERO-PROPOSAL.md)を参照 | [ESP32-S3](../targets/esp32s3/README.md) |
 | `libretro` | ─ | ─ | ─ | PS Vita / PC 用。ホスト環境の資源を使う | [libretro](../targets/libretro/README.md) |
 
 ---
@@ -39,7 +39,7 @@
 | カテゴリ | 機能 | pico2 | usb-a | plus2 | mini-a | s3-nano | yd-23 | s3-zero | libretro |
 |---|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
 | 基本機能 | MIDlet を 1 本動かす | ✅ | ✅ | ○ | ✅ | ✅ | ✅ | ○ | ✅ |
-| | AMS（複数アプリ管理・ランチャー） | ○ | ✕ | ○ | ✅ | ✅ | ✅ | ○ | ✅ |
+| | AMS（複数アプリ管理・ランチャー） | ○ | ✕ | ○ | ✅ | ✅ | ✅ | ✕ | ✅ |
 | 画面 | 画面 176x220 | ✅ | ✅ | ○ | ✅ | ✅ | ✅ | ○ | ✅ |
 | | 画面 240x320 | ✕ | ✕ | ○ | ✅ | ✅ | ○ | ○ | ✅ |
 | 音声 | 音（`playTone` / トーン列 / MIDI） | ✅ 既定 OFF | ✕ | ○ | ✕ | ✅ | ○ | ✕ | ✅ |
@@ -89,9 +89,10 @@
 - RP2350 には I2S ペリフェラルが無く、PIO の side-set ペアでクロックを生成します。そのため、BCLK と LRCLK は隣接する GPIO に、この順で割り当てる必要があります。
 - `rp2350b-mini-a` のピンヘッダ（2.54 mm ピッチ）で配線できる空きピンは偶数 GPIO だけです。隣り合う 2 本をヘッダから取り出せないため、そのままでは I2S DAC を接続できません（ヘッダの偶数位置のパッドに 1 本はんだ付けすれば接続できます。詳細は `targets/rp2350/boards/rp2350b-mini-a.h`）。
 
-#### 12 キーが接続できない理由（`esp32s3-zero`）
-- 2.54 mm ピッチのピンヘッダに出ている GPIO が 12 本しかなく、液晶（6 本）、MISO 予約（1 本）、ゲーム 5 キー（5 本）ですべて使い切っています。I2C 拡張（MCP23017）やソフトキーに割り当てられる空き GPIO がありません（`targets/esp32s3/boards/esp32s3-zero.h`）。
-- `esp32s3-nano` は D9 (GPIO18) と D10 (GPIO21) に I2C が割り当て済みで、設計上成立します（[SETUP-ESP32S3-NANO.md](SETUP-ESP32S3-NANO.md)）。
+#### 入力拡張の条件（`esp32s3-zero`）
+- 現行の 2.54 mm ヘッダ向け定義は、液晶（6 本）、MISO 予約（1 本）、ゲーム 5 キー（5 本）で GPIO1〜13 を使い切っています。ソフトキーを含む AMS は共通実装が 2 本のソフトキーを要求するため、現行定義では成立しません。
+- MCP23017 のドライバは存在しますが、12 キー入力の静的対応表は数字・`*`・`#` 用であり、方向キーや AMS のソフトキーを自動的に代替しません。拡張器で全入力を受ける案には、ピン定義と入力対応表の変更が必要です。配線候補は [ESP32-S3-Zero 構成案](ESP32S3-ZERO-PROPOSAL.md)にまとめます。
+- `esp32s3-nano` は D9 (GPIO18) と D10 (GPIO21) に I2C が割り当て済みで、別のボード定義として成立します（[SETUP-ESP32S3-NANO.md](SETUP-ESP32S3-NANO.md)）。
 
 ---
 
