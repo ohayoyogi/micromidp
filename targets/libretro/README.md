@@ -209,6 +209,26 @@ retro_run
   STATE_FAILED     理由を画面に出し続ける
 ```
 
+## リセットとコンテンツ切り替え
+
+`retro_reset` は現在ロード中のコンテンツを同じ保存先から再起動します。VMを終了してから新しいセッションを開始するため、MIDletのヒープや入力状態を引き継ぎません。インストール済みスイートの索引とRMSは保持するので、通常は再インストールされません。コンテンツ無しで起動したAMSも同じ方法で再起動できます。
+
+`retro_unload_game` は実行中のVMへ終了イベントを送り、終了処理が完了してから `STATE_IDLE` に戻ります。続けて `retro_load_game` が別のJARを受け取ると、保存先は共有のスイートストアのまま、コンテンツ名から索引を引き直して起動します。フロントエンドがアンロードを省略して次のコンテンツをロードした場合も、ロード側で前のVMを終了させます。
+
+デスクトップの検証フロントエンドでは、`frames` の後にロード回数を指定でき、その次の引数を2回目以降に使うコンテンツとして指定できます。環境変数 `VITAKVM_RESET_AT` にフレーム番号を指定すると、各ロードのそのフレームで `retro_reset` を呼びます。
+
+```sh
+# 同じJARを2回ロードして終了・再起動を確認する
+VITAKVM_SAVE_DIR=/tmp/save ./test_frontend_pme x <system-dir> <first.jar> 400 2
+
+# 1回目のJARから2回目のJARへ切り替える
+VITAKVM_SAVE_DIR=/tmp/save ./test_frontend_pme x <system-dir> <first.jar> 400 2 <second.jar>
+
+# 実行中のセッションを120フレーム目でリセットする
+VITAKVM_RESET_AT=120 VITAKVM_SAVE_DIR=/tmp/save \
+  ./test_frontend_pme x <system-dir> <first.jar> 400
+```
+
 ローディング画面は次の 2 つを満たします。
 
 1. 何をしているかを文字で表示します。
@@ -239,8 +259,8 @@ micromidp-pme/lib/                 MIDP の lib 一式 + jwc_properties.ini（15
 
 ## 失敗時の表示
 
-`retro_load_game` は false を返しません。
-false を返すと RetroArch は `Failed to load content` とだけ表示し、コアはフレームを 1 枚も出せないので、失敗の理由を画面に出せません。
+通常のデータ不足では `retro_load_game` は false を返しません。
+false を返すと RetroArch は `Failed to load content` とだけ表示し、コアはフレームを 1 枚も出せないので、失敗の理由を画面に出せません。前のVMを終了できず安全に切り替えられない場合だけ、古いセッションを重ねて起動しないため false を返します。
 
 そのため、ロードは成功させて、失敗は画面に表示します。
 
