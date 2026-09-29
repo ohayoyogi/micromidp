@@ -124,7 +124,7 @@ override CPPFLAGS += -Iinclude -I$(ROOT)/targets/common/include \
     -I$(PHONEME)/pcsl/string/utf16 -I$(PCSL_OUT)/inc \
     -I$(MIDP_OUT)/generated -I$(CLDC_DIST)/include
 
-OBJS := $(OBJ_DIR)/libretro_core.o $(OBJ_DIR)/audio.o $(OBJ_DIR)/common/audio_synth.o $(OBJ_DIR)/common/vkvm_ams.o $(VITA_SRC:%.c=$(OBJ_DIR)/%.o)
+OBJS := $(OBJ_DIR)/libretro_core.o $(OBJ_DIR)/keypad.o $(OBJ_DIR)/audio.o $(OBJ_DIR)/common/audio_synth.o $(OBJ_DIR)/common/vkvm_ams.o $(VITA_SRC:%.c=$(OBJ_DIR)/%.o)
 HEADERS := $(wildcard include/*.h $(ROOT)/targets/common/include/*.h $(JAVACALL)/*.h) \
     $(CLDC_DIST)/include/jvmconfig.h
 FLAGS_STAMP := $(OBJ_DIR)/.flags
