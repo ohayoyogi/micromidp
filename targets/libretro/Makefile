@@ -124,8 +124,8 @@ override CPPFLAGS += -Iinclude -I$(ROOT)/targets/common/include \
     -I$(PHONEME)/pcsl/string/utf16 -I$(PCSL_OUT)/inc \
     -I$(MIDP_OUT)/generated -I$(CLDC_DIST)/include
 
-OBJS := $(OBJ_DIR)/libretro_core.o $(OBJ_DIR)/keypad.o $(OBJ_DIR)/audio.o $(OBJ_DIR)/common/audio_synth.o $(OBJ_DIR)/common/vkvm_ams.o $(VITA_SRC:%.c=$(OBJ_DIR)/%.o)
-HEADERS := $(wildcard include/*.h $(ROOT)/targets/common/include/*.h $(JAVACALL)/*.h) \
+OBJS := $(OBJ_DIR)/libretro_core.o $(OBJ_DIR)/libretro_input.o $(OBJ_DIR)/keypad.o $(OBJ_DIR)/audio.o $(OBJ_DIR)/common/audio_synth.o $(OBJ_DIR)/common/vkvm_ams.o $(VITA_SRC:%.c=$(OBJ_DIR)/%.o)
+HEADERS := $(wildcard include/*.h src/*.h $(ROOT)/targets/common/include/*.h $(JAVACALL)/*.h) \
     $(CLDC_DIST)/include/jvmconfig.h
 FLAGS_STAMP := $(OBJ_DIR)/.flags
 
@@ -276,4 +276,9 @@ print-config:
 	    'TARGET=$(TARGET)' 'MIDP_OUT=$(MIDP_OUT)' 'CLDC_DIST=$(CLDC_DIST)' \
 	    'CFLAGS=$(CFLAGS)' 'LDFLAGS=$(LDFLAGS)'
 
-.PHONY: all objs frontend dynamic-frontend clean FORCE print-config
+input-test:
+	cc -std=c99 -Wall -Wextra -Iinclude -I$(ROOT)/javacall/interface/midp \
+	    -o /tmp/micromidp-libretro-input-test src/libretro_input.c test/test_input.c
+	/tmp/micromidp-libretro-input-test
+
+.PHONY: all objs frontend dynamic-frontend input-test clean FORCE print-config

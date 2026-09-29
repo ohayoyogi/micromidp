@@ -32,6 +32,7 @@ static const char *g_system_dir;
 
 /* scripted input: {first frame, last frame, joypad id} */
 struct press { int from, to, id; };
+struct key_press { int from, to; unsigned keycode; uint32_t character; };
 
 /*
  * The default script, and a way to replace it without rebuilding.
@@ -53,6 +54,10 @@ static struct press SCRIPT[MAX_SCRIPT] = {
     {240, 244, RETRO_DEVICE_ID_JOYPAD_B},
 };
 static size_t N_SCRIPT = 3;
+static struct key_press KEY_SCRIPT[MAX_SCRIPT];
+static size_t N_KEY_SCRIPT;
+static retro_keyboard_event_t keyboard_cb;
+static int g_frame;
 
 static int key_id(const char *name) {
     if (!strcmp(name, "up"))     { return RETRO_DEVICE_ID_JOYPAD_UP; }
@@ -66,6 +71,27 @@ static int key_id(const char *name) {
     if (!strcmp(name, "start"))  { return RETRO_DEVICE_ID_JOYPAD_START; }
     if (!strcmp(name, "select")) { return RETRO_DEVICE_ID_JOYPAD_SELECT; }
     return -1;
+}
+
+static int keyboard_key(const char *name, unsigned *keycode, uint32_t *character) {
+    *character = 0;
+    if (!strcmp(name, "up")) *keycode = RETROK_UP;
+    else if (!strcmp(name, "down")) *keycode = RETROK_DOWN;
+    else if (!strcmp(name, "left")) *keycode = RETROK_LEFT;
+    else if (!strcmp(name, "right")) *keycode = RETROK_RIGHT;
+    else if (!strcmp(name, "return")) *keycode = RETROK_RETURN;
+    else if (!strcmp(name, "kp_enter")) *keycode = RETROK_KP_ENTER;
+    else if (!strcmp(name, "backspace")) *keycode = RETROK_BACKSPACE;
+    else if (!strcmp(name, "f1")) *keycode = RETROK_F1;
+    else if (!strcmp(name, "f2")) *keycode = RETROK_F2;
+    else if (!strcmp(name, "kp_multiply")) *keycode = RETROK_KP_MULTIPLY;
+    else if (!strcmp(name, "kp_divide")) *keycode = RETROK_KP_DIVIDE;
+    else if (!strcmp(name, "*")) { *keycode = RETROK_UNKNOWN; *character = '*'; }
+    else if (!strcmp(name, "#")) { *keycode = RETROK_UNKNOWN; *character = '#'; }
+    else if (strlen(name) == 1 && name[0] >= '0' && name[0] <= '9') {
+        *keycode = RETROK_0 + (unsigned) (name[0] - '0');
+    } else return 0;
+    return 1;
 }
 
 static void load_script(void) {
@@ -100,7 +126,41 @@ static void load_script(void) {
     fprintf(stderr, "[FE] script: %lu presses from VITAKVM_KEYS\n", (unsigned long) n);
 }
 
-static int      g_frame = 0;
+static void load_keyboard_script(void) {
+    const char *spec = getenv("VITAKVM_KEYBOARD");
+    char buf[1024], *tok, *save = NULL;
+    size_t n = 0;
+    if (!spec) return;
+    snprintf(buf, sizeof(buf), "%s", spec);
+    for (tok = strtok_r(buf, ",", &save); tok && n < MAX_SCRIPT;
+         tok = strtok_r(NULL, ",", &save)) {
+        int frame;
+        char name[32];
+        if (sscanf(tok, "%d:%31s", &frame, name) != 2 ||
+            !keyboard_key(name, &KEY_SCRIPT[n].keycode, &KEY_SCRIPT[n].character)) {
+            fprintf(stderr, "[FE] bad VITAKVM_KEYBOARD entry \"%s\"\n", tok);
+            continue;
+        }
+        KEY_SCRIPT[n].from = frame;
+        KEY_SCRIPT[n].to = frame + 4;
+        n++;
+    }
+    N_KEY_SCRIPT = n;
+    fprintf(stderr, "[FE] script: %lu keyboard taps from VITAKVM_KEYBOARD\n", (unsigned long)n);
+}
+
+static void drive_keyboard_script(void) {
+    size_t i;
+    if (!keyboard_cb) return;
+    for (i = 0; i < N_KEY_SCRIPT; i++) {
+        if (g_frame == KEY_SCRIPT[i].from) {
+            keyboard_cb(true, KEY_SCRIPT[i].keycode, KEY_SCRIPT[i].character, 0);
+        } else if (g_frame == KEY_SCRIPT[i].to) {
+            keyboard_cb(false, KEY_SCRIPT[i].keycode, 0, 0);
+        }
+    }
+}
+
 static int      g_video_calls = 0;
 static int      g_real_frames = 0;
 static unsigned g_last_sum = 0;
@@ -149,6 +209,14 @@ static bool cb_environment(unsigned cmd, void *data) {
     }
     case RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME:
     case RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS:
+        return true;
+    case RETRO_ENVIRONMENT_SET_KEYBOARD_CALLBACK:
+        if (getenv("VITAKVM_KEYBOARD_CALLBACK") &&
+            !strcmp(getenv("VITAKVM_KEYBOARD_CALLBACK"), "0")) {
+            keyboard_cb = NULL;
+            return false;
+        }
+        keyboard_cb = ((struct retro_keyboard_callback *) data)->callback;
         return true;
     case RETRO_ENVIRONMENT_SET_VARIABLES: {
         /* Just report them, so a run shows what the core offers and the declarations get
@@ -344,6 +412,13 @@ static int16_t cb_input_state(unsigned port, unsigned device, unsigned index, un
         return 0;
     }
     if (port != 0 || device != RETRO_DEVICE_JOYPAD) {
+        if (port == 0 && device == RETRO_DEVICE_KEYBOARD) {
+            unsigned i;
+            for (i = 0; i < N_KEY_SCRIPT; i++) {
+                if (KEY_SCRIPT[i].keycode == id && g_frame >= KEY_SCRIPT[i].from &&
+                    g_frame < KEY_SCRIPT[i].to) return 1;
+            }
+        }
         return 0;
     }
     (void) index;
@@ -564,6 +639,7 @@ int main(int argc, char **argv) {
         g_geom_h = av.geometry.base_height;
 
         load_script();
+        load_keyboard_script();
 
         memset(&game, 0, sizeof(game));
         game.path = argv[3];
@@ -590,6 +666,7 @@ int main(int argc, char **argv) {
         for (i = 0; i < frames; i++) {
             struct timespec ts;
             g_frame = i;
+            drive_keyboard_script();
             retro_run();
             ts.tv_sec = 0;
             ts.tv_nsec = 16 * 1000 * 1000;   /* ~60 Hz, as a frontend would pace it */
