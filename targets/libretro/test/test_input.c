@@ -39,6 +39,18 @@ int main(void) {
     }
 
     clear_events();
+    for (i = 0; i < 10; i++) {
+        vkvm_input_keyboard(&input, 1, RETROK_KP0 + i, 0, 0);
+        vkvm_input_keyboard(&input, 0, RETROK_KP0 + i, 0, 0);
+    }
+    assert(event_count == 20);
+    for (i = 0; i < 10; i++) {
+        assert(events[i * 2].key == (javacall_key) ('0' + i));
+        assert(events[i * 2 + 1].key == events[i * 2].key);
+        assert(events[i * 2 + 1].type == JAVACALL_KEYRELEASED);
+    }
+
+    clear_events();
     vkvm_input_keyboard(&input, 1, RETROK_UP, 0, 0);
     vkvm_input_keyboard(&input, 0, RETROK_UP, 0, RETROKMOD_SHIFT);
     vkvm_input_keyboard(&input, 1, RETROK_F1, 0, 0);
@@ -73,7 +85,7 @@ int main(void) {
     clear_events();
     vkvm_input_keyboard(&input, 1, RETROK_3, '#', RETROKMOD_SHIFT);
     vkvm_input_keyboard(&input, 1, RETROK_3, '#', RETROKMOD_SHIFT);
-    vkvm_input_keyboard(&input, 0, RETROK_3, 0, RETROKMOD_SHIFT);
+    vkvm_input_keyboard(&input, 0, RETROK_3, 0, 0);
     assert(event_count == 3 && events[0].key == JAVACALL_KEY_POUND &&
            events[1].type == JAVACALL_KEYREPEATED && events[2].type == JAVACALL_KEYRELEASED);
 
@@ -121,8 +133,16 @@ int main(void) {
     vkvm_input_keyboard(&input, 0, RETROK_RETURN, 0, 0);
     assert(event_count == 1 && events[0].key == JAVACALL_KEY_SELECT);
     vkvm_input_set_active(&input, 0);
+    assert(event_count == 1);
+    vkvm_input_set_active(&input, 1);
     vkvm_input_keyboard(&input, 1, RETROK_5, 0, 0);
-    assert(event_count == 2 && events[1].type == JAVACALL_KEYRELEASED);
+    vkvm_input_keyboard(&input, 0, RETROK_5, 0, 0);
+    assert(event_count == 3 && events[1].key == JAVACALL_KEY_5 &&
+           events[2].type == JAVACALL_KEYRELEASED);
+    vkvm_input_keyboard(&input, 1, RETROK_6, 0, 0);
+    vkvm_input_reset(&input);
+    assert(event_count == 5 && events[4].key == JAVACALL_KEY_6 &&
+           events[4].type == JAVACALL_KEYRELEASED);
 
     puts("libretro input tests: OK");
     return 0;

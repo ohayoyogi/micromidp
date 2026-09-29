@@ -122,9 +122,13 @@ void vkvm_input_reset(vkvm_input *input) {
 
 void vkvm_input_set_active(vkvm_input *input, int active) {
     if (!active) {
+        /* The VM queue may already be destroyed on a VM-exit callback. Clear
+         * ownership before resetting so teardown never emits into that queue. */
+        input->active = 0;
         vkvm_input_reset(input);
+        return;
     }
-    input->active = active ? 1 : 0;
+    input->active = 1;
 }
 
 void vkvm_input_keyboard(vkvm_input *input, int down, unsigned keycode,
