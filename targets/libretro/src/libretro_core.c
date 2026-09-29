@@ -1733,6 +1733,26 @@ void retro_run(void) {
                 if (next != UNUSED_SUITE_ID) {
                     core_log(RETRO_LOG_INFO,
                              "[micromidp] MIDP asked for suite %d next\n", (int) next);
+                    midpClearNextSuiteToRun();
+
+                    /*
+                     * The manager runs in its own VM invocation in SVM mode. Its
+                     * selection therefore cannot be handled by the manager itself: the
+                     * invocation has already ended by the time this callback observes
+                     * the request. Defer the next start to the following retro_run call
+                     * so the old VM is fully stopped before a suite is launched.
+                     */
+                    if (manager_mode) {
+                        manager_mode = 0;
+                        snprintf(suite_id, sizeof(suite_id), "%d", (int) next);
+                        state = STATE_START;
+                        state_message = "STARTING";
+                        frames_in_state = 0;
+                        state_started_ms = now_ms();
+                        core_log(RETRO_LOG_INFO,
+                                 "[micromidp] starting suite %s selected by the manager\n",
+                                 suite_id);
+                    }
                 }
             }
             core_log(RETRO_LOG_INFO, "[micromidp] the MIDlet exited after %d seconds\n",
