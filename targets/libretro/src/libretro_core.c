@@ -53,6 +53,7 @@
 #include "vkvm_audio.h"
 #include "vkvm_audio_synth.h"
 #include "vkvm_media.h"
+#include "libretro_input.h"
 
 /*
  * Implemented by this target's audio.c. Not in vkvm_audio.h because it exists only where
@@ -187,6 +188,43 @@ static retro_input_state_t   input_state_cb;
 static retro_audio_sample_t  audio_cb;
 static retro_audio_sample_batch_t audio_batch_cb;
 static retro_log_printf_t    log_cb;
+static vkvm_input           core_input;
+static int                  keyboard_callback_available;
+
+static void emit_input_key(javacall_key key, javacall_keypress_type type, void *opaque) {
+    (void) opaque;
+    vkvm_send_key(key, type);
+}
+
+static void keyboard_event(bool down, unsigned keycode, uint32_t character,
+                           uint16_t modifiers) {
+    vkvm_input_keyboard(&core_input, down, keycode, character, modifiers);
+}
+
+static const unsigned core_pad_ids[VKVM_PAD_COUNT] = {
+    RETRO_DEVICE_ID_JOYPAD_UP, RETRO_DEVICE_ID_JOYPAD_DOWN,
+    RETRO_DEVICE_ID_JOYPAD_LEFT, RETRO_DEVICE_ID_JOYPAD_RIGHT,
+    RETRO_DEVICE_ID_JOYPAD_A, RETRO_DEVICE_ID_JOYPAD_B,
+    RETRO_DEVICE_ID_JOYPAD_X, RETRO_DEVICE_ID_JOYPAD_Y,
+    RETRO_DEVICE_ID_JOYPAD_L, RETRO_DEVICE_ID_JOYPAD_R,
+    RETRO_DEVICE_ID_JOYPAD_L2, RETRO_DEVICE_ID_JOYPAD_R2,
+    RETRO_DEVICE_ID_JOYPAD_START, RETRO_DEVICE_ID_JOYPAD_SELECT
+};
+
+static void core_input_poll(void *opaque) {
+    (void) opaque;
+    input_poll_cb();
+}
+
+static int core_input_state(unsigned id, void *opaque) {
+    (void) opaque;
+    return input_state_cb(0, RETRO_DEVICE_JOYPAD, 0, core_pad_ids[id]) != 0;
+}
+
+static int core_keyboard_state(unsigned keycode, void *opaque) {
+    (void) opaque;
+    return input_state_cb(0, RETRO_DEVICE_KEYBOARD, 0, keycode) != 0;
+}
 
 /* Sized for the largest option: MIDP holds this pointer for the whole run, so it
  * must not move when the geometry changes. */
@@ -418,90 +456,39 @@ static void present(const javacall_pixel *pixels, int width, int height,
 /* --------------------------------------------------------------------------- input */
 
 /*
- * The button map.
- *
- * It lives here, next to SET_INPUT_DESCRIPTORS, and not in the Java layer. That is a
- * decision this project already made the other way once and had to reverse: the map has
- * to agree with what the frontend advertises AND with what the frontend reserves for
- * itself. On the Vita, RetroArch opens its menu on L+R+START+SELECT and does not stop
- * those buttons reaching the core, so a build that also gave all four to soft keys quit
- * the MIDlet every time the menu was opened.
- *
- * START and SELECT are therefore deliberately unmapped.
+ * The input adapter keeps the map and source state in libretro_input.c. The descriptors
+ * below advertise the gamepad subset of that map. START and SELECT remain unmapped;
+ * the adapter also suppresses L/R while the complete Vita menu chord is held.
  */
-static const struct {
-    unsigned      id;
-    javacall_key  key;
-    const char   *desc;
-} BUTTONS[] = {
-    { RETRO_DEVICE_ID_JOYPAD_UP,    JAVACALL_KEY_UP,    "Up"    },
-    { RETRO_DEVICE_ID_JOYPAD_DOWN,  JAVACALL_KEY_DOWN,  "Down"  },
-    { RETRO_DEVICE_ID_JOYPAD_LEFT,  JAVACALL_KEY_LEFT,  "Left"  },
-    { RETRO_DEVICE_ID_JOYPAD_RIGHT, JAVACALL_KEY_RIGHT, "Right" },
-    /*
-     * Fire is SELECT, not the digit 5.
-     *
-     * The digits do NOT map to game actions in phoneME. Its table
-     * (keymap/default/native/keymap_input_md.c, keymap_get_game_action) converts
-     * KEY_UP/DOWN/LEFT/RIGHT and KEY_SELECT, plus 1/3/7/9 to GAME_A..D; everything else,
-     * 5 included, comes back 0. This line said the opposite and had been carried over
-     * from the MIDPath stack, where GenericEventMapper really does map 2/4/6/8.
-     *
-     * It looked like it worked because Canvas MIDlets here test the raw key code too. The
-     * application manager is a Form, navigates on the codes above, and simply ignored the
-     * button.
-     */
-    { RETRO_DEVICE_ID_JOYPAD_B,     JAVACALL_KEY_SELECT, "Fire (select)" },
-    { RETRO_DEVICE_ID_JOYPAD_A,     JAVACALL_KEY_1,     "Game A (1)"     },
-    { RETRO_DEVICE_ID_JOYPAD_Y,     JAVACALL_KEY_SOFT1, "Left soft key"  },
-    { RETRO_DEVICE_ID_JOYPAD_X,     JAVACALL_KEY_SOFT2, "Right soft key" },
-    { RETRO_DEVICE_ID_JOYPAD_L,     JAVACALL_KEY_3,     "3"              },
-    { RETRO_DEVICE_ID_JOYPAD_R,     JAVACALL_KEY_9,     "9"              },
-};
-#define BUTTON_COUNT ((int) (sizeof(BUTTONS) / sizeof(BUTTONS[0])))
-
-static int button_was_down[BUTTON_COUNT];
-
 static void poll_input(void) {
-    int i;
-
-    if (!input_poll_cb || !input_state_cb) {
-        return;
-    }
-    input_poll_cb();
-
-    keypad_poll(input_state_cb, frame_w, frame_h);
-
-    for (i = 0; i < BUTTON_COUNT; i++) {
-        int down = input_state_cb(0, RETRO_DEVICE_JOYPAD, 0, BUTTONS[i].id) ? 1 : 0;
-
-        if (down == button_was_down[i]) {
-            continue;
+    if (input_poll_cb && input_state_cb) {
+        vkvm_input_poll(&core_input, core_input_poll, core_input_state, NULL);
+        if (!keyboard_callback_available) {
+            vkvm_input_poll_keyboard(&core_input, core_keyboard_state, NULL);
         }
-        button_was_down[i] = down;
-        /* Edge-triggered, both ways. A MIDlet that starts an action on press and stops it
-         * on release needs the release, and one that only ever sees presses walks into a
-         * wall forever. */
-        vkvm_send_key(BUTTONS[i].key,
-                      down ? JAVACALL_KEYPRESSED : JAVACALL_KEYRELEASED);
+        keypad_poll(input_state_cb, frame_w, frame_h);
     }
 }
 
 static void set_input_descriptors(void) {
-    struct retro_input_descriptor desc[BUTTON_COUNT + 1];
-    int i;
-
-    for (i = 0; i < BUTTON_COUNT; i++) {
-        desc[i].port   = 0;
-        desc[i].device = RETRO_DEVICE_JOYPAD;
-        desc[i].index  = 0;
-        desc[i].id     = BUTTONS[i].id;
-        desc[i].description = BUTTONS[i].desc;
-    }
-    memset(&desc[BUTTON_COUNT], 0, sizeof(desc[BUTTON_COUNT]));
+    static const struct retro_input_descriptor desc[] = {
+        { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_UP, "Up" },
+        { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_DOWN, "Down" },
+        { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_LEFT, "Left" },
+        { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_RIGHT, "Right" },
+        { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_B, "Select" },
+        { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_A, "9" },
+        { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_X, "3" },
+        { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_Y, "1" },
+        { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L, "Left soft key" },
+        { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R, "Right soft key" },
+        { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L2, "7" },
+        { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R2, "0" },
+        { 0, 0, 0, 0, NULL }
+    };
 
     if (env_cb) {
-        env_cb(RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS, desc);
+        env_cb(RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS, (void *) desc);
     }
 }
 
@@ -855,6 +842,7 @@ static void start_midlet(void) {
     if (start_session(argc, argv)) {
         state = STATE_RUNNING;
         state_message = "STARTING";
+        vkvm_input_set_active(&core_input, 1);
     } else {
         state = STATE_FAILED;
         state_message = "NO PROPERTIES";
@@ -970,11 +958,13 @@ void retro_init(void) {
     compute_frame();
     vkvm_set_screen_size(screen_w, screen_h);
     vkvm_set_present(present, NULL);
+    vkvm_input_init(&core_input, emit_input_key, NULL);
     memset(frame, 0, sizeof(frame));
     frame_dirty = 1;
 }
 
 void retro_deinit(void) {
+    vkvm_input_set_active(&core_input, 0);
 }
 
 unsigned retro_api_version(void) {
@@ -1153,10 +1143,13 @@ static int opt_mb(const char *key, int fallback) {
 
 void retro_set_environment(retro_environment_t cb) {
     bool supports_no_game = true;
+    struct retro_keyboard_callback keyboard;
 
     env_cb = cb;
     cb(RETRO_ENVIRONMENT_SET_VARIABLES, (void *) CORE_OPTIONS);
     cb(RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME, &supports_no_game);
+    keyboard.callback = keyboard_event;
+    keyboard_callback_available = cb(RETRO_ENVIRONMENT_SET_KEYBOARD_CALLBACK, &keyboard) ? 1 : 0;
 }
 
 void retro_set_video_refresh(retro_video_refresh_t cb)      { video_cb = cb; }
@@ -1173,6 +1166,8 @@ bool retro_load_game(const struct retro_game_info *info) {
     char storage[MAX_PATH_LEN];
     char config[MAX_PATH_LEN];
     char stem[128];
+
+    vkvm_input_set_active(&core_input, 0);
 
     if (env_cb && env_cb(RETRO_ENVIRONMENT_GET_LOG_INTERFACE, &logging)) {
         log_cb = logging.log;
@@ -1546,6 +1541,7 @@ void retro_unload_game(void) {
      * driving it. That is enough for the frontend, and it is honest: see retro_reset.
      */
     state = STATE_IDLE;
+    vkvm_input_set_active(&core_input, 0);
     state_message = NULL;
     vkvm_audio_synth_stop();
 }
@@ -1727,6 +1723,7 @@ void retro_run(void) {
              * through the menu they already know how to open.
              */
             int seconds = frames_in_state / 60;
+            vkvm_input_set_active(&core_input, 0);
 
             state = STATE_EXITED;
             frames_in_state = 0;
