@@ -41,6 +41,7 @@
 #include <midpCommandState.h>
 #include <suitestore_common.h>
 
+#include "keypad.h"
 #include "vkvm_net.h"
 #include "vkvm_font.h"
 #include "vkvm_input.h"
@@ -113,8 +114,8 @@ extern void JVM_Initialize(void);
  * no recomputation at all.
  *
  * The miniJVM core does the same thing (core/src/core_video.c, vkvm_frame_width) and for
- * the same reason. It uses the spare width for an on-screen keypad; this one leaves it
- * black, for now.
+ * the same reason. The spare width is black, or the on-screen keypad when that option is
+ * on (keypad.c).
  */
 #define DISPLAY_ASPECT_W 960
 #define DISPLAY_ASPECT_H 544
@@ -130,6 +131,7 @@ static int frame_h  = 210;
 static int frame_x  = 0;        /* where the canvas sits inside it */
 static int frame_y  = 0;
 static int dot_by_dot = 0;
+static int keypad_on  = 0;      /* on-screen keypad requested (core option) */
 
 /*
  * Two ways to fill the panel, and the difference is worth being able to choose.
@@ -144,13 +146,23 @@ static int dot_by_dot = 0;
  * and every missing line has two possible explanations.
  */
 static void compute_frame(void) {
+    /*
+     * With the keypad on, the frame is canvas + keypad and the keypad takes the columns
+     * that would otherwise be black, so the canvas is not scaled down any further than
+     * fitting the display already requires. In dot-by-dot mode the frame is the whole
+     * panel: the canvas is centred in what the keypad leaves and the keypad is flush right.
+     */
+    int kp_w = keypad_on ? keypad_width(screen_w, screen_h, DISPLAY_ASPECT_W,
+                                        DISPLAY_ASPECT_H, FRAME_MAX_W)
+                         : 0;
+
     if (dot_by_dot) {
         frame_w = FRAME_MAX_W;
         frame_h = FRAME_MAX_H;
     } else {
         int wanted = screen_h * DISPLAY_ASPECT_W / DISPLAY_ASPECT_H;
 
-        frame_w = (wanted > screen_w) ? wanted : screen_w;
+        frame_w = (wanted > screen_w + kp_w) ? wanted : screen_w + kp_w;
         if (frame_w > FRAME_MAX_W) {
             frame_w = FRAME_MAX_W;
         }
@@ -159,10 +171,11 @@ static void compute_frame(void) {
     if (frame_h < screen_h) {
         frame_h = screen_h;
     }
-    frame_x = (frame_w - screen_w) / 2;
+    frame_x = (frame_w - kp_w - screen_w) / 2;
     frame_y = (frame_h - screen_h) / 2;
     if (frame_x < 0) { frame_x = 0; }
     if (frame_y < 0) { frame_y = 0; }
+    keypad_set_region(frame_w - kp_w, frame_y, kp_w, screen_h);
 }
 
 #define MAX_PATH_LEN 512
@@ -361,6 +374,7 @@ static long file_size(const char *path) {
 static int opt_mb(const char *key, int fallback);
 static void opt_screen(int *w, int *h);
 static int  opt_dot_by_dot(void);
+static int  opt_keypad(void);
 static int  opt_kb(const char *key, int fallback_kb);
 
 /* --------------------------------------------------------------------------- video */
@@ -455,6 +469,8 @@ static void poll_input(void) {
         return;
     }
     input_poll_cb();
+
+    keypad_poll(input_state_cb, frame_w, frame_h);
 
     for (i = 0; i < BUTTON_COUNT; i++) {
         int down = input_state_cb(0, RETRO_DEVICE_JOYPAD, 0, BUTTONS[i].id) ? 1 : 0;
@@ -950,6 +966,7 @@ void retro_init(void) {
      * so this is the last moment the geometry can be settled. */
     opt_screen(&screen_w, &screen_h);
     dot_by_dot = opt_dot_by_dot();
+    keypad_on  = opt_keypad();
     compute_frame();
     vkvm_set_screen_size(screen_w, screen_h);
     vkvm_set_present(present, NULL);
@@ -1017,6 +1034,8 @@ static const struct retro_variable CORE_OPTIONS[] = {
       "System font size; 16 px|14 px|12 px|20 px" },
     { "micromidp_scale",
       "Scaling (applies on load); Fit screen|Dot by dot (1:1)" },
+    { "micromidp_keypad",
+      "On-screen keypad (touch, applies on load); disabled|enabled" },
     { "micromidp_pool",
       "MIDP memory pool (must exceed the heap); 4 MB|8 MB|3 MB|2 MB|1536 KB|1280 KB|16 MB" },
     { NULL, NULL }
@@ -1052,6 +1071,18 @@ static int opt_dot_by_dot(void) {
     v.value = NULL;
     if (env_cb && env_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &v) && v.value != NULL) {
         return strncmp(v.value, "Dot by dot", 10) == 0;
+    }
+    return 0;
+}
+
+/* Anything but the exact "enabled" is off, including a missing frontend. */
+static int opt_keypad(void) {
+    struct retro_variable v;
+
+    v.key   = "micromidp_keypad";
+    v.value = NULL;
+    if (env_cb && env_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &v) && v.value != NULL) {
+        return strcmp(v.value, "enabled") == 0;
     }
     return 0;
 }
@@ -1811,6 +1842,15 @@ void retro_run(void) {
 
     /* A frame every call, dirty or not: libretro has no "nothing changed", and a frontend
      * that receives no frame will show the previous one at best and stall at worst. */
+    /*
+     * MIDP only ever writes the canvas, so the keypad survives from frame to frame; it is
+     * repainted when the pressed key changes and whenever the loading screen, which
+     * fills the whole frame, has just run.
+     */
+    if (state != STATE_IDLE && keypad_enabled() &&
+        (keypad_needs_draw() || state != STATE_RUNNING)) {
+        keypad_draw(frame, frame_w, frame_h);
+    }
     if (video_cb) {
         video_cb(frame, frame_w, frame_h, frame_w * sizeof(uint16_t));
     }
