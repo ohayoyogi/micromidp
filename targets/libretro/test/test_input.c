@@ -97,6 +97,35 @@ int main(void) {
     assert(event_count == 4 && events[0].key == JAVACALL_KEY_ASTERISK &&
            events[2].key == JAVACALL_KEY_POUND);
 
+    /* JIS keyboards without a keypad: keycodes work even without characters.
+     * A second physical alias must not release the still-held phone key. */
+    clear_events();
+    vkvm_input_keyboard(&input, 1, RETROK_PERIOD, 0, 0);
+    vkvm_input_keyboard(&input, 1, RETROK_KP_MULTIPLY, 0, 0);
+    vkvm_input_keyboard(&input, 0, RETROK_PERIOD, 0, RETROKMOD_SHIFT);
+    assert(event_count == 1 && events[0].key == JAVACALL_KEY_ASTERISK);
+    vkvm_input_keyboard(&input, 0, RETROK_KP_MULTIPLY, 0, 0);
+    vkvm_input_keyboard(&input, 1, RETROK_SLASH, '/', 0);
+    vkvm_input_keyboard(&input, 0, RETROK_SLASH, 0, 0);
+    assert(event_count == 4 && events[1].type == JAVACALL_KEYRELEASED &&
+           events[2].key == JAVACALL_KEY_POUND &&
+           events[2].type == JAVACALL_KEYPRESSED &&
+           events[3].key == JAVACALL_KEY_POUND &&
+           events[3].type == JAVACALL_KEYRELEASED);
+
+    clear_events();
+    keyboard_state[RETROK_PERIOD] = keyboard_state[RETROK_SLASH] = 1;
+    vkvm_input_poll_keyboard(&input, key_state, NULL);
+    vkvm_input_poll_keyboard(&input, key_state, NULL);
+    assert(event_count == 2 && events[0].key == JAVACALL_KEY_ASTERISK &&
+           events[1].key == JAVACALL_KEY_POUND);
+    keyboard_state[RETROK_PERIOD] = keyboard_state[RETROK_SLASH] = 0;
+    vkvm_input_poll_keyboard(&input, key_state, NULL);
+    assert(event_count == 4 && events[2].key == JAVACALL_KEY_ASTERISK &&
+           events[2].type == JAVACALL_KEYRELEASED &&
+           events[3].key == JAVACALL_KEY_POUND &&
+           events[3].type == JAVACALL_KEYRELEASED);
+
     clear_events();
     pad_state[VKVM_PAD_A] = 1;
     pad_state[VKVM_PAD_Y] = 1;

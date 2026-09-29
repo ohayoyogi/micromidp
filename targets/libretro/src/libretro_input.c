@@ -128,7 +128,10 @@ static javacall_key keycode_key(unsigned keycode) {
     case RETROK_F1: return JAVACALL_KEY_SOFT1;
     case RETROK_F2: return JAVACALL_KEY_SOFT2;
     case RETROK_BACKSPACE: return JAVACALL_KEY_BACKSPACE;
+    /* Adjacent unshifted keys for keyboards without a numeric keypad. */
+    case RETROK_PERIOD:
     case RETROK_KP_MULTIPLY: return JAVACALL_KEY_ASTERISK;
+    case RETROK_SLASH:
     case RETROK_KP_DIVIDE: return JAVACALL_KEY_POUND;
     default: return (javacall_key) 0;
     }
@@ -227,6 +230,7 @@ void vkvm_input_poll_keyboard(vkvm_input *input,
         RETROK_UP, RETROK_DOWN, RETROK_LEFT, RETROK_RIGHT,
         RETROK_RETURN, RETROK_KP_ENTER, RETROK_F1, RETROK_F2,
         RETROK_BACKSPACE, RETROK_KP_MULTIPLY, RETROK_KP_DIVIDE,
+        RETROK_PERIOD, RETROK_SLASH,
         RETROK_0, RETROK_1, RETROK_2, RETROK_3, RETROK_4,
         RETROK_5, RETROK_6, RETROK_7, RETROK_8, RETROK_9,
         RETROK_KP0, RETROK_KP1, RETROK_KP2, RETROK_KP3, RETROK_KP4,
