@@ -5,7 +5,6 @@
 #define KEYBOARD_SOURCE 512u
 #define KEYBOARD_POLL_SOURCE 700u
 #define PAD_SOURCE      900u
-#define TARGET_NONE     0xffffu
 
 static const struct {
     unsigned id;
@@ -24,6 +23,32 @@ static const struct {
     { VKVM_PAD_L2,    JAVACALL_KEY_7 },
     { VKVM_PAD_R2,    JAVACALL_KEY_0 }
 };
+
+/* Start is a held modifier for the keys that have no spare physical button on
+ * Vita.  The base layer remains useful for ordinary MIDlets; the modifier layer
+ * follows the phone keypad's directional layout. */
+static javacall_key pad_key(unsigned id, int numeric_layer) {
+    if (!numeric_layer) {
+        unsigned i;
+        for (i = 0; i < sizeof(PAD_MAP) / sizeof(PAD_MAP[0]); i++) {
+            if (PAD_MAP[i].id == id) {
+                return PAD_MAP[i].key;
+            }
+        }
+        return (javacall_key) 0;
+    }
+
+    switch (id) {
+    case VKVM_PAD_UP:    return JAVACALL_KEY_8;
+    case VKVM_PAD_DOWN:  return JAVACALL_KEY_2;
+    case VKVM_PAD_LEFT:  return JAVACALL_KEY_4;
+    case VKVM_PAD_RIGHT: return JAVACALL_KEY_6;
+    case VKVM_PAD_B:     return JAVACALL_KEY_5;
+    case VKVM_PAD_L:     return JAVACALL_KEY_ASTERISK;
+    case VKVM_PAD_R:     return JAVACALL_KEY_POUND;
+    default:             return pad_key(id, 0);
+    }
+}
 
 static unsigned target_index(javacall_key key) {
     return (unsigned) ((int) key + 32);
@@ -65,6 +90,24 @@ static void source_event(vkvm_input *in, unsigned source, javacall_key key,
     in->source_target[source] = (unsigned short) target;
     if (in->target_refs[target]++ == 0 && in->emit) {
         in->emit(key, JAVACALL_KEYPRESSED, in->opaque);
+    }
+}
+
+static void source_state(vkvm_input *in, unsigned source, int down,
+                         javacall_key key) {
+    if (!down) {
+        if (in->source_down[source]) {
+            javacall_key old_key =
+                (javacall_key) ((int) in->source_target[source] - 32);
+            source_event(in, source, old_key, JAVACALL_KEYRELEASED);
+        }
+        return;
+    }
+    /* The modifier is sampled when the physical button goes down. Holding a
+     * direction while releasing Start must not create a spurious navigation
+     * event after a numeric key was entered. */
+    if (!in->source_down[source]) {
+        source_event(in, source, key, JAVACALL_KEYPRESSED);
     }
 }
 
@@ -206,22 +249,22 @@ void vkvm_input_poll(vkvm_input *input, vkvm_input_poll_fn poll,
                      vkvm_input_pad_state_fn state, void *opaque) {
     unsigned i;
     int combo = 0;
+    int numeric_layer;
     int down[VKVM_PAD_COUNT];
     if (poll) poll(opaque);
     if (!state) return;
     for (i = 0; i < VKVM_PAD_COUNT; i++) down[i] = state(i, opaque) ? 1 : 0;
     combo = down[VKVM_PAD_L] && down[VKVM_PAD_R] &&
             down[VKVM_PAD_START] && down[VKVM_PAD_SELECT];
+    numeric_layer = down[VKVM_PAD_START] && !combo;
     if (combo) {
         down[VKVM_PAD_L] = 0;
         down[VKVM_PAD_R] = 0;
     }
-    for (i = 0; i < sizeof(PAD_MAP) / sizeof(PAD_MAP[0]); i++) {
-        unsigned source = PAD_SOURCE + PAD_MAP[i].id;
-        if (down[PAD_MAP[i].id] != (int) input->source_down[source]) {
-            source_event(input, source, PAD_MAP[i].key,
-                         down[PAD_MAP[i].id] ? JAVACALL_KEYPRESSED
-                                             : JAVACALL_KEYRELEASED);
+    for (i = 0; i < VKVM_PAD_COUNT; i++) {
+        javacall_key key = pad_key(i, numeric_layer);
+        if (key != (javacall_key) 0) {
+            source_state(input, PAD_SOURCE + i, down[i], key);
         }
     }
 }

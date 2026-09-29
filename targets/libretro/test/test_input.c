@@ -110,6 +110,36 @@ int main(void) {
     assert(event_count == 4 && events[3].key == JAVACALL_KEY_1);
 
     clear_events();
+    pad_state[VKVM_PAD_START] = 1;
+    pad_state[VKVM_PAD_UP] = 1;
+    vkvm_input_poll(&input, NULL, state, NULL);
+    assert(event_count == 1 && events[0].key == JAVACALL_KEY_8);
+    pad_state[VKVM_PAD_UP] = 0;
+    pad_state[VKVM_PAD_B] = pad_state[VKVM_PAD_L] = pad_state[VKVM_PAD_R] = 1;
+    vkvm_input_poll(&input, NULL, state, NULL);
+    assert(event_count == 5 && events[1].key == JAVACALL_KEY_8 &&
+           events[1].type == JAVACALL_KEYRELEASED &&
+           events[2].key == JAVACALL_KEY_5 &&
+           events[3].key == JAVACALL_KEY_ASTERISK &&
+           events[4].key == JAVACALL_KEY_POUND);
+    pad_state[VKVM_PAD_B] = pad_state[VKVM_PAD_L] = pad_state[VKVM_PAD_R] = 0;
+    pad_state[VKVM_PAD_START] = 0;
+    vkvm_input_poll(&input, NULL, state, NULL);
+    assert(event_count == 8);
+
+    clear_events();
+    pad_state[VKVM_PAD_START] = pad_state[VKVM_PAD_UP] = 1;
+    vkvm_input_poll(&input, NULL, state, NULL);
+    assert(event_count == 1 && events[0].key == JAVACALL_KEY_8);
+    pad_state[VKVM_PAD_START] = 0;
+    vkvm_input_poll(&input, NULL, state, NULL);
+    assert(event_count == 1);
+    pad_state[VKVM_PAD_UP] = 0;
+    vkvm_input_poll(&input, NULL, state, NULL);
+    assert(event_count == 2 && events[1].key == JAVACALL_KEY_8 &&
+           events[1].type == JAVACALL_KEYRELEASED);
+
+    clear_events();
     pad_state[VKVM_PAD_L] = pad_state[VKVM_PAD_R] = 1;
     pad_state[VKVM_PAD_START] = pad_state[VKVM_PAD_SELECT] = 1;
     vkvm_input_poll(&input, NULL, state, NULL);
