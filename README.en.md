@@ -9,8 +9,6 @@ Built on Sun's phoneME (CLDC HI + MIDP), it connects the runtime to each device'
 
 ## What you can do
 
-Browse the [sample catalog](samples/README.md) for game, diagnostic, and Hello sources.
-
 - Run MIDlets (J2ME applications) on supported hardware.
 - Interact with a sample on Windows, or check startup and rendering with a Linux headless frontend.
 - Compile Java sources into MIDlets and develop applications for the hardware.
@@ -18,59 +16,50 @@ Browse the [sample catalog](samples/README.md) for game, diagnostic, and Hello s
 Compatibility depends on the device and the APIs an application uses.
 See [support status](docs/STATUS.md) for API coverage and verification results for each device.
 
-## Planned packages
+## Distribution
 
-Packages are published on [Releases](https://github.com/ohayoyogi/micromidp/releases).
-Whether a release is out yet, and the contents and limits of each package, are in the
-[distribution table](docs/DISTRIBUTION.md).
-The detailed guides are currently in Japanese.
-
-| What to try | Package | Shortest path | Guide |
-|---|---|---|---|
-| **Raspberry Pi Pico 2** (minimum) | `micromidp-<version>-pico2.zip` | Wire an ILI9341 display and seven buttons → hold BOOTSEL and plug in USB → copy `micromidp-pico2.uf2` to the drive that appears → PlanetJump starts | [Pico 2 setup](docs/SETUP-PICO2.md) |
-| **Raspberry Pi 4 / Pi 2** (32-bit RetroArch) | `micromidp-<version>-linux-sbc.tar.gz` | Extract → `./run.sh samples/planetjump.jar` | [Linux SBC](docs/LINUX-SBC.md) |
-| **Windows** (a look before buying parts) | `micromidp-<version>-windows-x86.zip` | Install the Visual C++ Redistributable (x86) → extract to a writable folder → double-click `micromidp.cmd` | [Windows guide](docs/WINDOWS.md) |
-| **ESP32-S3-Nano** (maximum) | Not distributed; build from source | With Docker, `scripts/package-release.sh esp32s3-nano` → write the `.bin` at 0x0 with esptool | [ESP32-S3-Nano setup](docs/SETUP-ESP32S3-NANO.md) |
+Published packages, when available, are listed on [Releases](https://github.com/ohayoyogi/micromidp/releases).
+The current package scope, exclusions, and verification evidence are in the
+[distribution guide](docs/DISTRIBUTION.md).
 
 The ESP32-S3 firmware combines this GPLv2 project with Apache License 2.0 ESP-IDF. Because
-those licenses are incompatible, the binary is not redistributed. Build it from source with
-`scripts/package-release.sh esp32s3-nano` to check the maximum configuration and its
-effective settings. The result is written to `out/verify/` and is not attached to a
-GitHub Release. See [release packaging](docs/RELEASE.md) for the licensing rationale and
-the boundary between release packages and verification artifacts.
+those licenses are incompatible, the binary is not redistributed. See [release packaging](docs/RELEASE.md)
+for the licensing rationale and the boundary between release packages and source builds.
 
-To replace the MIDlet in a newly prepared microcontroller package, see
+## Environments
+
+- [Pico 2 setup](docs/SETUP-PICO2.md): minimum wiring, build and flashing
+- [ESP32-S3-Nano setup](docs/SETUP-ESP32S3-NANO.md): maximum source build and flashing
+- [Other microcontrollers](docs/SETUP.md): board selection and setup
+- [Linux SBC](docs/LINUX-SBC.md): 32-bit RetroArch setup
+- [Windows guide](docs/WINDOWS.md): run without buying hardware
+- [Linux stack](docs/LINUX.md): build and verify the host stack
+- [PS Vita core](targets/libretro/README.md): build the libretro core
+- [Parts list](docs/PARTS.md): choose boards and peripherals
+
+## MIDlet development
+
+Use the [sample catalog](samples/README.md) for game, diagnostic, and Hello sources.
+[MIDlet development](docs/MIDLET-DEVELOPMENT.md) covers compilation, preverification and JAR creation.
+
+To replace a MIDlet in a prepared microcontroller package, see
 [custom image generation](docs/CUSTOM-IMAGE.md). It uses `uv` and a preverified JAR; it does
 not rebuild or flash firmware.
 
-## Build and run from source
-
-| Goal | Start here | Result |
-|---|---|---|
-| Display and interact with a sample on a PC | **[Windows guide](docs/WINDOWS.md)** | Hello MIDlet with key input |
-| Try it on a Raspberry Pi 4 / Pi 2 | **[Linux SBC](docs/LINUX-SBC.md)** | Core for 32-bit RetroArch and install steps; see [support status](docs/STATUS.md) for the verified scope |
-| Check startup and rendering on Linux | [Linux stack](docs/LINUX.md) → [test frontend](targets/libretro/README.md) | Headless execution, separate from interactive use |
-| Find out what to buy | **[Parts list](docs/PARTS.md)** | Parts per stage, substitutes, and what not to buy |
-| Run on a microcontroller | **[Choose and set up a board](docs/SETUP.md)** | Wiring, build and flashing |
-| Run on PS Vita | [Build the libretro core](targets/libretro/README.md) | VPK with the core integrated into RetroArch |
-| Write a MIDlet | [MIDlet development](docs/MIDLET-DEVELOPMENT.md) | Compile, preverify and package a JAR |
-
-How the packages are built is described in [building the packages](docs/RELEASE.md).
-Building the container also requires phoneME build outputs. Each guide lists its tools and CPU requirements.
-
-## Supported environments
+## Support status
 
 Execution, rendering, input, audio, and storage have different verification scopes on each target.
 See the [support status](docs/STATUS.md) for the current evidence.
 
 See the [feature matrix](docs/FEATURES.md) for constraints when combining screen sizes, audio and the application manager.
 
-## Learn more and contribute
+## Developer documentation
 
 - [Documentation index](docs/README.md): usage, specifications and developer references
 - [Build firmware](docs/BUILDING.md)
 - [Porting and adding targets](docs/PORTING.md)
 - [Checks for changes](CONTRIBUTING.md)
+- [Build packages](docs/RELEASE.md)
 
 ## License and acknowledgements
 
