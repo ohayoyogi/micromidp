@@ -10,12 +10,14 @@
  * It deliberately implements only the environment commands the core asks for, so an
  * unhandled one shows up as a warning rather than being silently accepted.
  *
- * usage: test_frontend <core.so> <system-dir> <content.jar> [frames] [loops]
+ * usage: test_frontend <core.so> <system-dir> <content.jar> [frames] [loops] [content2.jar]
  *
  * "loops" repeats load_game/run/unload_game inside one dlopen, which is what a frontend
  * does when the user closes content and opens something else. That path is worth
  * exercising separately: miniJVM keeps a process-global g_jvm, and MIDPath's exit runs
  * through System.exit, so a second VM in the same process is not obviously safe.
+ * With content2.jar, later loops load that second path and exercise a real content switch.
+ * VITAKVM_RESET_AT requests one retro_reset at that frame in every loop.
  */
 
 #include <dlfcn.h>
@@ -58,6 +60,7 @@ static struct key_press KEY_SCRIPT[MAX_SCRIPT];
 static size_t N_KEY_SCRIPT;
 static retro_keyboard_event_t keyboard_cb;
 static int g_frame;
+static int reset_at = -1;
 
 static int key_id(const char *name) {
     if (!strcmp(name, "up"))     { return RETRO_DEVICE_ID_JOYPAD_UP; }
@@ -556,15 +559,22 @@ int main(int argc, char **argv) {
     bool     (*retro_load_game)(const struct retro_game_info *);
     void     (*retro_unload_game)(void);
     void     (*retro_run)(void);
+    void     (*retro_reset)(void);
 #endif
 
     if (argc < 4) {
-        fprintf(stderr, "usage: %s <core.so> <system-dir> <content.jar> [frames]\n", argv[0]);
+        fprintf(stderr,
+                "usage: %s <core.so> <system-dir> <content.jar> [frames] [loops] "
+                "[content2.jar]\n", argv[0]);
         return 2;
     }
     g_system_dir = argv[2];
     frames = argc > 4 ? atoi(argv[4]) : 300;
     loops  = argc > 5 ? atoi(argv[5]) : 1;
+    {
+        const char *reset = getenv("VITAKVM_RESET_AT");
+        reset_at = reset ? atoi(reset) : -1;
+    }
 
 #ifdef VITAKVM_STATIC_CORE
     h = NULL;                   /* argv[1] is accepted and ignored; see above */
@@ -591,6 +601,7 @@ int main(int argc, char **argv) {
     SYM(retro_load_game);
     SYM(retro_unload_game);
     SYM(retro_run);
+    SYM(retro_reset);
 
     printf("[FE] retro_api_version = %u\n", retro_api_version());
 
@@ -612,6 +623,9 @@ int main(int argc, char **argv) {
     retro_init();
 
     for (loop = 0; loop < loops; loop++) {
+        const char *content = (loop > 0 && argc > 6) ? argv[6] : argv[3];
+        int reset_done = 0;
+
         if (loops > 1) {
             printf("[FE] ===== load #%d of %d =====\n", loop + 1, loops);
         }
@@ -642,12 +656,12 @@ int main(int argc, char **argv) {
         load_keyboard_script();
 
         memset(&game, 0, sizeof(game));
-        game.path = argv[3];
+        game.path = content;
         /* "-" means no content, the way a frontend that supports SET_SUPPORT_NO_GAME
          * starts a core with nothing selected. There is no other way to reach that path
          * from a command line, and it is the path the application manager runs on. */
         wav_open();
-        if (strcmp(argv[3], "-") == 0) {
+        if (strcmp(content, "-") == 0) {
             printf("[FE] retro_load_game(NULL)\n");
             if (!retro_load_game(NULL)) {
                 fprintf(stderr, "[FE] retro_load_game FAILED\n");
@@ -666,6 +680,11 @@ int main(int argc, char **argv) {
         for (i = 0; i < frames; i++) {
             struct timespec ts;
             g_frame = i;
+            if (!reset_done && reset_at >= 0 && i == reset_at) {
+                printf("[FE] retro_reset() at frame %d\n", i);
+                retro_reset();
+                reset_done = 1;
+            }
             drive_keyboard_script();
             retro_run();
             ts.tv_sec = 0;

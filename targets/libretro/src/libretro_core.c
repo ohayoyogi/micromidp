@@ -268,6 +268,14 @@ typedef enum {
 
 static CoreState state;
 static const char *state_message;   /* shown on the loading screen */
+/* A CoreState describes what the frontend should draw.  It does not by itself say
+ * whether phoneME still owns a live VM, because INSTALL is also used before its first
+ * retro_run and EXITED is entered only after the VM has already been finalized. */
+static int vm_active;
+static int vm_shutdown_requested;
+static char loaded_content_path[MAX_PATH_LEN];
+static int loaded_content_valid;
+static int loaded_content_manager;
 /*
  * A second and third line for the failure screen, and they are not decoration.
  *
@@ -630,7 +638,56 @@ static int start_session(int argc, char **argv) {
     }
     JVM_Initialize();
     javanotify_start_java_with_arbitrary_args(argc, argv);
+    vm_active = 1;
+    vm_shutdown_requested = 0;
     return 1;
+}
+
+/*
+ * Stop the current slave-mode VM from the libretro thread.
+ *
+ * JVM_Stop() cannot be called here: its stack transfer is valid only while the VM is
+ * executing native code.  javanotify_shutdown() is the platform API for this context; it
+ * queues the END event and wakes the VM, so a normal time slice can perform JVM_CleanUp
+ * and midpFinalize before another session is started.
+ */
+#define VM_SHUTDOWN_MAX_SLICES 120
+
+static int stop_vm_session(void) {
+    int i;
+
+    if (!vm_active) {
+        return 1;
+    }
+
+    /* The event queue may be finalized by the next slice.  Do not emit releases into it. */
+    vkvm_input_set_active(&core_input, 0);
+    if (!vm_shutdown_requested) {
+        javanotify_shutdown();
+        vm_shutdown_requested = 1;
+    }
+
+    for (i = 0; i < VM_SHUTDOWN_MAX_SLICES; i++) {
+        vkvm_timers_poll();
+        vkvm_media_poll();
+        vkvm_net_poll();
+        if (javanotify_vm_timeslice() == -2) {
+            vm_active = 0;
+            vm_shutdown_requested = 0;
+            vkvm_log_set_watch(NULL);
+            core_log(RETRO_LOG_INFO, "[micromidp] VM stopped after %d slices\n", i + 1);
+            return 1;
+        }
+    }
+
+    core_log(RETRO_LOG_ERROR,
+             "[micromidp] VM shutdown did not finish after %d slices\n",
+             VM_SHUTDOWN_MAX_SLICES);
+    /* A later unload/load attempt may retry the platform event if the queue was
+     * temporarily unavailable.  Keep vm_active set so it cannot be mistaken for a
+     * finalized VM in the meantime. */
+    vm_shutdown_requested = 0;
+    return 0;
 }
 
 /*
@@ -965,7 +1022,14 @@ void retro_init(void) {
 }
 
 void retro_deinit(void) {
+    stop_vm_session();
     vkvm_input_set_active(&core_input, 0);
+    vkvm_audio_synth_stop();
+    state = STATE_IDLE;
+    state_message = NULL;
+    loaded_content_valid = 0;
+    loaded_content_manager = 0;
+    loaded_content_path[0] = '\0';
 }
 
 unsigned retro_api_version(void) {
@@ -1168,7 +1232,25 @@ bool retro_load_game(const struct retro_game_info *info) {
     char config[MAX_PATH_LEN];
     char stem[128];
 
+    /* A frontend normally unloads first, but loading a second path directly is legal
+     * enough that it must not leave the first VM running underneath the new one. */
+    if (!stop_vm_session()) {
+        core_log(RETRO_LOG_ERROR,
+                 "[micromidp] refusing to load content while the previous VM is alive\n");
+        return false;
+    }
+    state = STATE_IDLE;
+    state_message = NULL;
     vkvm_input_set_active(&core_input, 0);
+    vkvm_audio_synth_stop();
+
+    loaded_content_valid = 1;
+    loaded_content_manager = (info == NULL || info->path == NULL);
+    if (loaded_content_manager) {
+        loaded_content_path[0] = '\0';
+    } else {
+        snprintf(loaded_content_path, sizeof(loaded_content_path), "%s", info->path);
+    }
 
     if (env_cb && env_cb(RETRO_ENVIRONMENT_GET_LOG_INTERFACE, &logging)) {
         log_cb = logging.log;
@@ -1537,14 +1619,18 @@ bool retro_load_game_special(unsigned type, const struct retro_game_info *info,
 }
 
 void retro_unload_game(void) {
-    /*
-     * There is no way to stop a MIDP session cleanly from outside, so this only stops
-     * driving it. That is enough for the frontend, and it is honest: see retro_reset.
-     */
+    if (!stop_vm_session()) {
+        core_log(RETRO_LOG_ERROR,
+                 "[micromidp] unload deferred because the VM is still alive\n");
+        return;
+    }
     state = STATE_IDLE;
     vkvm_input_set_active(&core_input, 0);
     state_message = NULL;
     vkvm_audio_synth_stop();
+    loaded_content_valid = 0;
+    loaded_content_manager = 0;
+    loaded_content_path[0] = '\0';
 }
 
 void retro_run(void) {
@@ -1615,6 +1701,8 @@ void retro_run(void) {
          */
         vkvm_net_poll();
         if (javanotify_vm_timeslice() == -2) {
+            vm_active = 0;
+            vm_shutdown_requested = 0;
             /*
              * The installer finishing is not the same as the install working: it exits
              * either way. _suites.dat is MIDP's index and only exists once a suite is
@@ -1712,6 +1800,8 @@ void retro_run(void) {
          */
         vkvm_net_poll();
         if (javanotify_vm_timeslice() == -2) {
+            vm_active = 0;
+            vm_shutdown_requested = 0;
             /*
              * Do NOT ask the frontend to shut down.
              *
@@ -1877,8 +1967,36 @@ void retro_run(void) {
 }
 
 void retro_reset(void) {
-    /* Nothing sensible to do: MIDP cannot restart a suite inside the same VM, and
-     * pretending otherwise would leave a half-torn-down VM running. */
+    struct retro_game_info game;
+    char path[MAX_PATH_LEN];
+    int manager;
+
+    if (!loaded_content_valid) {
+        return;
+    }
+
+    manager = loaded_content_manager;
+    snprintf(path, sizeof(path), "%s", loaded_content_path);
+    core_log(RETRO_LOG_INFO, "[micromidp] resetting %s\n",
+             manager ? "the application manager" : path);
+
+    if (!stop_vm_session()) {
+        core_log(RETRO_LOG_ERROR,
+                 "[micromidp] reset deferred because the previous VM is still alive\n");
+        return;
+    }
+
+    state = STATE_IDLE;
+    state_message = NULL;
+    vkvm_audio_synth_stop();
+
+    memset(&game, 0, sizeof(game));
+    game.path = path;
+    if (manager) {
+        (void) retro_load_game(NULL);
+    } else {
+        (void) retro_load_game(&game);
+    }
 }
 
 size_t retro_serialize_size(void)                    { return 0; }
