@@ -10,7 +10,6 @@ Built on Sun's phoneME (CLDC HI + MIDP), it connects the runtime to each device'
 ## What you can do
 
 - Run MIDlets (J2ME applications) on supported hardware.
-- Interact with a sample on Windows, or check startup and rendering with a Linux headless frontend.
 - Compile Java sources into MIDlets and develop applications for the hardware.
 
 Compatibility depends on the device and the APIs an application uses.
@@ -18,7 +17,7 @@ See [support status](docs/STATUS.md) for API coverage and verification results f
 
 ## Distribution
 
-Published packages, when available, are listed on [Releases](https://github.com/ohayoyogi/micromidp/releases).
+We publish packages on [Releases](https://github.com/ohayoyogi/micromidp/releases).
 The current package scope, exclusions, and verification evidence are in the
 [distribution guide](docs/DISTRIBUTION.md).
 
@@ -28,14 +27,30 @@ for the licensing rationale and the boundary between release packages and source
 
 ## Environments
 
-- [Pico 2 setup](docs/SETUP-PICO2.md): minimum wiring, build and flashing
-- [ESP32-S3-Nano setup](docs/SETUP-ESP32S3-NANO.md): maximum source build and flashing
-- [Other microcontrollers](docs/SETUP.md): board selection and setup
-- [Linux SBC](docs/LINUX-SBC.md): 32-bit RetroArch setup
-- [Windows guide](docs/WINDOWS.md): run without buying hardware
-- [Linux stack](docs/LINUX.md): build and verify the host stack
-- [PS Vita core](targets/libretro/README.md): build the libretro core
-- [Parts list](docs/PARTS.md): choose boards and peripherals
+### RP2350 and ESP32-S3
+
+The primary targets are boards based on RP2350 and ESP32-S3.
+See the board guides for wiring, building and flashing:
+
+- [Pico 2 setup](docs/SETUP-PICO2.md)
+- [ESP32-S3-Nano setup](docs/SETUP-ESP32S3-NANO.md)
+- [Other supported boards and wiring](docs/SETUP.md)
+
+See the [parts list](docs/PARTS.md) when choosing boards and peripherals.
+
+### PS Vita
+
+PS Vita is an experimental port to another device without a JVM.
+Application and feature support is limited.
+See the [PS Vita build guide](targets/libretro/README.md).
+
+### Development and verification hosts
+
+Linux and Win32 are host environments for developing and verifying the platform ports and MIDlets.
+
+- [Build and verify the Linux stack](docs/LINUX.md)
+- [Use RetroArch on a Linux SBC](docs/LINUX-SBC.md)
+- [Run applications and check input on Win32](docs/WINDOWS.md)
 
 ## MIDlet development
 
