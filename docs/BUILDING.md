@@ -3,7 +3,7 @@
 配布ゲームと診断用 JAR の選択、入力・画面・音声・RMS の期待結果は
 [診断 MIDlet の手順](DIAGNOSTICS.md)を参照してください。
 
-### 必要なもの
+## 必要なもの
 
 - JDK 8（MIDP のソースは `-source 1.3 -target 1.1` を要求し、これをコンパイルできるのは javac 8 まで）
 - uv（RP2350 の littlefs 生成と、マイコンの JAR 差し替え用素材の作成に使用）
@@ -24,7 +24,7 @@
 共通スタックの手順は [docs/LINUX.md](LINUX.md)、libretro 接続層は
 [targets/libretro/README.md](../targets/libretro/README.md)、確認範囲は [docs/STATUS.md](STATUS.md)。
 
-### ターゲットごとのツールチェーン
+## ターゲットごとのツールチェーン
 
 | ターゲット | 要るもの |
 |---|---|
@@ -33,22 +33,15 @@
 | PS Vita | VitaSDK（docker イメージ `vitasdk/vitasdk:2026.08-20260919`。公式・日付で固定） |
 | ESP32-S3 | ESP-IDF v5.3（docker イメージ `espressif/idf:release-v5.3`） |
 
-### ツリーを移動しても、手で消す必要はありません
+## ソースツリーを移動した後の再ビルド
 
-phoneME が生成する makefile には絶対パスが埋め込まれます。
-`root.make:332` が `$(JVMWorkSpace)` をそのまま書き出し、そのルールには前提条件が無いので、一度できたファイルは中身が無効になっても作り直されません。
+ツリーを移動または改名した場合は、対象の `scripts/build-phoneme-<ターゲット>.sh` を再実行してください。
+移動前の生成物は再ビルド時に作り直されます。
 
-移動・改名したあと古いビルドディレクトリを使うと、`tools.make: No such file or directory`
-で停止し、エラーは移動先ではなく移動元のパスを示します。
-そのため、ツリーを移動したことが原因だと分かりにくくなります。
+`midp/build/` は phoneME のビルド設定を含むソースです。
+生成物を削除するときも、このディレクトリは残してください。
 
-`scripts/lib/build-guard.sh` がビルドの署名にツリーのパスを含めるので、移動後の最初のビルドで自動的に作り直されます。
-手で消す必要はありません。
-
-`midp/build/` は消さないでください。
-名前に build と入っていますが、phoneME のソースです（生成物はその下の `output/` に出ます）。
-
-### 手順（RP2350 の例）
+## 手順（RP2350 の例）
 
 ```sh
 git clone https://github.com/ohayoyogi/micromidp.git
