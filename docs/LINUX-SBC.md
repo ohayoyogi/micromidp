@@ -56,8 +56,11 @@ cd micromidp-<version>-linux-sbc
 | `info/micromidp_libretro.info` | Core Info |
 | `system/micromidp/` | System の下 |
 
-入力割当は、方向キー、B＝決定、Y/X＝左右ソフトキー、A/L/R＝ゲーム用数字キーです。
-START と SELECT は RetroArch 自身のメニュー操作と衝突しないよう未割当です。
+ゲームパッドでは、方向キーが上下左右、B が決定、L / R が左右ソフトキー、A / Y / X / L2 / R2 が数字キー（`9` / `1` / `3` / `7` / `0`）です。
+START を押しながらの操作で、ほかの数字と `*` / `#` を入力できます。SELECT は割り当てていません。
+キーボードでは、矢印キー、Enter（決定）、F1 / F2（左右ソフトキー）、数字キーを使います。
+キーボードで操作するときは、RetroArch の Game Focus（既定の切り替えキーは Scroll Lock）を有効にします。
+割り当ての一覧は [libretro コアの入力](../targets/libretro/README.md#入力) にあります。
 
 ## ソースから配布物を作る
 
@@ -97,5 +100,7 @@ Pi 4 と Pi 2 を別々に確認します。片方の結果をもう片方の結
   音切れ、クラッシュを記録
 - 複数回の起動・終了で保存領域の衝突や破損がないことを確認
 
-セーブステートと `retro_reset` は未対応です。J2ME の RMS による通常のゲーム保存は別機能で、
+セーブステートは未対応です。
+RetroArch の Restart（`retro_reset`）では、アプリを終了して同じ保存先から起動し直します。
+J2ME の RMS による通常のゲーム保存は別機能で、
 RetroArch の save directory 以下に保持されます。
