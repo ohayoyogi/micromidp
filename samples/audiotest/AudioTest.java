@@ -96,6 +96,7 @@ public class AudioTest extends MIDlet implements Runnable, CommandListener {
             stopAndRestart();
             twentyPlayers();
             tones();
+            toneControlValidation();
             toneSequence();
         } catch (Throwable t) {
             screen.fail("!! " + t);
@@ -283,23 +284,91 @@ public class AudioTest extends MIDlet implements Runnable, CommandListener {
     /* -------------------------------------------------------------- helpers */
 
     private void toneSequence() {
-        screen.step("ToneControl sequence");
+        screen.step("ToneControl playback API / EOM");
         Player p = null;
         try {
             p = Manager.createPlayer(Manager.TONE_DEVICE_LOCATOR);
             p.realize();
             ToneControl control = (ToneControl)p.getControl("ToneControl");
             if (control == null) throw new Exception("no ToneControl");
-            control.setSequence(new byte[] {
-                ToneControl.VERSION, 1, ToneControl.TEMPO, 30,
-                60, 16, 64, 16, 67, 16
-            });
+            byte[] sequence = diagnosticToneSequence();
+            control.setSequence(sequence);
             Waiter w = new Waiter();
             p.addPlayerListener(w);
             p.prefetch();
+            try {
+                control.setSequence(sequence);
+                throw new Exception("setSequence accepted after prefetch");
+            } catch (IllegalStateException expected) {
+                screen.note("PREFETCHED setSequence rejected");
+            }
             p.start();
+            try {
+                control.setSequence(sequence);
+                throw new Exception("setSequence accepted while started");
+            } catch (IllegalStateException expected) {
+                screen.note("STARTED setSequence rejected");
+            }
             if (w.await(1, EOM_TIMEOUT)) screen.pass();
             else screen.fail("no tone END_OF_MEDIA");
+        } catch (Throwable t) { screen.fail(t.toString()); }
+        finally { if (p != null) p.close(); }
+    }
+
+    private byte[] diagnosticToneSequence() {
+        return new byte[] {
+            ToneControl.VERSION, 1,
+            ToneControl.TEMPO, 30,
+            ToneControl.RESOLUTION, 64,
+            ToneControl.BLOCK_START, 3,
+            ToneControl.SET_VOLUME, 60,
+            67, 4,
+            ToneControl.BLOCK_END, 3,
+            ToneControl.PLAY_BLOCK, 3,
+            ToneControl.REPEAT, 2, ToneControl.SILENCE, 2,
+            ToneControl.SET_VOLUME, 100,
+            72, 4
+        };
+    }
+
+    private void toneControlValidation() {
+        screen.step("ToneControl null / malformed input");
+        Player p = null;
+        try {
+            p = Manager.createPlayer(Manager.TONE_DEVICE_LOCATOR);
+            p.realize();
+            ToneControl control = (ToneControl)p.getControl("ToneControl");
+            if (control == null) throw new Exception("no ToneControl");
+
+            boolean nullRejected = false;
+            try {
+                control.setSequence(null);
+            } catch (IllegalArgumentException expected) {
+                nullRejected = true;
+            }
+            if (!nullRejected) throw new Exception("null sequence accepted");
+
+            boolean malformedRejected = false;
+            try {
+                control.setSequence(new byte[] {
+                    ToneControl.VERSION, 1,
+                    ToneControl.PLAY_BLOCK, 7
+                });
+            } catch (IllegalArgumentException expected) {
+                malformedRejected = true;
+            }
+            if (!malformedRejected) throw new Exception("undefined block accepted");
+
+            boolean truncatedRejected = false;
+            try {
+                control.setSequence(new byte[] {
+                    ToneControl.VERSION, 1, ToneControl.TEMPO
+                });
+            } catch (IllegalArgumentException expected) {
+                truncatedRejected = true;
+            }
+            if (!truncatedRejected) throw new Exception("truncated header accepted");
+            screen.pass("null, undefined block, truncated header rejected");
         } catch (Throwable t) { screen.fail(t.toString()); }
         finally { if (p != null) p.close(); }
     }

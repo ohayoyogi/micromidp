@@ -74,9 +74,12 @@ vkvm_synth *vkvm_synth_create(int rate_hz, int channels, int max_voices,
 int vkvm_synth_load_midi(vkvm_synth *s, const unsigned char *smf, size_t len);
 
 /*
- * An MMAPI tone sequence (javax.microedition.media.control.ToneControl): a version byte
- * followed by note/duration pairs. A separate entry point rather than a format sniff,
- * because the caller already knows which one it has -- MMAPI's content type said so.
+ * An MMAPI tone sequence (javax.microedition.media.control.ToneControl), including the
+ * version-1 tempo, resolution, volume, repeat, and block opcodes. The native loader checks
+ * the complete grammar before replacing the current clip. Block calls bind to the last
+ * complete definition before the call position and use a fixed stack sized from the clip capacity.
+ * A separate entry point rather than a format sniff, because the caller already knows which
+ * one it has -- MMAPI's content type said so.
  */
 int vkvm_synth_load_tone_seq(vkvm_synth *s, const unsigned char *seq, size_t len);
 

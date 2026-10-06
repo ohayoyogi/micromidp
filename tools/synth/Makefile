@@ -3,7 +3,7 @@
 SYNTH_DIR = ../../javacall/implementation/jsr135_mmapi
 CFLAGS   ?= -std=c99 -O2 -Wall -Wextra -I$(SYNTH_DIR)
 
-all: midi2wav synth-stress
+all: midi2wav synth-stress tonecontrol-test
 
 midi2wav: midi2wav.c $(SYNTH_DIR)/synth.c
 	$(CC) $(CFLAGS) -o $@ $^
@@ -11,6 +11,17 @@ midi2wav: midi2wav.c $(SYNTH_DIR)/synth.c
 # Two threads on one synth, which is the arrangement on the boards.
 synth-stress: synth-stress.c $(SYNTH_DIR)/synth.c
 	$(CC) $(CFLAGS) -o $@ $^ -lpthread
+
+tonecontrol-test: tonecontrol-test.c $(SYNTH_DIR)/synth.c
+	$(CC) $(CFLAGS) -o $@ $^
+
+test: tonecontrol-test
+	./tonecontrol-test
+
+sanitize: tonecontrol-test.c $(SYNTH_DIR)/synth.c
+	$(CC) -std=c99 -O1 -g -Wall -Wextra -fsanitize=address,undefined \
+	    -fno-omit-frame-pointer -I$(SYNTH_DIR) -o tonecontrol-test-sanitize $^
+	./tonecontrol-test-sanitize
 
 #
 # The race test only means something under a race detector, so this is the target that
@@ -35,5 +46,5 @@ tsan-shim/libtsan_preinit.o:
 	$(CC) -c -o $@ tsan-shim/preinit.c
 
 clean:
-	rm -rf midi2wav synth-stress synth-stress-tsan tsan-shim
-.PHONY: all clean tsan
+	rm -rf midi2wav synth-stress synth-stress-tsan tonecontrol-test tonecontrol-test-sanitize tsan-shim
+.PHONY: all clean tsan test sanitize
