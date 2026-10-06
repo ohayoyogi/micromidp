@@ -66,16 +66,16 @@ int main(int argc, char **argv) {
     if (s == NULL) { fprintf(stderr, "create failed\n"); return 1; }
 
     if (mode_scale) {
-        /* A chromatic octave from A4, one note a second, as a tone sequence. */
+        /* A chromatic octave from A4, half a second per note, as a tone sequence. */
         clip[0] = (unsigned char) -2; clip[1] = 1;
         clip[2] = (unsigned char) -3; clip[3] = 30;    /* TEMPO 30 -> 120bpm */
         clip[4] = (unsigned char) -4; clip[5] = 64;    /* RESOLUTION */
         clip_len = 6;
         for (i = 0; i <= 12; i++) {
             clip[clip_len++] = (unsigned char) (69 + i);
-            clip[clip_len++] = 32;                     /* half a quarter note */
+            clip[clip_len++] = 16;                     /* one quarter note = 500ms */
         }
-        seconds = 8;
+        seconds = 8; /* 13 notes take 6.5 seconds; leave a little tail. */
         if (vkvm_synth_load_tone_seq(s, clip, clip_len) != 0) {
             fprintf(stderr, "tone seq rejected\n"); return 1;
         }

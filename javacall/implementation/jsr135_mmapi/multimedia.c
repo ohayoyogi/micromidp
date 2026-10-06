@@ -134,6 +134,7 @@ typedef struct {
     int  muted;
     int  saved_volume;
     int  eom_pending;           /* set by poll() so it is posted exactly once */
+    int  tone_device;           /* device://tone is a sequence player, not playTone() */
     /*
      * NOT javacall_media_format_type. That type is a STRING -- the JAVACALL_MEDIA_FORMAT_*
      * constants are string literals -- so holding one and comparing it with == compares
@@ -412,11 +413,25 @@ javacall_result javacall_media_create(int appID,
                                       javacall_const_utf16_string uri,
                                       long uriLength,
                                       /*OUT*/javacall_handle *handle) {
-    (void) uri; (void) uriLength;
+    static const char tone_device_uri[] = "device://tone";
+    int i;
+
     if (handle == NULL) {
         return JAVACALL_INVALID_ARGUMENT;
     }
     *handle = player_alloc(appID, playerId);
+    if (*handle != NULL && uri != NULL && uriLength == 13) {
+        player *p = as_player(*handle);
+        int matches = 1;
+
+        for (i = 0; i < uriLength; i++) {
+            if (uri[i] != (unsigned char) tone_device_uri[i]) {
+                matches = 0;
+                break;
+            }
+        }
+        p->tone_device = matches;
+    }
     return (*handle != NULL) ? JAVACALL_OK : JAVACALL_FAIL;
 }
 
@@ -448,8 +463,18 @@ javacall_result javacall_media_get_format(javacall_handle handle,
 
 javacall_result javacall_media_get_player_controls(javacall_handle handle,
                               int /*OUT*/*controls) {
-    (void) handle;
-    (void) controls;
+    player *p = as_player(handle);
+
+    if (controls == NULL) {
+        return JAVACALL_INVALID_ARGUMENT;
+    }
+    *controls = 0;
+    if (p == NULL) {
+        return JAVACALL_INVALID_ARGUMENT;
+    }
+    if (p->tone_device || p->format == FMT_TONE) {
+        *controls |= JAVACALL_MEDIA_CTRL_TONE;
+    }
     return JAVACALL_OK;
 }
 

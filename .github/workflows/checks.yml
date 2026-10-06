@@ -1,7 +1,7 @@
 #
-# The checks that need no toolchain.
+# The checks that need no target SDK.
 #
-# Deliberately not a build: building this project needs JDK 8, a 32-bit code generator
+# Deliberately not a target build: building this project needs JDK 8, a 32-bit code generator
 # that runs on the host, and two vendor SDKs, and a CI that takes half an hour is a CI
 # nobody waits for. These take seconds and catch the two failures that actually recurred
 # -- a fix landing on one target and not the other, and a document naming a file that had
@@ -36,3 +36,13 @@ jobs:
         # Reports rather than fails: some asymmetry is correct and permanent. It is in the
         # log so that a pull request that widens the gap shows it.
         run: bash scripts/check-targets.sh
+
+  tonecontrol:
+    runs-on: ubuntu-latest
+    steps:
+      # This job uses only the runner's portable C compiler; it does not need a target SDK.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: ToneControl ホスト回帰テスト
+        run: make -C tools/synth test

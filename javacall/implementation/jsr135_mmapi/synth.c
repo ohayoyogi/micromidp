@@ -41,6 +41,7 @@
 #include "vkvm_synth.h"
 
 #include <string.h>
+#include <stdint.h>
 
 /*
  * How much clip storage every synth carries.
@@ -52,6 +53,9 @@
  */
 #ifndef VKVM_SYNTH_CLIP_BYTES
 #define VKVM_SYNTH_CLIP_BYTES 8192
+#endif
+#if VKVM_SYNTH_CLIP_BYTES > 65535
+#error "VKVM_SYNTH_CLIP_BYTES must fit the ToneControl cursor stack offsets"
 #endif
 
 /* Format 1 files put each instrument on its own track. Sixteen channels means there is no
@@ -73,6 +77,7 @@
 #define MODE_NONE 0
 #define MODE_SMF  1
 #define MODE_TONE 2
+#define TONE_STACK_MAX ((VKVM_SYNTH_CLIP_BYTES / 6u) + 1u)
 
 #define CMD_START  1
 #define CMD_STOP   2
@@ -98,6 +103,7 @@ typedef struct {
     unsigned char stage;
     unsigned char vel;          /* 0..127 */
     unsigned char percussive;   /* one-shot: decays on its own, ignores note-off */
+    unsigned char tone_voice;   /* owned by the ToneControl sequence */
     int           decay_step;   /* the decay applied once the attack finishes */
     int           gain;         /* Q8; 256 is unity. See the note on balance. */
     unsigned int  phase;        /* full 32-bit range is one cycle */
@@ -168,6 +174,16 @@ struct vkvm_synth {
     unsigned int tone_tempo;    /* MMAPI units: BPM / 4 */
     int          tone_vol;
     long         tone_left;     /* frames left in the current note or rest */
+    unsigned int tone_repeat_left;
+    unsigned char tone_repeat_note;
+    unsigned char tone_repeat_dur;
+    uint64_t     tone_time_rem;
+    unsigned short tone_depth;
+    unsigned short tone_ret[TONE_STACK_MAX];
+    unsigned char tone_def_summary[TONE_STACK_MAX]; /* bit7 timed; low7 final volume or 127 */
+    unsigned short tone_latest_def[128];
+    unsigned short tone_def_count;
+    unsigned char tone_main_timed;
 
     unsigned long clock;        /* voice ages */
     /*
@@ -390,7 +406,8 @@ static int perc_decay_ms(int note) {
     return 140;                 /* kick, snare, toms */
 }
 
-static void note_on(struct vkvm_synth *s, int chan, int note, int vel, long ttl) {
+static void note_on(struct vkvm_synth *s, int chan, int note, int vel, long ttl,
+                    int tone_voice) {
     voice *v;
     int attack_frames;
 
@@ -407,6 +424,7 @@ static void note_on(struct vkvm_synth *s, int chan, int note, int vel, long ttl)
     v->noise     = 0x1234567u ^ (unsigned int) (note * 2654435761u);
     v->age       = ++s->clock;
     v->ttl       = ttl;
+    v->tone_voice = (unsigned char) (tone_voice != 0);
     v->env       = 0;
     v->stage     = ST_ATTACK;
 
@@ -463,6 +481,16 @@ static void note_off(struct vkvm_synth *s, int chan, int note) {
             && v->stage != ST_RELEASE) {
             v->stage    = ST_RELEASE;
             v->env_step = -(65536 / release_frames);
+        }
+    }
+}
+
+static void tone_notes_off(struct vkvm_synth *s) {
+    int i;
+    for (i = 0; i < s->max_voices; i++) {
+        if (s->voices[i].active && s->voices[i].tone_voice) {
+            s->voices[i].active = 0;
+            s->voices[i].stage = ST_IDLE;
         }
     }
 }
@@ -571,14 +599,72 @@ int vkvm_synth_load_midi(vkvm_synth *s, const unsigned char *smf, size_t len) {
     return 0;
 }
 
+static int tone_is_note(int x) { return x == -1 || (x >= 0 && x <= 127); }
+
+static int tone_event_valid(const unsigned char *p, unsigned int len,
+                            unsigned int *pos, const unsigned char *defined) {
+    int a;
+    if (*pos >= len) return -1;
+    a = (signed char) p[(*pos)++];
+    if (a == -7) {
+        if (*pos >= len || p[*pos] > 127 || !defined[p[*pos]]) return -1;
+        *pos += 1;
+    } else if (a == -8) {
+        if (*pos >= len || p[*pos] > 100) return -1;
+        *pos += 1;
+    } else if (a == -9) {
+        if (*pos + 2 >= len || p[*pos] < 2 || p[*pos] > 127 ||
+            !tone_is_note((signed char) p[*pos + 1]) || p[*pos + 2] < 1 ||
+            p[*pos + 2] > 127) return -1;
+        *pos += 3;
+    } else if (tone_is_note(a)) {
+        if (*pos >= len || p[*pos] < 1 || p[*pos] > 127) return -1;
+        *pos += 1;
+    } else {
+        return -1;
+    }
+    return 0;
+}
+
+static int tone_validate(const unsigned char *p, unsigned int len,
+                         unsigned int *main_pos) {
+    unsigned char defined[128] = {0};
+    unsigned int pos = 2;
+    int a, id, count;
+    if (len < 3 || (signed char) p[0] != -2 || p[1] != 1) return -1;
+    if (pos + 1 < len && (signed char) p[pos] == -3) {
+        if (p[pos + 1] < 5 || p[pos + 1] > 127) return -1;
+        pos += 2;
+    }
+    if (pos + 1 < len && (signed char) p[pos] == -4) {
+        if (p[pos + 1] < 1 || p[pos + 1] > 127) return -1;
+        pos += 2;
+    }
+    while (pos < len && (signed char) p[pos] == -5) {
+        if (pos + 1 >= len || p[pos + 1] > 127) return -1;
+        id = p[pos + 1]; pos += 2; count = 0;
+        while (pos < len && (signed char) p[pos] != -6) {
+            if (tone_event_valid(p, len, &pos, defined) != 0) return -1;
+            count++;
+        }
+        if (pos + 1 >= len || p[pos + 1] != id || count == 0) return -1;
+        defined[id] = 1; pos += 2;
+    }
+    *main_pos = pos;
+    count = 0;
+    while (pos < len) {
+        a = (signed char) p[pos];
+        if (a == -3 || a == -4 || a == -5 || a == -6) return -1;
+        if (tone_event_valid(p, len, &pos, defined) != 0) return -1;
+        count++;
+    }
+    return count ? 0 : -1;
+}
+
 int vkvm_synth_load_tone_seq(vkvm_synth *s, const unsigned char *seq, size_t len) {
-    if (s == NULL || seq == NULL || len < 2 || len > VKVM_SYNTH_CLIP_BYTES) {
-        return -1;
-    }
-    /* ToneControl.VERSION is -2 and the only supported version is 1. */
-    if ((signed char) seq[0] != -2 || seq[1] != 1) {
-        return -1;
-    }
+    unsigned int main_pos;
+    if (s == NULL || seq == NULL || len > VKVM_SYNTH_CLIP_BYTES ||
+        tone_validate(seq, (unsigned int) len, &main_pos) != 0) return -1;
 
     __atomic_store_n(&s->mode, (unsigned char) MODE_NONE, __ATOMIC_RELAXED);
     __atomic_store_n(&s->clip_len, 0u, __ATOMIC_RELEASE);
@@ -653,6 +739,8 @@ int vkvm_synth_finished(const vkvm_synth *s) {
 
 /* ------------------------------------------------------------ audio core */
 
+static void tone_prepare_blocks(struct vkvm_synth *s, unsigned int clip_len);
+
 static void rewind_clip(struct vkvm_synth *s) {
     int i;
 
@@ -673,6 +761,20 @@ static void rewind_clip(struct vkvm_synth *s) {
     s->tone_tempo = 30;
     s->tone_vol   = 100;
     s->tone_left  = 0;
+    s->tone_repeat_left = 0;
+    s->tone_time_rem = 0;
+    s->tone_depth = 0;
+    if (s->mode == MODE_TONE) {
+        if (s->tone_pos + 1 < s->clip_len && (signed char) s->clip[s->tone_pos] == -3) {
+            s->tone_tempo = s->clip[s->tone_pos + 1];
+            s->tone_pos += 2;
+        }
+        if (s->tone_pos + 1 < s->clip_len && (signed char) s->clip[s->tone_pos] == -4) {
+            s->tone_res = s->clip[s->tone_pos + 1];
+            s->tone_pos += 2;
+        }
+        tone_prepare_blocks(s, s->clip_len);
+    }
 }
 
 /*
@@ -764,7 +866,7 @@ static void step_track(struct vkvm_synth *s, track *t, unsigned int clip_len) {
         case 0x90:
             if (d2 > 0) {
                 int vel = (d2 * s->chan_vol[chan]) / 100;
-                note_on(s, chan, d1, vel, -1);
+                note_on(s, chan, d1, vel, -1, 0);
             } else {
                 note_off(s, chan, d1);
             }
@@ -848,6 +950,68 @@ static void clip_ended(struct vkvm_synth *s, unsigned int clip_len) {
     }
 }
 
+/* Build summaries on the audio core after a rewind. Definitions are ordered, so a block
+ * can consult the summary of every block it is allowed to call without recursion. */
+static void tone_prepare_blocks(struct vkvm_synth *s, unsigned int clip_len) {
+    unsigned int p = 2, q;
+    int i;
+    memset(s->tone_def_summary, 0, sizeof(s->tone_def_summary));
+    memset(s->tone_latest_def, 0xff, sizeof(s->tone_latest_def));
+    s->tone_def_count = 0;
+    while (p + 1 < clip_len && ((signed char) s->clip[p] == -3 ||
+                                (signed char) s->clip[p] == -4)) p += 2;
+    while (p + 1 < clip_len && (signed char) s->clip[p] == -5) {
+        int id = s->clip[p + 1];
+        unsigned int def = s->tone_def_count;
+        unsigned char timed = 0, vol_set = 0, vol = 100;
+        p += 2; q = p;
+        while (q + 1 < clip_len && (signed char) s->clip[q] != -6) {
+            int a = (signed char) s->clip[q++];
+            if (a == -7) {
+                int called = s->clip[q++];
+                if (called < 128 && s->tone_latest_def[called] != 0xffffu) {
+                    unsigned int prior = s->tone_latest_def[called];
+                    timed |= (s->tone_def_summary[prior] & 0x80u) != 0;
+                    if ((s->tone_def_summary[prior] & 0x7fu) != 127u) {
+                        vol_set = 1; vol = s->tone_def_summary[prior] & 0x7fu;
+                    }
+                }
+            } else if (a == -8) {
+                vol = s->clip[q++]; vol_set = 1;
+            } else if (a == -9) {
+                q += 3; timed = 1;
+            } else {
+                q += 1; timed = 1;
+            }
+        }
+        if (def < TONE_STACK_MAX) {
+            s->tone_def_summary[def] = (unsigned char) (timed ? 0x80u : 0u);
+            s->tone_def_summary[def] |= (unsigned char) (vol_set ? vol : 127);
+            if (id < 128) s->tone_latest_def[id] = (unsigned short) def;
+            s->tone_def_count++;
+        }
+        p = q + 2;
+    }
+    s->tone_main_timed = 0;
+    for (i = (int) p; i + 1 < (int) clip_len; ) {
+        int a = (signed char) s->clip[i++];
+        if (a == -7) {
+            int id = s->clip[i++];
+            if (id < 128 && s->tone_latest_def[id] != 0xffffu) {
+                unsigned int def = s->tone_latest_def[id];
+                s->tone_main_timed |= (s->tone_def_summary[def] & 0x80u) != 0;
+            }
+        } else if (a == -8) {
+            i++;
+        } else if (a == -9) {
+            i += 3; s->tone_main_timed = 1;
+        } else {
+            i += 1; s->tone_main_timed = 1;
+        }
+    }
+    s->tone_pos = p;
+}
+
 /* Advance the SMF cursor by exactly the events due now. */
 static void smf_events_due(struct vkvm_synth *s, unsigned int clip_len) {
     int guard = 0;
@@ -882,72 +1046,115 @@ static void smf_events_due(struct vkvm_synth *s, unsigned int clip_len) {
 
 /* -------------------------------------------------------- tone sequences */
 
-/*
- * The next note or rest of an MMAPI tone sequence.
- *
- * The format is a flat byte stream of pairs with a few negative escapes. Blocks
- * (BLOCK_START / BLOCK_END / PLAY_BLOCK) are the one structural feature, and they are
- * skipped rather than played: implementing them means a call stack in the audio core, and
- * nothing observed in J2ME content uses them. A sequence that does will play its inline
- * notes and silently omit its blocks -- stated here because it is a real limitation and not
- * a bug to rediscover.
- */
+static int tone_find_block(const struct vkvm_synth *s, unsigned int before,
+                           int id, unsigned int *start, unsigned int *def_index) {
+    unsigned int p = 2, q;
+    unsigned int n = 0;
+    int found = 0;
+    while (p + 1 < before && ((signed char) s->clip[p] == -3 ||
+                              (signed char) s->clip[p] == -4)) p += 2;
+    while (p < before && p + 1 < before && (signed char) s->clip[p] == -5) {
+        int bid = s->clip[p + 1];
+        p += 2; q = p;
+        while (q + 1 < before && (signed char) s->clip[q] != -6) {
+            int a = (signed char) s->clip[q++];
+            if (a == -9) q += 3;
+            else if (a == -7 || a == -8 || a >= -1) q += 1;
+            else return 0;
+        }
+        if (q + 1 >= before || (signed char) s->clip[q] != -6) break;
+        if (bid == id) { *start = p; *def_index = n; found = 1; }
+        p = q + 2; n++;
+    }
+    return found;
+}
+
 static void tone_next(struct vkvm_synth *s, unsigned int clip_len) {
     for (;;) {
         signed char a, b;
-
+        unsigned int start, def = TONE_STACK_MAX;
+        if (s->tone_depth > 0 && (s->tone_pos >= clip_len ||
+                                  (signed char) s->clip[s->tone_pos] == -6)) {
+            s->tone_pos = s->tone_ret[--s->tone_depth];
+            continue;
+        }
+        if (s->tone_repeat_left > 0) {
+            a = (signed char) s->tone_repeat_note;
+            b = (signed char) s->tone_repeat_dur;
+            goto tone_event;
+        }
+        if (s->tone_pos >= clip_len) {
+            if (s->tone_depth == 0 && !s->tone_main_timed) {
+                if (s->loop_left < 0) {
+                    s->tone_left = 1;
+                    return;
+                }
+                s->playing = 0;
+                all_notes_off(s);
+                __atomic_store_n(&s->finished, 1, __ATOMIC_RELEASE);
+                return;
+            }
+            clip_ended(s, clip_len); return;
+        }
         if (s->tone_pos + 1 >= clip_len) {
-            clip_ended(s, clip_len);
-            return;
+            clip_ended(s, clip_len); return;
         }
         a = (signed char) s->clip[s->tone_pos];
-        b = (signed char) s->clip[s->tone_pos + 1];
-
-        if (a == -3) {                      /* TEMPO */
-            s->tone_tempo = (unsigned int) (b > 0 ? b : 30);
+        if (a == -7) {
+            int id;
+            if (s->tone_pos + 1 >= clip_len || s->tone_depth >= TONE_STACK_MAX) {
+                clip_ended(s, clip_len); return;
+            }
+            id = s->clip[s->tone_pos + 1];
+            if (!tone_find_block(s, s->tone_pos, id, &start, &def)) {
+                clip_ended(s, clip_len); return;
+            }
+            {
+                if (def < TONE_STACK_MAX && !(s->tone_def_summary[def] & 0x80u)) {
+                    if ((s->tone_def_summary[def] & 0x7fu) != 127u)
+                        s->tone_vol = s->tone_def_summary[def] & 0x7fu;
+                    s->tone_pos += 2;
+                    continue;
+                }
+            }
+            s->tone_ret[s->tone_depth] = (unsigned short) (s->tone_pos + 2);
+            s->tone_depth++;
+            s->tone_pos = start;
+            continue;
+        }
+        if (a == -3 || a == -4 || a == -8) {
+            if (s->tone_pos + 1 >= clip_len) { clip_ended(s, clip_len); return; }
+            b = (signed char) s->clip[s->tone_pos + 1];
+            if (a == -3) { s->tone_tempo = (unsigned int) b; s->tone_time_rem = 0; }
+            else if (a == -4) { s->tone_res = (unsigned int) b; s->tone_time_rem = 0; }
+            else s->tone_vol = b;
             s->tone_pos += 2;
             continue;
         }
-        if (a == -4) {                      /* RESOLUTION */
-            s->tone_res = (unsigned int) (b > 0 ? b : 64);
+        if (a == -9) {
+            if (s->tone_pos + 3 >= clip_len) { clip_ended(s, clip_len); return; }
+            s->tone_repeat_left = s->clip[s->tone_pos + 1];
+            s->tone_repeat_note = s->clip[s->tone_pos + 2];
+            s->tone_repeat_dur = s->clip[s->tone_pos + 3];
+            s->tone_pos += 4;
+            a = (signed char) s->tone_repeat_note;
+            b = (signed char) s->tone_repeat_dur;
+        } else {
+            if (s->tone_pos + 1 >= clip_len) { clip_ended(s, clip_len); return; }
+            b = (signed char) s->clip[s->tone_pos + 1];
             s->tone_pos += 2;
-            continue;
         }
-        if (a == -8) {                      /* SET_VOLUME */
-            s->tone_vol = (b < 0) ? 0 : (b > 100 ? 100 : b);
-            s->tone_pos += 2;
-            continue;
-        }
-        if (a == -5 || a == -6 || a == -7) { /* BLOCK_START / BLOCK_END / PLAY_BLOCK */
-            s->tone_pos += 2;
-            continue;
-        }
-        if (a == -9) {                      /* REPEAT: multiplies the following pair */
-            s->tone_pos += 2;
-            continue;
-        }
-
-        /*
-         * A note. Duration is in resolution units; one unit is a quarter note divided by
-         * the resolution, and MMAPI's tempo is quarter notes per minute divided by four.
-         */
+tone_event:
         {
-            unsigned int bpm  = s->tone_tempo * 4u;
-            unsigned int unit_us;
-            long frames;
-
-            if (bpm == 0)        { bpm = 120; }
-            if (s->tone_res == 0) { s->tone_res = 64; }
-            unit_us = (unsigned int) (60000000ull / ((unsigned long long) bpm * s->tone_res));
-            frames  = (long) (((long long) s->rate * unit_us * (b > 0 ? b : 1)) / 1000000);
-            if (frames < 1) {
-                frames = 1;
-            }
-            s->tone_pos += 2;
+            uint64_t den = (uint64_t) s->tone_res * s->tone_tempo;
+            uint64_t num = (uint64_t) s->rate * (unsigned int) b * 60u + s->tone_time_rem;
+            long frames = (long) (num / den);
+            s->tone_time_rem = num % den;
+            if (frames < 1) frames = 1;
+            tone_notes_off(s);
             s->tone_left = frames;
-            if (a >= 0) {
-                note_on(s, 0, a, (s->tone_vol * 127) / 100, frames);
-            }
+            if (a >= 0) note_on(s, 0, a, (s->tone_vol * 127) / 100, frames, 1);
+            if (s->tone_repeat_left > 0) s->tone_repeat_left--;
             return;
         }
     }
@@ -987,7 +1194,7 @@ static void drain(struct vkvm_synth *s) {
             if (frames < 1) { frames = 1; }
             if (vol < 0)    { vol = 0; }
             if (vol > 100)  { vol = 100; }
-            note_on(s, 0, c->a, (vol * 127) / 100, frames);
+            note_on(s, 0, c->a, (vol * 127) / 100, frames, 0);
             break;
         }
         default:
@@ -1167,6 +1374,9 @@ size_t vkvm_synth_render(vkvm_synth *s, short *out, size_t frames) {
                                 ? s->to_event_q16 - consumed : 0;
             } else if (mode == MODE_TONE) {
                 s->tone_left -= (long) n;
+                if (s->tone_left <= 0 && s->playing) {
+                    tone_next(s, clip_len);
+                }
             }
         }
     }

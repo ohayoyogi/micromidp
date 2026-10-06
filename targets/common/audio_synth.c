@@ -31,11 +31,13 @@
  *
  * That function is not a constant expression, and this must not be a malloc (rule 3), so
  * the size is written down and CHECKED at startup instead of being derived. Being wrong is
- * therefore a message at boot rather than a corruption: eight voices need 10,136 bytes
- * today, almost all of it the synthesiser's fixed 8KB clip buffer.
+ * therefore a message at boot rather than a corruption: the current eight-voice layout
+ * needs 14,576 bytes on a 64-bit host and 14,448 bytes on the 32-bit target build,
+ * including the fixed 8KB clip buffer and ToneControl call stack. The 15,360-byte
+ * reservation leaves startup headroom for alignment and layout changes.
  */
 #ifndef VKVM_SYNTH_ARENA_BYTES
-#define VKVM_SYNTH_ARENA_BYTES 11264
+#define VKVM_SYNTH_ARENA_BYTES 15360
 #endif
 
 /*

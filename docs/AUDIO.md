@@ -107,9 +107,9 @@ PSG（Programmable Sound Generator）方式の、固定小数点で動くソフ�
 - 演算精度: 固定小数点演算のみ（浮動小数点数は使わない）。Cortex-M33（ARM）と Xtensa LX7（ESP32-S3）の双方でビット完全一致する出力を生成します。
 - サンプリングレート: 既定 22,050 Hz、16-bit モノラル / ステレオ。
 - メモリ使用量:
-  - コードサイズ: 4,993 バイト（arm-none-eabi, `-O2 -mthumb` 実測）。
+  - コードサイズ: 4,993 バイト（旧実装の arm-none-eabi, `-O2 -mthumb` 実測値。ToneControl 対応後の再計測値ではない）。
   - BSS / DATA: 0 バイト。
-  - アリーナサイズ: 10,136 バイト（うち 8,192 バイトはクリップ保管用の固定枠 `VKVM_SYNTH_CLIP_BYTES`）。
+  - アリーナサイズ: 共通の静的予約は 15,360 バイト（従来の 11,264 バイトから 4,096 バイト増加）。ToneControl 対応後に `vkvm_synth_arena_size(8)` を実行した値は、64-bit ホストで 14,576 バイト、32-bit ターゲットビルドで 14,448 バイトである。いずれも 8,192 バイトのクリップ固定枠を含む。
 - 演奏時間: `vkvm_synth_duration_ms()` は `-1`（`Player.TIME_UNKNOWN`）を返します。SMF の総演奏時間を求めるには全トラックの走査が必要で、VM スライスの中で上限の無い遅延が生じるためです。
 
 ### ドラム・打楽器（MIDI チャンネル 10）のエンベロープ設計
@@ -130,7 +130,13 @@ MIDI のドラムトラックは note-on と note-off が隙間なく配置さ�
 | 規格 | 対応機能 | 非対応・拒否理由 |
 |---|---|---|
 | SMF (JSR-135) | format 0, format 1、ランニングステータス、テンポ変更メタイベント、CC7（Volume）、プログラムチェンジ、全音消音（All Notes Off） | format 2 / SMPTE 分解能: 使用するアプリを確認しておらず、パーサ単純化のためエラーとして拒否。<br>ピッチベンド / アフタータッチ: 未対応。 |
-| ToneControl | VERSION (-2)、TEMPO、RESOLUTION、SET_VOLUME、音符（ノート＋長さ）、休符 | BLOCK_START / BLOCK_END: 再帰スタックとメモリが必要で、使用する J2ME アプリが少ないため読み飛ばす。 |
+| ToneControl | VERSION (-2)、TEMPO、RESOLUTION、SET_VOLUME、音符（ノート＋長さ）、休符、REPEAT、BLOCK_START / BLOCK_END / PLAY_BLOCK | クリップ長 8,192 バイトまで。ブロックは呼び出し位置より前の最後の完全な定義に束縛し、クリップ容量から求めた固定長の呼び出しスタックで処理する。構文エラー、未定義ブロック、範囲外の値は読み込まない。 |
+
+ToneControl のテンポ修飾値 `t` は毎分 `4t` 拍、分解能 `r` は全音符を `r` 分割する。音符または休符の長さ `d` に対するフレーム数は `sample_rate × d × 60 / (r × t)` で求め、分数の余りを次のイベントへ持ち越す。ToneControl の再生は単音であり、休符または次の音符へ移るときに直前の ToneControl 音を停止する。`Manager.playTone()` の音は別管理のため、これらの切り替えでは停止しない。
+
+ネイティブ層は `device://tone` のプレイヤーと `audio/x-tone-seq` の入力を ToneControl 対応として広告する。前者は端末ロケータ、後者は入力列の先頭バージョンで判別し、Java 側が `ToneControl` を取得できる制御ビットを返す。
+
+ホスト回帰テストは `make -C tools/synth test` で実行し、ToneControl の構文、PCM の長さ、ブロック束縛、反復、無音制御列、再生状態を検査する。`make -C tools/synth sanitize` は AddressSanitizer と UndefinedBehaviorSanitizer による同じ検査である。これらはコンパイラ上の API・PCM 検査であり、実機の音響出力やスピーカー接続を保証しない。
 
 ---
 
@@ -188,7 +194,7 @@ phoneME 同梱の標準 media サブシステム（`midp/src/media/reference/`�
 | RP2350 (Pico 2) | テキスト領域（ROM） | 1,365,824 B | 1,524,992 B | +155 KB (+159,168 B) |
 | RP2350 (Pico 2) | BSS 領域（RAM） | 88,844 B | 114,524 B | +25 KB (+25,680 B) |
 
-※ 静的 RAM の追加要求量（約 44 KB）: JSR-135 BSS（25 KB）＋ シンセアリーナ（11 KB）＋ DMA バッファ（4 KB）＋ Core 1 スタック（4 KB）。
+※ 旧測定に基づく静的 RAM の追加要求量（約 44 KB）: JSR-135 BSS（25 KB）＋ シンセアリーナ（11 KB）＋ DMA バッファ（4 KB）＋ Core 1 スタック（4 KB）。ToneControl 対応後の予約アリーナは 15,360 バイトであり、この旧集計を更新したものではない。
 
 ### フラッシュ配置境界（`VKVM_FS_OFFSET_KB`）の制約
 
