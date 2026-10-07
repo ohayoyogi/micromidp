@@ -720,6 +720,17 @@ void vkvm_synth_set_volume(vkvm_synth *s, int level) {
  * place in this synth that does unbounded work on the VM core, and MMAPI is explicitly
  * allowed not to know (Player.TIME_UNKNOWN), so it does not know.
  */
+int vkvm_synth_load_smaf(vkvm_synth *s, const unsigned char *mmf, size_t len) {
+    (void) s;
+    (void) mmf;
+    (void) len;
+    return -1;
+}
+
+int vkvm_synth_supports_smaf(void) {
+    return 0;
+}
+
 long vkvm_synth_duration_ms(const vkvm_synth *s) {
     (void) s;
     return -1;

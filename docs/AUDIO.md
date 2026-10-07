@@ -163,6 +163,34 @@ RP2350 には I2S ペリフェラルが無いため、PIO でクロックとデ�
 
 Core 1 の無い環境では、`vkvm_core1_start()` が `-1` を返し、単一スレッドで動きます。フロントエンドの描画ループ（`retro_run()`）の周期で `vkvm_audio_pump()` を呼び、PCM データを同期的に取り出します。
 
+実際の出力先（ALSA、PulseAudio、ファイルへの録音など）はフロントエンドが選びます。
+RetroArch では `audio_driver` と `audio_device` の設定で選びます。
+`targets/libretro/linux-sbc/run.sh` は RetroArch を起動するだけなので、同じ設定に従います。
+検証用フロントエンド `test_frontend_pme` は、環境変数 `VITAKVM_WAV=<パス>` を指定すると、コアが出した音声を WAV ファイルに書き出します。
+標本化周波数は make の `AUDIO_RATE`（`44100` または `48000`、既定は `44100`）で選び、コアはこの値をフロントエンドへ報告します。
+単体実行ファイル `runMidlet` には Layer 3 の実装が無いため、音は出ません。
+
+### シンセの選択（`VKVM_SYNTH`）
+
+Layer 2 の実装は 2 つあり、libretro コアの make で選びます。
+
+| `VKVM_SYNTH` | 実装 | 内容 |
+|---|---|---|
+| `psg`（既定） | `javacall/implementation/jsr135_mmapi/synth.c` | 3 節の PSG 音源 |
+| `mss` | `targets/common/synth_mss.c` と micro-smaf-synth | FM 音源（MIT、別リポジトリ） |
+
+```sh
+make -C targets/libretro frontend VKVM_SYNTH=mss MSS_DIR=/path/to/micro-smaf-synth
+```
+
+`MSS_DIR` には micro-smaf-synth のチェックアウトを指定します。make は `$(MSS_DIR)/mss.mk` を読み、エンジンのソースをこのコアと一緒にビルドします。
+phoneME のスタックは再ビルドしません。`synth_mss.o` が `vkvm_synth.h` の関数をすべて定義し、`libjavacall.a` より先にリンクされるため、`synth.o` はリンクされません。
+`mss` は現在 `platform=unix` だけで選べます。
+`mss` では SMAF（`.mmf`、先頭が `MMMD`）も再生できます。MMAPI は `application/vnd.smaf`、`audio/mmf`、`audio/x-smaf` を受け付け、先頭バイトでも判別します。`psg` は SMAF を持たないので、これらのコンテンツタイプを宣言せず、`Manager.createPlayer` は `MediaException` を投げます。
+Linux 構成のメディアプールは 256 KiB です（`VKVM_MEDIA_POOL_BYTES`）。PCM を含む `.mmf` は 16 KiB の既定値を超えることがあります。
+`samples/audiotest/demo.mmf` を置いてビルドすると、AudioTest が SMAF の再生を確かめます（このファイルは追跡しません）。
+`render` を別のコアから呼ぶボードでは、再生中の読み込みを避ける受け渡しが micro-smaf-synth 側に必要で、これはまだありません。
+
 ---
 
 ## 5. phoneME / MMAPI 統合仕様と注意点

@@ -108,10 +108,47 @@ AR := $(PREFIX)ar
 # ABI flags and include paths remain mandatory even with caller-supplied CFLAGS.
 override CFLAGS += -std=gnu99 -Wall -Wno-unused-function $(EXTRA_CFLAGS)
 #
-# 44100 rather than the 22050 the boards use: retro_get_system_av_info reports 44100 to the
-# frontend, and the synthesiser has no resampler, so the two have to be the same number.
+# 44100 rather than the 22050 the boards use: retro_get_system_av_info reports this rate to
+# the frontend, and the synthesiser has no resampler, so the two have to be the same number.
+# libretro_core.c derives both from VKVM_AUDIO_RATE. It must divide by the 60 Hz frame rate.
 #
-override CPPFLAGS += -DVKVM_AUDIO_RATE=44100
+AUDIO_RATE ?= 44100
+ifneq ($(filter-out 44100 48000,$(AUDIO_RATE)),)
+  $(error AUDIO_RATE must be 44100 or 48000)
+endif
+override CPPFLAGS += -DVKVM_AUDIO_RATE=$(AUDIO_RATE)
+
+#
+# microMIDP: the synthesiser behind vkvm_synth.h.
+#   psg  jsr135_mmapi/synth.c, already inside libjavacall.a (the default)
+#   mss  micro-smaf-synth from MSS_DIR, through targets/common/synth_mss.c
+# Only this build changes; the phoneME stack is the same for both. See synth_mss.c for
+# why the two cannot both end up in the link.
+#
+VKVM_SYNTH ?= psg
+MSS_OBJS :=
+ifeq ($(VKVM_SYNTH),mss)
+  ifneq ($(platform),unix)
+    $(error VKVM_SYNTH=mss is wired for platform=unix only)
+  endif
+  MSS_DIR ?= $(ROOT)/third_party/micro-smaf-synth
+  ifeq ($(wildcard $(MSS_DIR)/mss.mk),)
+    $(error VKVM_SYNTH=mss needs MSS_DIR pointing at a micro-smaf-synth checkout (no $(MSS_DIR)/mss.mk))
+  endif
+  include $(MSS_DIR)/mss.mk
+  # Sixteen FM voices is the engine's design point. The arena holds the patches and the
+  # compiled clip, about 8 bytes per MIDI event; 256 KiB is far beyond what the media pool
+  # in multimedia.c can hand over.
+  VKVM_SYNTH_VOICES ?= 16
+  VKVM_SYNTH_ARENA_BYTES ?= 262144
+  override CPPFLAGS += -DVKVM_SYNTH_MSS=1 -DVKVM_SYNTH_VOICES=$(VKVM_SYNTH_VOICES) \
+      -DVKVM_SYNTH_ARENA_BYTES=$(VKVM_SYNTH_ARENA_BYTES) -I$(MSS_INCLUDE_DIR)
+  HEADERS_MSS := $(MSS_INCLUDE_DIR)/mss/mss.h
+  MSS_OBJS := $(OBJ_DIR)/common/synth_mss.o \
+      $(patsubst %.c,$(OBJ_DIR)/mss/%.o,$(notdir $(MSS_SOURCES)))
+else ifneq ($(VKVM_SYNTH),psg)
+  $(error VKVM_SYNTH must be psg or mss)
+endif
 override CPPFLAGS += -Iinclude -I$(ROOT)/targets/common/include \
     -I$(ROOT)/javacall/implementation/jsr135_mmapi \
     -I$(JAVACALL) -I$(JC_OUT)/inc \
@@ -124,9 +161,9 @@ override CPPFLAGS += -Iinclude -I$(ROOT)/targets/common/include \
     -I$(PHONEME)/pcsl/string/utf16 -I$(PCSL_OUT)/inc \
     -I$(MIDP_OUT)/generated -I$(CLDC_DIST)/include
 
-OBJS := $(OBJ_DIR)/libretro_core.o $(OBJ_DIR)/libretro_input.o $(OBJ_DIR)/keypad.o $(OBJ_DIR)/audio.o $(OBJ_DIR)/common/audio_synth.o $(OBJ_DIR)/common/vkvm_ams.o $(VITA_SRC:%.c=$(OBJ_DIR)/%.o)
+OBJS := $(OBJ_DIR)/libretro_core.o $(OBJ_DIR)/libretro_input.o $(OBJ_DIR)/keypad.o $(OBJ_DIR)/audio.o $(OBJ_DIR)/common/audio_synth.o $(OBJ_DIR)/common/vkvm_ams.o $(VITA_SRC:%.c=$(OBJ_DIR)/%.o) $(MSS_OBJS)
 HEADERS := $(wildcard include/*.h src/*.h $(ROOT)/targets/common/include/*.h $(JAVACALL)/*.h) \
-    $(CLDC_DIST)/include/jvmconfig.h
+    $(CLDC_DIST)/include/jvmconfig.h $(HEADERS_MSS)
 FLAGS_STAMP := $(OBJ_DIR)/.flags
 
 # Make does not track compiler options. Update the stamp only when they change.
@@ -146,6 +183,12 @@ $(OBJ_DIR)/vita/%.o: vita/%.c $(FLAGS_STAMP) $(HEADERS)
 $(OBJ_DIR)/common/%.o: $(ROOT)/targets/common/%.c $(FLAGS_STAMP) $(HEADERS)
 	@mkdir -p $(dir $@)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ $<
+
+# The engine is C11 (stdatomic), and its own warnings are its own business; only the
+# ABI and optimisation flags are carried over from this build.
+$(OBJ_DIR)/mss/%.o: $(MSS_DIR)/src/%.c $(FLAGS_STAMP)
+	@mkdir -p $(dir $@)
+	$(CC) -I$(MSS_INCLUDE_DIR) $(filter-out -std=% -W%,$(CFLAGS)) $(MSS_CFLAGS) -c -o $@ $<
 
 # --start-group resolves the MIDP <-> VM <-> javacall circular references.
 STACK_LIBS := $(MIDP_OUT)/bin/$(MIDP_CPU)/libjvm.a $(JC_OUT)/lib/libjavacall.a \
@@ -236,6 +279,9 @@ $(TARGET): $(OBJS)
 	# carries no build time or uid. It is a no-op where ar already defaults to
 	# deterministic (this host does) and it is not a no-op everywhere -- a native build
 	# on an SBC uses that distribution's binutils, not this one's.
+	# microMIDP: removed first, because "ar r" only adds and replaces. A psg build after an
+	# mss build would otherwise keep synth_mss.o in the archive and link it.
+	rm -f $@
 	$(AR) rcsD $@ $(OBJS)
 	@echo "built $@"
 endif
@@ -274,6 +320,7 @@ endif
 print-config:
 	@printf '%s\n' 'platform=$(platform)' 'PREFIX=$(PREFIX)' 'OBJ_DIR=$(OBJ_DIR)' \
 	    'TARGET=$(TARGET)' 'MIDP_OUT=$(MIDP_OUT)' 'CLDC_DIST=$(CLDC_DIST)' \
+	    'VKVM_SYNTH=$(VKVM_SYNTH)' 'AUDIO_RATE=$(AUDIO_RATE)' \
 	    'CFLAGS=$(CFLAGS)' 'LDFLAGS=$(LDFLAGS)'
 
 input-test:

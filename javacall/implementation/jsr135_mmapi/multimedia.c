@@ -76,7 +76,15 @@ static javacall_media_caps null_caps[] = {
     { NULL, NULL, 0, 0 }
 };
 
-static const javacall_media_configuration null_config = {
+/* The same, plus SMAF, for a synthesiser that can play it (vkvm_synth_supports_smaf). */
+static javacall_media_caps smaf_caps[] = {
+    { JAVACALL_MEDIA_FORMAT_TONE, "audio/x-tone-seq", JAVACALL_MEDIA_MEMORY_PROTOCOL, 0 },
+    { JAVACALL_MEDIA_FORMAT_MIDI, "audio/midi",       JAVACALL_MEDIA_MEMORY_PROTOCOL, 0 },
+    { "SMAF", "application/vnd.smaf audio/mmf audio/x-smaf", JAVACALL_MEDIA_MEMORY_PROTOCOL, 0 },
+    { NULL, NULL, 0, 0 }
+};
+
+static javacall_media_configuration null_config = {
     /*
      * No mixing. There is one synthesiser, so two clips at once is not something this can
      * do, and saying so lets MIDP stop the first player rather than leaving both believing
@@ -148,6 +156,7 @@ typedef struct {
 #define FMT_UNKNOWN 0
 #define FMT_MIDI    1
 #define FMT_TONE    2
+#define FMT_SMAF    3
 
 static player players[MAX_PLAYERS];
 
@@ -301,6 +310,9 @@ static int sniff(const unsigned char *b, long n) {
     if (n >= 4 && memcmp(b, "MThd", 4) == 0) {
         return FMT_MIDI;
     }
+    if (n >= 4 && memcmp(b, "MMMD", 4) == 0) {
+        return FMT_SMAF;
+    }
     if (n >= 2 && (signed char) b[0] == -2) {
         return FMT_TONE;
     }
@@ -324,6 +336,10 @@ static int make_current(player *p) {
         }
     } else if (p->format == FMT_TONE) {
         if (vkvm_synth_load_tone_seq(synth, bytes, (size_t) p->buf_fill) != 0) {
+            return 0;
+        }
+    } else if (p->format == FMT_SMAF) {
+        if (vkvm_synth_load_smaf(synth, bytes, (size_t) p->buf_fill) != 0) {
             return 0;
         }
     } else {
@@ -404,6 +420,7 @@ javacall_result javacall_media_get_configuration(
     if (configuration == NULL) {
         return JAVACALL_INVALID_ARGUMENT;
     }
+    null_config.mediaCaps = vkvm_synth_supports_smaf() ? smaf_caps : null_caps;
     *configuration = &null_config;
     return JAVACALL_OK;
 }
@@ -456,6 +473,7 @@ javacall_result javacall_media_get_format(javacall_handle handle,
         *format = JAVACALL_MEDIA_FORMAT_UNKNOWN;
     } else {
         *format = (p->format == FMT_MIDI) ? JAVACALL_MEDIA_FORMAT_MIDI
+                : (p->format == FMT_SMAF) ? "SMAF"
                                           : JAVACALL_MEDIA_FORMAT_TONE;
     }
     return JAVACALL_OK;
@@ -788,9 +806,14 @@ javacall_result javacall_media_set_time(javacall_handle handle, /*INOUT*/long *m
 }
 
 javacall_result javacall_media_get_duration(javacall_handle handle, /*OUT*/long *ms) {
-    (void) handle;
-    /* -1 is MMAPI's "unknown", which is the truth here. */
-    if (ms != NULL) { *ms = -1; }
+    player *p = as_player(handle);
+
+    /* -1 is MMAPI's "unknown": the answer whenever the synthesiser does not hold this clip
+     * or cannot tell its length (the PSG synthesiser answers -1 itself). */
+    if (ms != NULL) {
+        *ms = (synth != NULL && p != NULL && synth_owner == p)
+            ? vkvm_synth_duration_ms(synth) : -1;
+    }
     return JAVACALL_OK;
 }
 

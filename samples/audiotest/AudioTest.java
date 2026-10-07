@@ -28,6 +28,7 @@ import javax.microedition.lcdui.Displayable;
 import javax.microedition.lcdui.Font;
 import javax.microedition.lcdui.Graphics;
 import javax.microedition.media.Manager;
+import javax.microedition.media.MediaException;
 import javax.microedition.media.Player;
 import javax.microedition.media.PlayerListener;
 import javax.microedition.media.control.ToneControl;
@@ -98,6 +99,7 @@ public class AudioTest extends MIDlet implements Runnable, CommandListener {
             tones();
             toneControlValidation();
             toneSequence();
+            smaf();
         } catch (Throwable t) {
             screen.fail("!! " + t);
         }
@@ -282,6 +284,52 @@ public class AudioTest extends MIDlet implements Runnable, CommandListener {
     }
 
     /* -------------------------------------------------------------- helpers */
+
+    /*
+     * SMAF playback, only when the jar carries a /demo.mmf (none is tracked: the file is
+     * whatever the person running the test drops into samples/audiotest/). A synthesiser
+     * that cannot play SMAF refuses the content type, which counts as a pass here: the
+     * check is that a SMAF Player either plays to the end or says plainly that it cannot.
+     */
+    private void smaf() {
+        screen.step("SMAF (.mmf)");
+        try {
+            if (getClass().getResourceAsStream("/demo.mmf") == null) {
+                screen.pass("skipped, no /demo.mmf in the jar");
+                return;
+            }
+            Player p;
+
+            try {
+                p = Manager.createPlayer(getClass().getResourceAsStream("/demo.mmf"), "audio/mmf");
+            } catch (MediaException e) {
+                screen.pass("not supported by this synthesiser");
+                return;
+            }
+            Waiter w = new Waiter();
+
+            p.addPlayerListener(w);
+            p.realize();
+            p.prefetch();
+            long d = p.getDuration();
+            if (d <= 0) {
+                throw new Exception("duration " + d);
+            }
+            long t0 = System.currentTimeMillis();
+            p.start();
+            boolean got = w.await(1, EOM_TIMEOUT);
+            long dt = System.currentTimeMillis() - t0;
+
+            p.close();
+            if (got) {
+                screen.pass("duration " + d + "us, " + dt + "ms");
+            } else {
+                screen.fail("no END_OF_MEDIA in " + EOM_TIMEOUT + "ms");
+            }
+        } catch (Throwable t) {
+            screen.fail(t.toString());
+        }
+    }
 
     private void toneSequence() {
         screen.step("ToneControl playback API / EOM");

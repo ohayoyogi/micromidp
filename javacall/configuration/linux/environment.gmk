@@ -158,6 +158,9 @@ SPECIFIC_DEFINITIONS += -DUSE_PROPERTIES_FROM_FS
 #
 SPECIFIC_DEFINITIONS += -DVKVM_MMAPI_EVENTS=1
 
+# A Linux host has the RAM for clips with embedded PCM; the 16KB default is sized for a board.
+SPECIFIC_DEFINITIONS += -DVKVM_MEDIA_POOL_BYTES=262144
+
 endif
 
 CONFIGURATION_PROPERTIES_FILE = properties.xml
