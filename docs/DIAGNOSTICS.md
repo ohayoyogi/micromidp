@@ -71,6 +71,64 @@ JDK8=/path/to/jdk8 VKVM_CONTENT_INCLUDE="text.jar size.jar rms.jar audiotest.jar
 単体起動用に選びます。イメージ容量を確認し、RMS の再起動試験中は再書き込みしないでください。
 libretro のヘッドレス実行だけでは、実物のキーやスピーカーの合否は判定できません。
 
+### libretro の新規インストール比較
+
+任意の診断アプリを新規インストールして起動する比較には、
+[`scripts/run-libretro-smoke.py`](../scripts/run-libretro-smoke.py) を使います。
+Python 標準ライブラリだけで動作するため、Linux、Windows、macOS のいずれでも
+`uv run --no-project python`（または同じ Python 3 実行環境）から呼び出せます。
+RetroArch 本体、同じ ABI の core、アプリ JAR、システムテンプレートを指定し、毎回存在しない
+保存領域を `--case-dir` に指定します。テンプレートにインストール済み suite やユーザーデータを
+含めません。標準の `samples/size` を対象にする場合は、`out/size.jar` と
+`--expect-log '[SIZE] mode='` を指定できます。
+
+例えば Linux では、次のように新しい case directory を指定します。
+
+`/path/to/system` は配布物の `system/`（中に `micromidp/` があるディレクトリ）へ置き換えます。
+
+```sh
+uv run --no-project python scripts/run-libretro-smoke.py \
+  --retroarch /opt/retroarch --core build/libretro/i386-pic/micromidp_libretro.so \
+  --system-template /path/to/system --jar out/size.jar \
+  --case-dir "$PWD/build/size-linux-$(date +%s)" --seconds 10 \
+  --expect-log '[SIZE] mode='
+```
+
+`--expect-log` と `--fail-log` は必要な回数だけ指定できるリテラル文字列です。
+前者が一つでも欠ければ `INCONCLUSIVE`、後者が妥当な実時間観測中に見つかれば `FAIL` になります。
+指定しなければ、インストール完了、`BOOT`、正の suite index、入力 JAR と一致する保存 JAR、
+最終 PNG、妥当な観測時間だけを確認します。アプリ固有の合否や停止原因を、この runner の
+既定値から推測しません。独自の core 設定が必要な場合は `--core-options path/to/options.cfg`
+を指定します。ファイルは private case へコピーして使い、元ファイルは変更しません。
+
+この検査はフレーム数や RetroArch の Runtime 表示を経過時間として扱いません。起動前に、実時間を測れる
+設定（`vrr_runloop_enable = "true"`、`fastforward_ratio = "1.0"`、null ドライバ、同期設定）を検査し、
+設定が欠落・変更されていれば子プロセスを起動せず、`result.json` に `INCONCLUSIVE`、
+`test_validity = INVALID`、`application_result = NOT_EVALUATED`、終了コード 2 を記録します。子プロセスの
+開始直前から終了後まで `time.monotonic()` で実時間を測り、設定秒数の 80% に満たない終了は
+観測を無効とします。外側の期限で終了させた場合も同じ扱いです。終了コード 0 や成功らしい画面だけでも合格にはなりません。インストール完了、BOOT、
+正の suite index、`_suites.dat`、入力 JAR と一致する `00000002.jar`、最終 PNG を同時に確認します。外側の期限を
+超えた場合、または証跡が足りない場合も `INCONCLUSIVE` として記録し、VM のハングとは断定しません。
+結果は case の `result.json` とログに残ります。OS 間の差を主張する前に、これらの証跡と core・
+JAR の SHA256、実行した commit を保存してください。短時間で終了したときは、まず時計と
+同期設定を調べてから、ログや画面だけで停止原因を推測しないでください。
+
+最初に読む診断ログは `logs/diagnostics.log` です。先頭に `time.monotonic()` で測った frontend
+プロセスの実時間、設定した実行時間と期限、RetroArch が報告した content accounting を別々に記録します。
+`[Runtime] Content ran for a total of: ...` は stock RetroArch の表記です。別の表記を使う frontend でも
+同じ値は RetroArch が
+フレームから算出する content accounting であり、プロセスの実時間ではありません。診断ログではこの意味を明記して正規化しますが、
+`stdout.log`、`stderr.log`、`retroarch.log` は変更せず証拠として残します。Runtime の形式を解釈できない
+行は、実時間かどうかを確認できない「unverified frontend runtime metric」として記録し、測定した実時間には
+使いません。RetroArch の主ログに Runtime 行があるときはそこから一度だけ読み、なければ Runtime 行を
+含む一つの出力へフォールバックするため、stdout と stderr のミラー出力を合算しません。
+`result.json` には時計、実時間の範囲、frontend metric の意味、診断ログのパスを保存します。
+
+以前の timeout 修正はコア内部のインストール待ち時間を直しただけで、RetroArch の Runtime 表示や
+`--max-frames` による終了条件を変更していません。短い実時間で終了した frontend が表示した 69 秒を
+実時間と誤読しないため、runner は Runtime の値を時計として使わず、短い観測を無効にします。stock
+RetroArch の検査に表示文言の変更は必要ありません。
+
 ## 1. キーと Command（Text）
 
 KEYS 画面の `P` は押下、`R` は解放、`H` はリピートです。各行は ` 種類 コード a=ゲームアクション`。

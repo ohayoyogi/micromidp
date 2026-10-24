@@ -1,0 +1,30 @@
+name: libretro harness guards
+
+on:
+  push:
+    paths:
+      - scripts/run-libretro-smoke.py
+      - tests/test_libretro_smoke.py
+      - docs/DIAGNOSTICS.md
+      - .github/workflows/libretro-smoke.yml
+  pull_request:
+    paths:
+      - scripts/run-libretro-smoke.py
+      - tests/test_libretro_smoke.py
+      - docs/DIAGNOSTICS.md
+      - .github/workflows/libretro-smoke.yml
+  workflow_dispatch:
+
+jobs:
+  harness-guards:
+    name: harness guards (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Run libretro smoke harness regression tests
+        run: uv run --no-project --python 3.12 --no-build python -m unittest tests/test_libretro_smoke.py -v
