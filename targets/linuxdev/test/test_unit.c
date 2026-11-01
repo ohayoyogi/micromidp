@@ -416,6 +416,13 @@ static void test_cmd(void) {
           strcmp(c.arg, "manager") == 0);
     CHECK(ldev_cmd_parse("echo  hello world ", &c, err, sizeof(err)) == 1 &&
           strcmp(c.arg, "hello world") == 0);
+    CHECK(ldev_cmd_parse("input off", &c, err, sizeof(err)) == 1 &&
+          c.type == LDEV_CMD_INPUT && c.on == 0);
+    CHECK(ldev_cmd_parse("display on # back", &c, err, sizeof(err)) == 1 &&
+          c.type == LDEV_CMD_DISPLAY && c.on == 1);
+    CHECK(ldev_cmd_parse("redraw", &c, err, sizeof(err)) == 1 && c.type == LDEV_CMD_REDRAW);
+    CHECK(ldev_cmd_parse("input", &c, err, sizeof(err)) < 0);
+    CHECK(ldev_cmd_parse("display dim", &c, err, sizeof(err)) < 0);
     CHECK(ldev_cmd_parse("   ", &c, err, sizeof(err)) == 0);
     CHECK(ldev_cmd_parse("key FOO down", &c, err, sizeof(err)) < 0);
     CHECK(ldev_cmd_parse("key UP sideways", &c, err, sizeof(err)) < 0);

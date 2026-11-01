@@ -25,6 +25,7 @@ ldev_display *ldev_display_open(const char *spec, char *err, size_t errlen) {
 static ldev_display   *disp;
 static ldev_layout     layout;
 static int             blanked;
+static int             held;            /* drawing stopped by the host; panel left as is */
 static const uint16_t *last_pixels;     /* MIDP's buffer; it outlives every present */
 static int             last_w, last_h;
 static unsigned long   frames;
@@ -78,7 +79,7 @@ void ldev_presenter_present(const uint16_t *pixels, int width, int height,
     last_w = width;
     last_h = height;
     frames++;
-    if (blanked) {
+    if (blanked || held) {
         return;
     }
     if (status_shown) {
@@ -94,7 +95,7 @@ void ldev_presenter_present(const uint16_t *pixels, int width, int height,
 void ldev_presenter_redraw(void) {
     int oy0, oy1;
 
-    if (disp == NULL || blanked) {
+    if (disp == NULL || blanked || held) {
         return;
     }
     ldev_surface_fill(&disp->surf, 0);
@@ -122,13 +123,27 @@ int ldev_presenter_blanked(void) {
     return blanked;
 }
 
+void ldev_presenter_set_hold(int hold) {
+    if (disp == NULL || hold == held) {
+        return;
+    }
+    held = hold;
+    if (!hold) {
+        ldev_presenter_redraw();
+    }
+}
+
+int ldev_presenter_held(void) {
+    return held;
+}
+
 void ldev_presenter_status(uint16_t rgb565) {
     if (disp == NULL) {
         return;
     }
     last_pixels = NULL;
     status_shown = 1;
-    if (blanked) {
+    if (blanked || held) {
         return;
     }
     ldev_surface_fill(&disp->surf, rgb565);

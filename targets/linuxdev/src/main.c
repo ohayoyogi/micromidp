@@ -29,7 +29,11 @@
 #include "ldev_log.h"
 #include "ldev_policy.h"
 
+#include <midpAMS.h>
 #include <midpCommandState.h>
+#include <midp_ams_status.h>
+#include <suitestore_task_manager.h>
+#include <pcsl_string.h>
 #include <suitestore_common.h>
 
 #include "vkvm_ams.h"
@@ -65,6 +69,19 @@ extern void javanotify_shutdown(void);
 extern void javanotify_pause(void);
 extern void javanotify_resume(void);
 extern javacall_int64 javanotify_vm_timeslice(void);
+
+/*
+ * The control protocol a launcher speaks with this process; docs/LINUX-DEVICE-LAUNCHER.md.
+ * Raised when a command, a notification or an exit code changes meaning.
+ */
+#define LDEV_PROTOCOL   1
+
+/* Exit codes. A launcher distinguishes "ran and ended" from "could not run". */
+#define EXIT_OK         0   /* quit, or the MIDlet ended with --on-exit quit */
+#define EXIT_SETUP      1   /* storage, display, keymap or audio spec unusable */
+#define EXIT_USAGE      2   /* bad command line */
+#define EXIT_SESSION    3   /* install or launch failed (with --on-exit quit, --install-only,
+                               --list-suites) */
 
 #define MAX_PATH_LEN    512
 #define MAX_EVDEV       8
@@ -106,6 +123,8 @@ static struct {
     enum { ON_EXIT_MANAGER, ON_EXIT_QUIT, ON_EXIT_STAY } on_exit;
     int  heap_kb, pool_kb;
     int  log_raw;
+    int  list_suites;
+    int  install_only;
 } cfg;
 
 /* ------------------------------------------------------------------ state */
@@ -132,6 +151,8 @@ static long long state_since;
 static unsigned long frames_at_start;
 static char      pending_launch[32];    /* "manager" or a suite id, run once idle */
 static int       quit_requested;
+static int       exit_status = EXIT_OK;
+static int       input_enabled = 1;
 
 /* Outstanding host requests: the time each was made, 0 = none. */
 static long long exit_requested_at;
@@ -217,6 +238,21 @@ static void set_state(session_state s) {
     }
     state = s;
     state_since = ldev_now_ms();
+}
+
+/*
+ * Something that was meant to run did not. With nobody to show a red screen to -- a
+ * launcher waiting for the process to end, or an install-only run -- that ends the
+ * process with EXIT_SESSION; otherwise the frontend stays up, idle and red.
+ */
+static void session_failed(void) {
+    ldev_presenter_status(COLOUR_FAILED);
+    if (cfg.on_exit == ON_EXIT_QUIT || cfg.install_only) {
+        exit_status = EXIT_SESSION;
+        set_state(S_QUIT);
+    } else {
+        set_state(S_IDLE);
+    }
 }
 
 /* ------------------------------------------------------------------ suite index */
@@ -370,8 +406,7 @@ static void start_install(void) {
         set_state(S_INSTALL);
         ldev_presenter_status(COLOUR_BUSY);
     } else {
-        set_state(S_IDLE);
-        ldev_presenter_status(COLOUR_FAILED);
+        session_failed();
     }
 }
 
@@ -389,8 +424,7 @@ static void start_midlet(void) {
     if (start_session(argc, argv)) {
         set_state(S_RUNNING);
     } else {
-        set_state(S_IDLE);
-        ldev_presenter_status(COLOUR_FAILED);
+        session_failed();
     }
 }
 
@@ -449,12 +483,15 @@ static void session_ended(void) {
         join(suites, sizeof(suites), vkvm_get_storage_root(), "_suites.dat");
         if (file_size(suites) < 0 || suite_id[0] == '\0') {
             ldev_notify("error install failed (see the log)");
-            set_state(S_IDLE);
-            ldev_presenter_status(COLOUR_FAILED);
+            session_failed();
             return;
         }
         ldev_notify("installed suite %s", suite_id);
         index_write(content_key, suite_id);
+        if (cfg.install_only) {
+            set_state(S_QUIT);
+            return;
+        }
         manager_mode = 0;
         start_midlet();
         return;
@@ -491,8 +528,7 @@ static void session_ended(void) {
         if (manager_mode && !by_request && ran < QUICK_EXIT_MS) {
             /* The manager itself failed to start; relaunching it would loop. */
             ldev_notify("error the application manager exited at once; staying idle");
-            set_state(S_IDLE);
-            ldev_presenter_status(COLOUR_FAILED);
+            session_failed();
             return;
         }
         if (manager_mode && !by_request) {
@@ -598,6 +634,9 @@ static void on_key(ldev_key key, ldev_key_state st, int source, int code, void *
     int jkey;
 
     (void) user; (void) code;
+    if (!input_enabled) {
+        return;     /* the host has the keys; see LDEV_CMD_INPUT */
+    }
     act = ldev_policy_key(&policy, key, st);
     if (cfg.log_raw || (act & ~LDEV_ACT_FORWARD)) {
         ldev_log("key %s %s (source %d) -> %s\n", ldev_key_name(key),
@@ -682,10 +721,32 @@ static void on_command(const ldev_cmd *c, void *user) {
             ldev_notify("launch %s queued until the running MIDlet exits", c->arg);
         }
         break;
+    case LDEV_CMD_INPUT:
+        if (!c->on && input_enabled) {
+            /* Release first, while the releases can still reach the MIDlet. */
+            ldev_tracker_release_all(&tracker);
+            input_enabled = 0;
+        } else if (c->on && !input_enabled) {
+            /* Keys pressed meanwhile were never delivered; forget them silently. */
+            ldev_tracker_release_all(&tracker);
+            input_enabled = 1;
+        }
+        ldev_notify("input %s", input_enabled ? "on" : "off");
+        break;
+    case LDEV_CMD_DISPLAY:
+        ldev_presenter_set_hold(!c->on);
+        ldev_notify("display %s", c->on ? "on" : "off");
+        break;
+    case LDEV_CMD_REDRAW:
+        ldev_presenter_redraw();
+        ldev_notify("redraw");
+        break;
     case LDEV_CMD_STATUS:
-        ldev_notify("status state=%s lid=%s paused=%d blanked=%d frames=%lu suite=%s",
+        ldev_notify("status state=%s lid=%s paused=%d blanked=%d display=%s input=%s "
+                    "frames=%lu suite=%s",
                     state_names[state], ldev_lid_name(policy.lid), midlet_paused,
-                    ldev_presenter_blanked(), ldev_presenter_frames(),
+                    ldev_presenter_blanked(), ldev_presenter_held() ? "off" : "on",
+                    input_enabled ? "on" : "off", ldev_presenter_frames(),
                     manager_mode ? "manager" : (suite_id[0] ? suite_id : "-"));
         break;
     case LDEV_CMD_ECHO:
@@ -775,6 +836,8 @@ static void usage(FILE *f) {
         "\n"
         "  app.jar             install (once) and run; without it the application manager runs\n"
         "  --suite ID          run an installed suite instead\n"
+        "  --list-suites       print the installed suites and exit\n"
+        "  --install-only      install app.jar, print its suite ID and exit\n"
         "\n"
         "  --lib DIR           MIDP runtime data: jwc_properties.ini, skin, manager.jad\n"
         "  --appdb DIR         manager resources (default: lib/../appdb)\n"
@@ -803,7 +866,7 @@ static void usage(FILE *f) {
 static int parse_args(int argc, char **argv) {
     enum { O_LIB = 256, O_APPDB, O_DATA, O_CACHE, O_FONT, O_DISPLAY, O_SCREEN, O_SCALE,
            O_INPUT, O_KEYMAP, O_LOGRAW, O_END, O_LID, O_ONEXIT, O_HEAP, O_POOL, O_LOG,
-           O_SUITE, O_AUDIO, O_HELP };
+           O_SUITE, O_AUDIO, O_LIST, O_INSTALL_ONLY, O_HELP };
     static const struct option opts[] = {
         { "lib", 1, 0, O_LIB },         { "appdb", 1, 0, O_APPDB },
         { "data", 1, 0, O_DATA },       { "cache", 1, 0, O_CACHE },
@@ -815,6 +878,7 @@ static int parse_args(int argc, char **argv) {
         { "heap", 1, 0, O_HEAP },       { "pool", 1, 0, O_POOL },
         { "log", 1, 0, O_LOG },         { "suite", 1, 0, O_SUITE },
         { "audio", 1, 0, O_AUDIO },
+        { "list-suites", 0, 0, O_LIST }, { "install-only", 0, 0, O_INSTALL_ONLY },
         { "help", 0, 0, O_HELP },       { 0, 0, 0, 0 }
     };
     int c;
@@ -840,6 +904,8 @@ static int parse_args(int argc, char **argv) {
         case O_FONT:    COPY(font);    break;
         case O_DISPLAY: COPY(display); break;
         case O_AUDIO:   COPY(audio);   break;
+        case O_LIST:    cfg.list_suites = 1;  break;
+        case O_INSTALL_ONLY: cfg.install_only = 1; break;
         case O_KEYMAP:  COPY(keymap);  break;
         case O_LOG:     COPY(log);     break;
         case O_SUITE:   COPY(suite);   break;
@@ -918,6 +984,10 @@ static int parse_args(int argc, char **argv) {
     }
     if (optind < argc) {
         fprintf(stderr, "only one jar may be given\n");
+        return -1;
+    }
+    if (cfg.install_only && cfg.jar[0] == '\0') {
+        fprintf(stderr, "--install-only needs a jar\n");
         return -1;
     }
     if (cfg.jar[0] != '\0' && cfg.suite[0] != '\0') {
@@ -1032,8 +1102,7 @@ static void plan_start(void) {
         }
         if (realpath(cfg.jar, abs) == NULL) {
             ldev_notify("error %s: %s", cfg.jar, strerror(errno));
-            set_state(S_IDLE);
-            ldev_presenter_status(COLOUR_FAILED);
+            session_failed();
             return;
         }
         /* Four slashes: see vkvm_ams_argv_install. */
@@ -1046,6 +1115,98 @@ static void plan_start(void) {
     } else {
         start_install();
     }
+}
+
+/* ------------------------------------------------------------------ suite list */
+
+PCSL_DEFINE_STATIC_ASCII_STRING_LITERAL_START(PROP_NAME)
+    {'M','I','D','l','e','t','-','N','a','m','e','\0'}
+PCSL_DEFINE_STATIC_ASCII_STRING_LITERAL_END(PROP_NAME);
+PCSL_DEFINE_STATIC_ASCII_STRING_LITERAL_START(PROP_VENDOR)
+    {'M','I','D','l','e','t','-','V','e','n','d','o','r','\0'}
+PCSL_DEFINE_STATIC_ASCII_STRING_LITERAL_END(PROP_VENDOR);
+PCSL_DEFINE_STATIC_ASCII_STRING_LITERAL_START(PROP_VERSION)
+    {'M','I','D','l','e','t','-','V','e','r','s','i','o','n','\0'}
+PCSL_DEFINE_STATIC_ASCII_STRING_LITERAL_END(PROP_VERSION);
+
+/* A property as UTF-8, with tabs and newlines replaced so it fits in one field. */
+static void prop_utf8(MidpProperties *props, const pcsl_string *key, char *out, int cap) {
+    const pcsl_string *v = midp_find_property(props, key);
+    jsize len = 0;
+    int i;
+
+    out[0] = '\0';
+    if (v == NULL || pcsl_string_length(v) <= 0 ||
+        pcsl_string_convert_to_utf8(v, (jbyte *) out, cap, &len) != PCSL_STRING_OK) {
+        out[0] = '\0';
+        return;
+    }
+    for (i = 0; out[i] != '\0'; i++) {
+        if (out[i] == '\t' || out[i] == '\n' || out[i] == '\r') {
+            out[i] = ' ';
+        }
+    }
+}
+
+/*
+ * --list-suites: the installed suites, without starting the VM.
+ *
+ * The same calls as phoneME's own listMidlets (midp/src/ams/example/nams/native/
+ * listMidlets.c). One "suite" line per suite, fields separated by tabs, then a "suites N"
+ * line, so a launcher can tell an empty store from a failure.
+ */
+static int list_suites(void) {
+    SuiteIdType *ids = NULL;
+    int n = 0, i, listed = 0;
+
+    if (!vkvm_ams_load_properties(props_path, cfg.pool_kb)) {
+        ldev_notify("error cannot load properties from %s", props_path);
+        return EXIT_SESSION;
+    }
+    /*
+     * midpInit refuses to start without these, though the javacall storage underneath
+     * takes its paths from vkvm_set_storage_root/_config_root. The session path never
+     * needs them: it initialises through javanotify_start_java_with_arbitrary_args.
+     */
+    midpSetAppDir(cfg.data);
+    midpSetConfigDir(cfg.lib);
+    if (midpInitialize() != 0) {
+        ldev_notify("error the suite store could not be opened");
+        return EXIT_SESSION;
+    }
+    if (midp_get_suite_ids(&ids, &n) != ALL_OK) {
+        ldev_notify("error the suite list could not be read");
+        midpFinalize();
+        return EXIT_SESSION;
+    }
+    for (i = 0; i < n; i++) {
+        MidpProperties props = midp_get_suite_properties(ids[i]);
+        char name[256], vendor[256], version[64];
+
+        if (OUT_OF_MEM_PROPERTY_STATUS(props) || CORRUPTED_PROPERTY_STATUS(props) ||
+            READ_ERROR_PROPERTY_STATUS(props)) {
+            ldev_notify("error suite %d: properties unreadable", (int) ids[i]);
+            midp_free_properties(&props);
+            continue;
+        }
+        prop_utf8(&props, &PROP_NAME, name, sizeof(name));
+        prop_utf8(&props, &PROP_VENDOR, vendor, sizeof(vendor));
+        prop_utf8(&props, &PROP_VERSION, version, sizeof(version));
+        ldev_notify("suite %d\t%s\t%s\t%s", (int) ids[i], name, vendor, version);
+        midp_free_properties(&props);
+        listed++;
+    }
+    midp_free_suite_ids(ids, n);
+    midpFinalize();
+    ldev_notify("suites %d", listed);
+    return EXIT_OK;
+}
+
+/* A setup failure: on stderr for a person, and as a notification for a launcher. */
+static int setup_failed(const char *msg) {
+    fprintf(stderr, "%s\n", msg);
+    ldev_notify("error setup: %s", msg);
+    return EXIT_SETUP;
 }
 
 static void on_signal(int sig) {
@@ -1061,34 +1222,37 @@ int main(int argc, char **argv) {
 
     setvbuf(stdout, NULL, _IOLBF, 0);
     if (parse_args(argc, argv) != 0) {
-        return 2;
+        return EXIT_USAGE;
     }
+    ldev_notify("hello protocol=%d pid=%d", LDEV_PROTOCOL, (int) getpid());
     signal(SIGINT, on_signal);
     signal(SIGTERM, on_signal);
     signal(SIGPIPE, SIG_IGN);
 
     if (setup_storage() != 0) {
-        return 1;
+        return setup_failed("storage directories unusable");
+    }
+    if (cfg.list_suites) {
+        int r = list_suites();
+        ldev_notify("bye");
+        return r;
     }
 
     ldev_keymap_clear(&keymap);
     if (cfg.keymap[0] != '\0') {
         if (ldev_keymap_load(&keymap, cfg.keymap, err, sizeof(err)) != 0) {
-            fprintf(stderr, "%s\n", err);
-            return 1;
+            return setup_failed(err);
         }
         ldev_log("keymap %s\n", cfg.keymap);
     }
 
     display = ldev_display_open(cfg.display, err, sizeof(err));
     if (display == NULL) {
-        fprintf(stderr, "%s\n", err);
-        return 1;
+        return setup_failed(err);
     }
     if (ldev_presenter_init(display, cfg.screen_w, cfg.screen_h, cfg.scale,
                             err, sizeof(err)) != 0) {
-        fprintf(stderr, "%s\n", err);
-        return 1;
+        return setup_failed(err);
     }
     vkvm_set_screen_size(cfg.screen_w, cfg.screen_h);
     vkvm_set_present((vkvm_present_fn) ldev_presenter_present, NULL);
@@ -1097,7 +1261,7 @@ int main(int argc, char **argv) {
     ldev_tracker_init(&tracker, on_key, NULL);
     ldev_policy_init(&policy, cfg.end_action, cfg.lid_action);
     if (open_inputs() != 0) {
-        return 1;
+        return setup_failed("an --input could not be opened (see above)");
     }
 
     /*
@@ -1105,8 +1269,7 @@ int main(int argc, char **argv) {
      * session, as they do on the boards. A failed open leaves MIDlets running silent.
      */
     if (ldev_audio_configure(cfg.audio, err, sizeof(err)) != 0) {
-        fprintf(stderr, "%s\n", err);
-        return 1;
+        return setup_failed(err);
     }
     vkvm_audio_synth_start();
 
@@ -1172,8 +1335,7 @@ int main(int argc, char **argv) {
             if (state == S_INSTALL && ldev_now_ms() - state_since > INSTALL_TIMEOUT_MS) {
                 ldev_notify("error install did not finish in %d ms", INSTALL_TIMEOUT_MS);
                 stop_vm();
-                set_state(S_IDLE);
-                ldev_presenter_status(COLOUR_FAILED);
+                session_failed();
                 continue;
             }
             check_request_timeouts(ldev_now_ms());
@@ -1252,6 +1414,6 @@ int main(int argc, char **argv) {
     for (i = 0; i < ncmd; i++) {
         ldev_cmd_close(&cmds[i]);
     }
-    ldev_notify("bye");
-    return 0;
+    ldev_notify("bye status=%d", exit_status);
+    return exit_status;
 }

@@ -151,6 +151,20 @@ int ldev_cmd_parse(const char *line, ldev_cmd *out, char *err, size_t errlen) {
         return 1;
     }
 
+    if (strcmp(tok[0], "input") == 0 || strcmp(tok[0], "display") == 0) {
+        out->type = tok[0][0] == 'i' ? LDEV_CMD_INPUT : LDEV_CMD_DISPLAY;
+        if (ntok == 2 && strcmp(tok[1], "on") == 0) {
+            out->on = 1;
+            return 1;
+        }
+        if (ntok == 2 && strcmp(tok[1], "off") == 0) {
+            out->on = 0;
+            return 1;
+        }
+        snprintf(err, errlen, "expected: %s on|off", tok[0]);
+        return -1;
+    }
+
     if (strcmp(tok[0], "launch") == 0) {
         out->type = LDEV_CMD_LAUNCH;
         if (ntok == 2 && strcmp(tok[1], "manager") == 0) {
@@ -169,7 +183,7 @@ int ldev_cmd_parse(const char *line, ldev_cmd *out, char *err, size_t errlen) {
         static const struct { const char *name; ldev_cmd_type type; } simple[] = {
             { "pause",  LDEV_CMD_PAUSE },  { "resume", LDEV_CMD_RESUME },
             { "exit",   LDEV_CMD_EXIT },   { "status", LDEV_CMD_STATUS },
-            { "quit",   LDEV_CMD_QUIT }
+            { "quit",   LDEV_CMD_QUIT },   { "redraw", LDEV_CMD_REDRAW }
         };
         size_t i;
 

@@ -42,7 +42,8 @@ override CPPFLAGS += -DVKVM_AUDIO_RATE=$(AUDIO_RATE)
 override CPPFLAGS += -Isrc -I$(ROOT)/targets/common/include \
     -I$(ROOT)/javacall/implementation/jsr135_mmapi \
     -I$(JAVACALL) -I$(JC_OUT)/inc -I$(ROOT)/javacall/interface/midp \
-    -I$(PHONEME)/midp/src/ams/ams_base_cldc/include \
+    -I$(PHONEME)/midp/src/ams/ams_base_cldc/include -I$(PHONEME)/midp/src/ams/ams_base/include \
+    -I$(PHONEME)/midp/src/ams/suitestore/task_manager_api/include \
     -I$(PHONEME)/midp/src/ams/suitestore/common_api/include \
     -I$(PHONEME)/midp/src/core/string/include \
     -I$(PHONEME)/midp/src/core/global_status/include \

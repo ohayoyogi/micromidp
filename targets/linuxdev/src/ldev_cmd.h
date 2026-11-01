@@ -15,6 +15,11 @@
  *   wait <ms>                      hold back the following lines of this source
  *   snap <file.ppm>                write what is on the display
  *   pause | resume                 ask the MIDlet to pause / resume
+ *   input off | on                 stop / restart delivering keys; off releases every held
+ *                                  key first, so nothing stays pressed in the MIDlet
+ *   display off | on               stop / restart drawing, without touching the panel's
+ *                                  power; on redraws the last frame
+ *   redraw                         draw the last frame again
  *   exit                           ask the MIDlet to exit (what END does by default)
  *   launch manager | launch suite <id>
  *                                  start that once nothing is running
@@ -36,7 +41,8 @@ typedef enum {
     LDEV_CMD_NONE = 0,
     LDEV_CMD_KEY, LDEV_CMD_TAP, LDEV_CMD_LID, LDEV_CMD_WAIT, LDEV_CMD_SNAP,
     LDEV_CMD_PAUSE, LDEV_CMD_RESUME, LDEV_CMD_EXIT, LDEV_CMD_LAUNCH,
-    LDEV_CMD_STATUS, LDEV_CMD_ECHO, LDEV_CMD_QUIT
+    LDEV_CMD_STATUS, LDEV_CMD_ECHO, LDEV_CMD_QUIT,
+    LDEV_CMD_INPUT, LDEV_CMD_DISPLAY, LDEV_CMD_REDRAW
 } ldev_cmd_type;
 
 typedef struct {
@@ -45,6 +51,7 @@ typedef struct {
     ldev_key_state state;
     ldev_lid       lid;
     int            ms;
+    int            on;          /* input / display */
     char           arg[256];    /* snap path, echo text, launch target */
 } ldev_cmd;
 

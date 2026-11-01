@@ -13,6 +13,8 @@ stream, and checks what reaches the screen and stdout:
   7. rms.jar: a record written in one run is read back in the next
   8. audiotest.jar with the WAV output: every MMAPI check passes, the file holds sound,
      and the output ran at the real-time rate
+  9. the launcher contract: --install-only, --list-suites, exit codes, and the hand-over
+     a launcher does around a dialog (input off/on, display off/on)
 
 Usage: smoke.py --runtime DIR --jar size.jar [--rms-jar rms.jar]
                 [--audio-jar audiotest.jar] --work DIR
@@ -30,13 +32,13 @@ import time
 
 
 class Frontend:
-    def __init__(self, runtime, work, name, args):
+    def __init__(self, runtime, work, name, args, data="data"):
         self.lines = queue.Queue()
         self.seen = []
         self.err = open(os.path.join(work, name + ".log"), "w")
         cmd = [os.path.join(runtime, "micromidp-linuxdev"),
                "--lib", os.path.join(runtime, "lib"),
-               "--data", os.path.join(work, "data"),
+               "--data", os.path.join(work, data),
                "--cache", os.path.join(work, "cache"),
                "--display", "sim:480x854,format=xrgb8888",
                "--on-exit", "quit"] + args
@@ -69,6 +71,20 @@ class Frontend:
                 return line
         raise AssertionError("did not see %r; last lines:\n  %s"
                              % (needle, "\n  ".join(self.seen[-15:])))
+
+    def absent(self, needle, seconds):
+        """Fail if needle appears within the next few seconds."""
+        deadline = time.time() + seconds
+        while time.time() < deadline:
+            try:
+                line = self.lines.get(timeout=max(0.05, deadline - time.time()))
+            except queue.Empty:
+                return
+            if line is None:
+                return
+            self.seen.append(line)
+            if needle in line:
+                raise AssertionError("saw %r, which must not appear" % line)
 
     def snap(self, path):
         self.send("snap " + path)
@@ -253,6 +269,60 @@ def main():
         seconds = len(samples) / float(rate)
         check(peak > 1000, "the WAV holds sound (peak %d)" % peak)
         check(seconds >= elapsed * 0.9, "output ran at the real-time rate (%.1f s of audio)" % seconds)
+
+    # 9: the launcher contract.
+    fe = Frontend(runtime, work, "run7", ["--install-only", jar], data="data-launcher")
+    fe.expect("hello protocol=1")
+    fe.expect("installed suite")
+    fe.expect("bye status=0")
+    check(fe.finish() == 0, "--install-only installs and exits 0")
+    fe = Frontend(runtime, work, "run8", ["--list-suites"], data="data-launcher")
+    fe.expect("suite 2\tSize\tmicromidp\t")
+    fe.expect("suites 1")
+    check(fe.finish() == 0, "--list-suites prints the installed suite")
+
+    bad = os.path.join(work, "bad.jar")
+    with open(bad, "w") as f:
+        f.write("not a zip")
+    fe = Frontend(runtime, work, "run9", ["--input", "cmd:-", bad], data="data-bad")
+    fe.expect("error install failed")
+    check(fe.finish() == 3, "a failed install exits 3 with --on-exit quit")
+
+    fe = Frontend(runtime, work, "run10", ["--input", "cmd:-", "--suite", "2"],
+                  data="data-launcher")
+    fe.expect("state running")
+    wait_frames(fe)
+    time.sleep(1.0)
+    before = fe.snap(os.path.join(work, "9-before.ppm"))
+    # A key held when the launcher takes input over is released to the MIDlet.
+    fe.send("key DIGIT_5 down")
+    fe.expect("[SIZE] mode=1")
+    fe.send("input off")
+    fe.expect("input off")
+    fe.send("tap DIGIT_5")
+    fe.absent("[SIZE] mode=", 1.5)
+    check(True, "keys are not delivered while input is off")
+    fe.send("display off")
+    fe.expect("display off")
+    held = fe.snap(os.path.join(work, "9-held.ppm"))
+    fe.send("input on")
+    fe.expect("input on")
+    fe.send("tap DIGIT_5")
+    fe.expect("[SIZE] mode=2")
+    time.sleep(0.5)
+    still = fe.snap(os.path.join(work, "9-still-held.ppm"))
+    check(still[2] == held[2], "nothing is drawn while the display is off")
+    fe.send("display on")
+    fe.expect("display on")
+    time.sleep(0.3)
+    after = fe.snap(os.path.join(work, "9-after.ppm"))
+    check(after[2] != held[2] and not is_black(row(after, 427)),
+          "display on draws the MIDlet's current frame")
+    fe.send("status")
+    check("display=on input=on" in fe.expect("status state="), "status reports display and input")
+    fe.send("quit")
+    fe.expect("bye status=0")
+    check(fe.finish() == 0, "quit exits 0")
 
     print("smoke: all checks passed")
 

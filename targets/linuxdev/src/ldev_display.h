@@ -68,6 +68,17 @@ void ldev_presenter_present(const uint16_t *pixels, int width, int height,
 void ldev_presenter_set_blank(int blank);
 int  ldev_presenter_blanked(void);
 
+/**
+ * Stop or restart drawing without touching the panel's power.
+ *
+ * For a host that takes the screen over for a while (a dialog, an incoming call): while
+ * held, frames are remembered and nothing is written, so the host's picture stays. Releasing
+ * the hold redraws the whole last frame. Independent of blanking; drawing happens only when
+ * neither is in force.
+ */
+void ldev_presenter_set_hold(int hold);
+int  ldev_presenter_held(void);
+
 /** Draw the last frame again, borders included. */
 void ldev_presenter_redraw(void);
 
