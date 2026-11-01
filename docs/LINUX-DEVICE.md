@@ -16,7 +16,8 @@ PC では、同じ画素変換、拡大、キー処理、ポリシーのコー�
 ポリシー     ldev_policy.c   終話キーと開閉 → 終了要求・中断・消灯（本体 UI の判断）
 セッション   main.c          インストール、起動、終了、再起動。要求と完了の通知
 VM           javacall の linux port（slave mode）。main.c が 1 スライスずつ実行する
-バックエンド ldev_fbdev.c / ldev_sim.c（画面）、ldev_evdev.c / ldev_cmd.c（入力）
+バックエンド ldev_fbdev.c / ldev_sim.c（画面）、ldev_evdev.c / ldev_cmd.c（入力）、
+             ldev_audio.c（音声）
 ```
 
 VM と phoneME は既存の Linux スタック（[Linux スタック](LINUX.md)）をそのまま使います。
@@ -35,7 +36,7 @@ make -C targets/linuxdev test       # 単体試験（VM 不要）
 make -C targets/linuxdev smoke      # 仮想パネルで MIDlet を動かす結合試験
 ```
 
-`smoke` は `out/size.jar` と `out/rms.jar` を使います。
+`smoke` は `out/size.jar`、`out/rms.jar`、`out/audiotest.jar` を使います。
 これらは `scripts/build-content.sh` で作ります（[サンプル一覧](../samples/README.md)）。
 
 ### 端末向けバイナリの ABI
@@ -51,7 +52,8 @@ arm-linux-gnueabihf-objdump -T build/linuxdev/armhf/micromidp-linuxdev |
     grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1
 ```
 
-参照する共有ライブラリは `libc`、`libm`、`libpthread` と動的ローダー（`/lib/ld-linux-armhf.so.3`）だけです。
+リンク時に参照する共有ライブラリは `libc`、`libm`、`libpthread`、`libdl` と動的ローダー（`/lib/ld-linux-armhf.so.3`）だけです。
+ALSA の `libasound.so.2` は実行時に読み込むので、無くても起動します（下記「音声」）。
 KYF31 向けの sysroot はまだ決まっていません。
 決まった時点で、その sysroot のコンパイラを `CROSS_PREFIX` で指定してスタックから作り直します（[Linux スタック](LINUX.md)）。
 ホストの Ubuntu のライブラリを端末へコピーして合わせる方法は取りません。
@@ -86,6 +88,7 @@ JAR を指定しなければ、MIDP のアプリケーションマネージャ�
 | `--display SPEC` | `fbdev` | 下記「画面」 |
 | `--screen WxH` | `240x320` | MIDlet から見える画面の大きさ |
 | `--scale MODE` | `integer` | `integer`（整数倍）、`fit`（縦横比を保って最大）、`none`（等倍） |
+| `--audio SPEC` | `alsa:default` | 下記「音声」 |
 | `--input SPEC` | `evdev` | 下記「入力」。複数指定できる |
 | `--keymap FILE` | なし | 下記「キー対応ファイル」 |
 | `--log-raw` | なし | 入力イベントをすべて、対応する論理キーとともにログへ出す |
@@ -115,6 +118,39 @@ MIDP は RGB565 で描きます。
 `FMT` は `rgb565`、`xrgb8888`（既定）、`argb8888`、`abgr8888`、`rgb888` から選びます。
 端末の fbdev のログで形式が分かったら、同じ値を指定すると、PC でも端末と同じ変換経路で描けます。
 画面の内容は `snap` コマンドで PPM 画像に書き出します。
+
+## 音声
+
+MIDP の音声（`Manager.playTone`、トーン列、MIDI の Player）は、ボードと同じ合成器（`targets/common/audio_synth.c`）で PCM にします。
+音声専用のスレッドが合成器からサンプルを取り出して出力先へ書くので、VM のガベージコレクションで止まっても音は途切れません。
+合成器のサンプリング周波数はビルド時の `AUDIO_RATE`（既定 48000）で決まり、出力は S16_LE です。
+
+| 指定 | 内容 |
+|---|---|
+| `alsa[,channels=1\|2][,buffer_ms=N][:DEVICE]` | ALSA の PCM 再生。`DEVICE` の既定は `default` |
+| `wav:FILE` | 実時間で WAV ファイルに書く。PC での確認用 |
+| `none` | 出力しない |
+
+`DEVICE` は最初のコロンより後ろをそのまま ALSA に渡します。
+ALSA のデバイス名にはカンマや `=` が入る（`plughw:1,0`、`file:FILE=out.raw`）ので、オプションはコロンより前に書きます。
+
+```sh
+./micromidp-linuxdev --audio alsa:plughw:0,0 app.jar
+./micromidp-linuxdev --audio alsa,channels=1,buffer_ms=40:hw:0,0 app.jar
+```
+
+- `channels` の既定は 2 です。合成器はモノラルなので、同じ値を左右に書きます。ハードウェアのデバイス（`hw:`）はモノラルを受け付けないことが多いためです。
+- `buffer_ms`（既定 80）は ALSA に要求する遅延です。小さくすると操作から音までが短くなり、アンダーランが起きやすくなります。
+- `hw:` を直接使う場合、デバイスが 48000 Hz、S16_LE、指定したチャンネル数を受け付ける必要があります。受け付けなければ `plughw:` か `default` で変換させます。
+- 出力の経路（どのスピーカーへ出すか）は ALSA のミキサーで決まります。このフロントエンドはミキサーを操作しません。端末では起動前に `amixer` などで経路を設定します。
+
+`libasound.so.2` は起動後に dlopen で読み込みます。
+読み込めない場合やデバイスを開けない場合は、理由を通知して無音で動作を続けます。
+
+```text
+[ldev] audio unavailable: libasound.so.2 not loadable: ...
+[ldev] audio alsa plughw:0,0 48000 Hz 2 ch
+```
 
 ## 入力
 
@@ -225,12 +261,13 @@ CPU のサスペンド、バックライトの制御、`/sys/power/state` への
 | 入力デバイスの名前とコード | `kyf31.keymap` の修正 | `--log-raw` の `raw ... key code` の行、または evtest |
 | 開閉の報告方法と極性、起動時の状態 | `lid` 行 | `--log-raw` の `raw ... switch` の行 |
 | 書き込める領域 | `--data`、`--cache` | 再起動後に `rms.jar` の記録が残るか |
+| ALSA のデバイスと経路 | `--audio alsa:...`、起動前のミキサー設定 | `aplay -l`、`audiotest.jar` の音が鳴るか |
 
 `--log-raw` を付けて全キーを押し、開閉を数回繰り返すと、上の入力の情報が 1 回の実行でそろいます。
 
 ## 未対応の機能
 
-- 音声は出しません。MIDP の音声 API は動作しますが、出力先がありません。ALSA の出力は次の段階で追加します。
+- ALSA のミキサー（出力経路と音量）は操作しません。
 - 日本語の文字入力（マルチタップ、かな変換）はありません。数字キーはキーとして MIDlet に届きます。
 - 日本語表示には `--font` で Unifont を指定する必要があります。
 - VM がスライスを要求したことに気づくため、待機中も 5 ミリ秒ごとに起きます。消費電力を測った段階で、eventfd による通知に置き換える予定です。
@@ -247,5 +284,6 @@ CPU のサスペンド、バックライトの制御、`/sys/power/state` への
 | `targets/linuxdev/src/ldev_fbdev.c` / `ldev_sim.c` | fbdev と仮想パネル |
 | `targets/linuxdev/src/ldev_input.c` | 入力元をまたいだキー状態の管理 |
 | `targets/linuxdev/src/ldev_evdev.c` / `ldev_cmd.c` | evdev と行コマンド |
+| `targets/linuxdev/src/ldev_audio.c` | 音声の出力スレッド、ALSA、WAV |
 | `targets/linuxdev/src/ldev_keymap.c` / `ldev_keys.c` | キー対応ファイルと論理キー |
 | `targets/linuxdev/test/test_unit.c` / `smoke.py` | 単体試験と結合試験 |
