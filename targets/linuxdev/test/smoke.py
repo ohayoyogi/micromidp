@@ -1,0 +1,238 @@
+#!/usr/bin/env python3
+"""End-to-end check of micromidp-linuxdev on the simulated panel.
+
+Runs the real VM with real MIDlets, drives it through a command pipe and a replayed evdev
+stream, and checks what reaches the screen and stdout:
+
+  1. install and run size.jar; the frame is scaled and centred with black borders
+  2. a key (tap DIGIT_5) changes the MIDlet's screen
+  3. lid closed blanks the panel and pauses; lid open resumes and redraws the same picture
+  4. END exits, and --on-exit quit ends the process
+  5. a second start runs the installed suite without reinstalling
+  6. raw input_event records through the KYF31 keymap reach the MIDlet, END included
+  7. rms.jar: a record written in one run is read back in the next
+
+Usage: smoke.py --runtime DIR --jar size.jar [--rms-jar rms.jar] --work DIR
+"""
+
+import argparse
+import os
+import queue
+import shutil
+import struct
+import subprocess
+import sys
+import threading
+import time
+
+
+class Frontend:
+    def __init__(self, runtime, work, name, args):
+        self.lines = queue.Queue()
+        self.seen = []
+        self.err = open(os.path.join(work, name + ".log"), "w")
+        cmd = [os.path.join(runtime, "micromidp-linuxdev"),
+               "--lib", os.path.join(runtime, "lib"),
+               "--data", os.path.join(work, "data"),
+               "--cache", os.path.join(work, "cache"),
+               "--display", "sim:480x854,format=xrgb8888",
+               "--on-exit", "quit"] + args
+        self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                     stderr=self.err, text=True, bufsize=1)
+        threading.Thread(target=self._reader, daemon=True).start()
+
+    def _reader(self):
+        for line in self.proc.stdout:
+            self.lines.put(line.rstrip("\n"))
+        self.lines.put(None)
+
+    def send(self, text):
+        self.proc.stdin.write(text + "\n")
+        self.proc.stdin.flush()
+
+    def expect(self, needle, timeout=30):
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            try:
+                line = self.lines.get(timeout=max(0.05, deadline - time.time()))
+            except queue.Empty:
+                break
+            if line is None:
+                break
+            self.seen.append(line)
+            if needle in line:
+                return line
+        raise AssertionError("did not see %r; last lines:\n  %s"
+                             % (needle, "\n  ".join(self.seen[-15:])))
+
+    def snap(self, path):
+        self.send("snap " + path)
+        self.expect("snap " + path)
+        return read_ppm(path)
+
+    def finish(self, timeout=20):
+        try:
+            code = self.proc.wait(timeout=timeout)
+        finally:
+            if self.proc.poll() is None:
+                self.proc.kill()
+            self.err.close()
+        return code
+
+
+def read_ppm(path):
+    with open(path, "rb") as f:
+        data = f.read()
+    magic, dims, maxval, pixels = data.split(b"\n", 3)
+    assert magic == b"P6" and maxval == b"255"
+    w, h = map(int, dims.split())
+    return w, h, pixels
+
+
+def row(img, y):
+    w, _, px = img
+    return px[y * w * 3:(y + 1) * w * 3]
+
+
+def is_black(data):
+    return not any(data)
+
+
+def check(cond, what):
+    if not cond:
+        raise AssertionError(what)
+    print("ok  " + what)
+
+
+def wait_frames(fe, minimum=1, timeout=20):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        fe.send("status")
+        line = fe.expect("status state=")
+        frames = int(line.split("frames=")[1].split()[0])
+        if frames >= minimum:
+            return frames
+        time.sleep(0.3)
+    raise AssertionError("no MIDlet frame within %d s" % timeout)
+
+
+def input_event(etype, code, value):
+    # The frontend is always a 32-bit build: struct timeval is two 32-bit fields.
+    return struct.pack("<iiHHi", 0, 0, etype, code, value)
+
+
+EV_SYN, EV_KEY = 0, 1
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--runtime", required=True)
+    ap.add_argument("--jar", required=True)
+    ap.add_argument("--rms-jar")
+    ap.add_argument("--work", required=True)
+    a = ap.parse_args()
+
+    runtime = os.path.abspath(a.runtime)
+    work = os.path.abspath(a.work)
+    shutil.rmtree(work, ignore_errors=True)
+    os.makedirs(work)
+    jar = os.path.abspath(a.jar)
+
+    # 1-4: install, draw, key, lid, END.
+    fe = Frontend(runtime, work, "run1", ["--input", "cmd:-", jar])
+    fe.expect("installed suite", timeout=60)
+    fe.expect("state running")
+    wait_frames(fe)
+    time.sleep(1.0)
+    a1 = fe.snap(os.path.join(work, "1-start.ppm"))
+    check(a1[0] == 480 and a1[1] == 854, "snapshot is the panel size")
+    check(is_black(row(a1, 0)) and is_black(row(a1, 106)) and is_black(row(a1, 747)),
+          "rows outside the 480x640 picture are black")
+    check(not is_black(row(a1, 107 + 320)), "the picture is drawn at rows 107..746")
+
+    fe.send("tap DIGIT_5")
+    fe.expect("[SIZE] mode=1")
+    time.sleep(0.5)
+    a2 = fe.snap(os.path.join(work, "2-after-key.ppm"))
+    check(a2[2] != a1[2], "DIGIT_5 changed the screen")
+
+    fe.send("lid closed")
+    fe.expect("pause requested")
+    fe.expect("pause done", timeout=10)
+    a3 = fe.snap(os.path.join(work, "3-lid-closed.ppm"))
+    check(is_black(a3[2]), "the panel is blank while the lid is closed")
+    fe.send("status")
+    check("paused=1" in fe.expect("status state="), "the MIDlet reports paused")
+
+    fe.send("lid open")
+    fe.expect("resume done", timeout=10)
+    time.sleep(0.5)
+    a4 = fe.snap(os.path.join(work, "4-lid-open.ppm"))
+    check(a4[2] == a2[2], "opening the lid redraws the same picture")
+
+    fe.send("key END down")
+    fe.send("key END up")
+    fe.expect("exit requested")
+    fe.expect("exit done")
+    fe.expect("bye")
+    check(fe.finish() == 0, "END exits and the frontend quits with status 0")
+
+    # 5: the second start uses the recorded suite.
+    fe = Frontend(runtime, work, "run2", ["--input", "cmd:-", jar])
+    fe.expect("state running")
+    check(not any("installing" in l for l in fe.seen), "no reinstall on the second start")
+    fe.send("quit")
+    fe.expect("bye")
+    check(fe.finish() == 0, "quit stops the VM and exits")
+
+    # 6: a replayed evdev stream through the KYF31 keymap.
+    fifo = os.path.join(work, "events")
+    os.mkfifo(fifo)
+    hold = os.open(fifo, os.O_RDWR)     # keeps the FIFO open between our writes
+    fe = Frontend(runtime, work, "run3",
+                  ["--input", "cmd:-", "--input", "evdev-replay:" + fifo,
+                   "--keymap", os.path.join(runtime, "keymaps", "kyf31.keymap"), jar])
+    fe.expect("state running")
+    wait_frames(fe)
+    time.sleep(0.5)
+    sync = input_event(EV_SYN, 0, 0)
+    os.write(hold, input_event(EV_KEY, 6, 1) + sync)       # 6 = DIGIT_5 on the KYF31 map
+    time.sleep(0.2)
+    os.write(hold, input_event(EV_KEY, 6, 0) + sync)
+    fe.expect("[SIZE] mode=1")
+    check(True, "evdev code 6 reached the MIDlet as DIGIT_5")
+    os.write(hold, input_event(EV_KEY, 116, 1) + sync + input_event(EV_KEY, 116, 0) + sync)
+    fe.expect("exit done")
+    fe.expect("bye")
+    os.close(hold)
+    check(fe.finish() == 0, "evdev code 116 is END and exits")
+
+    # 7: RMS across restarts.
+    if a.rms_jar:
+        rms = os.path.abspath(a.rms_jar)
+        fe = Frontend(runtime, work, "run4", ["--input", "cmd:-", rms])
+        fe.expect("[RMS] NO PREVIOUS STORE", timeout=60)
+        fe.send("tap SOFT2")
+        line = fe.expect("[RMS] MATCH")
+        token = line.split("MATCH close/reopen")[1].split()[0]
+        fe.send("key END down")
+        fe.send("key END up")
+        fe.expect("bye")
+        check(fe.finish() == 0, "rms.jar wrote %s" % token)
+
+        fe = Frontend(runtime, work, "run5", ["--input", "cmd:-", rms])
+        line = fe.expect("[RMS] PREVIOUS")
+        check(token in line, "the record survived a restart")
+        fe.send("quit")
+        fe.expect("bye")
+        fe.finish()
+
+    print("smoke: all checks passed")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except AssertionError as e:
+        print("FAIL " + str(e))
+        sys.exit(1)

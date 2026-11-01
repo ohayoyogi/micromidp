@@ -1,0 +1,83 @@
+/*
+ * Display backends.
+ *
+ * A backend owns a surface (ldev_surface.h) and whatever it takes to make writes to that
+ * surface visible. The presenter in ldev_display.c sits between MIDP and the backend:
+ * it scales, keeps the picture across a blank, and is the one place that decides when
+ * nothing may be drawn. There is one presenter, so there is one writer to the screen.
+ *
+ *   fbdev   a Linux framebuffer device (the device path)
+ *   sim     an in-memory panel with the device's geometry and pixel format (the PC path)
+ *
+ * Both are configured from a single spec string, e.g.
+ *
+ *   fbdev:/dev/graphics/fb0
+ *   fbdev:/dev/fb0,update=pan,blank=1
+ *   sim:480x854,format=xrgb8888
+ */
+
+#ifndef LDEV_DISPLAY_H
+#define LDEV_DISPLAY_H
+
+#include "ldev_surface.h"
+
+#include <stddef.h>
+#include <stdint.h>
+
+typedef struct ldev_display ldev_display;
+
+struct ldev_display {
+    const char   *kind;
+    ldev_surface  surf;
+    /* Make rows y0..y1 of the surface visible. NULL = writes are visible as they land. */
+    int  (*commit)(ldev_display *d, int y0, int y1);
+    /* Turn the panel off (1) or on (0). NULL = not supported, which is not an error. */
+    int  (*set_blank)(ldev_display *d, int blank);
+    void (*close)(ldev_display *d);
+    void *priv;
+};
+
+/**
+ * Open a backend from its spec.
+ *
+ * @return NULL with the reason in err when the device cannot be opened or has a layout
+ *         this frontend does not write
+ */
+ldev_display *ldev_display_open(const char *spec, char *err, size_t errlen);
+
+ldev_display *ldev_fbdev_open(const char *args, char *err, size_t errlen);
+ldev_display *ldev_sim_open(const char *args, char *err, size_t errlen);
+
+/*
+ * The presenter.
+ */
+
+/** Install d as the screen for a MIDP screen of src_w x src_h. */
+int  ldev_presenter_init(ldev_display *d, int src_w, int src_h, ldev_scale_mode mode,
+                         char *err, size_t errlen);
+void ldev_presenter_shutdown(void);
+
+/** Matches vkvm_present_fn; installed with vkvm_set_present. */
+void ldev_presenter_present(const uint16_t *pixels, int width, int height,
+                            int yStart, int yEnd, void *user);
+
+/**
+ * Blank or unblank. While blanked, frames are remembered but not drawn; unblanking
+ * redraws the whole last frame, because the panel may have lost it.
+ */
+void ldev_presenter_set_blank(int blank);
+int  ldev_presenter_blanked(void);
+
+/** Draw the last frame again, borders included. */
+void ldev_presenter_redraw(void);
+
+/** Fill the screen with a status colour; used when there is no MIDlet frame to show. */
+void ldev_presenter_status(uint16_t rgb565);
+
+/** Write what is currently on the surface to a PPM file. */
+int  ldev_presenter_snapshot(const char *path);
+
+/** Frames presented since start, for logs and tests. */
+unsigned long ldev_presenter_frames(void);
+
+#endif /* LDEV_DISPLAY_H */

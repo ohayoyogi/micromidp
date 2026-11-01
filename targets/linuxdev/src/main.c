@@ -1,0 +1,1236 @@
+/*
+ * micromidp-linuxdev: microMIDP as a plain Linux process on a device's own framebuffer
+ * and input devices, with no Android framework, X11 or Wayland underneath.
+ *
+ * The first target is a KYOCERA KYF31 (MSM8909, ARMv7) running a non-Android userland on
+ * its Android-derived 3.10 kernel. Nothing in this directory is specific to it: the
+ * device is described by a keymap file and by the display backend's options, and the PC
+ * build runs the same code with a simulated panel and line commands in place of the
+ * phone's screen, keys and lid. See docs/LINUX-DEVICE.md.
+ *
+ * Shape, top to bottom:
+ *
+ *   policy      ldev_policy.c   END and the lid -> exit / pause / blank (host decisions)
+ *   session     this file       install, run, exit, relaunch; requests and completions
+ *   VM          javacall linux port, slave mode, driven one slice at a time from here
+ *   backends    ldev_fbdev.c / ldev_sim.c (screen), ldev_evdev.c / ldev_cmd.c (input)
+ *
+ * The session logic follows the libretro core's (targets/libretro/src/libretro_core.c),
+ * which has paid for most of the lessons in it; the comments there say why each step is
+ * needed and are not repeated here.
+ */
+
+#include "ldev_cmd.h"
+#include "ldev_display.h"
+#include "ldev_evdev.h"
+#include "ldev_input.h"
+#include "ldev_keymap.h"
+#include "ldev_log.h"
+#include "ldev_policy.h"
+
+#include <midpCommandState.h>
+#include <suitestore_common.h>
+
+#include "vkvm_ams.h"
+#include "vkvm_font.h"
+#include "vkvm_javacall.h"
+#include "vkvm_lifecycle.h"
+#include "vkvm_log.h"
+#include "vkvm_media.h"
+#include "vkvm_net.h"
+#include "vkvm_platform.h"
+#include "vkvm_video.h"
+
+#include <javacall_keypress.h>
+#include <javacall_lifecycle.h>
+
+#include <errno.h>
+#include <fcntl.h>
+#include <getopt.h>
+#include <limits.h>
+#include <poll.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+extern void JVM_Initialize(void);
+extern void javanotify_start_java_with_arbitrary_args(int argc, char *argv[]);
+extern void javanotify_shutdown(void);
+extern void javanotify_pause(void);
+extern void javanotify_resume(void);
+extern javacall_int64 javanotify_vm_timeslice(void);
+
+#define MAX_PATH_LEN    512
+#define MAX_EVDEV       8
+#define MAX_CMD         4
+#define MAX_TAPS        16
+#define SRC_CMD_BASE    (LDEV_INPUT_SOURCES - 1)
+
+#define INSTALL_TIMEOUT_MS   60000
+#define EXIT_TIMEOUT_MS      5000
+#define LIFECYCLE_TIMEOUT_MS 3000
+#define QUICK_EXIT_MS        3000
+#define SHUTDOWN_MAX_SLICES  200
+
+/* Status colours (RGB565), for when there is no MIDlet frame to show. */
+#define COLOUR_IDLE    0x2104
+#define COLOUR_BUSY    0x0010
+#define COLOUR_FAILED  0x8000
+
+/* ------------------------------------------------------------------ configuration */
+
+static struct {
+    char lib[MAX_PATH_LEN];
+    char appdb[MAX_PATH_LEN];
+    char data[MAX_PATH_LEN];
+    char cache[MAX_PATH_LEN];
+    char font[MAX_PATH_LEN];
+    char keymap[MAX_PATH_LEN];
+    char log[MAX_PATH_LEN];
+    char display[MAX_PATH_LEN];
+    char jar[MAX_PATH_LEN];
+    char suite[24];
+    const char *inputs[MAX_EVDEV + MAX_CMD];
+    int  ninputs;
+    int  screen_w, screen_h;
+    ldev_scale_mode scale;
+    ldev_end_action end_action;
+    ldev_lid_action lid_action;
+    enum { ON_EXIT_MANAGER, ON_EXIT_QUIT, ON_EXIT_STAY } on_exit;
+    int  heap_kb, pool_kb;
+    int  log_raw;
+} cfg;
+
+/* ------------------------------------------------------------------ state */
+
+typedef enum {
+    S_IDLE,         /* nothing running; waiting for a launch */
+    S_INSTALL,      /* the installer is running */
+    S_RUNNING,      /* a MIDlet (or the manager) is running */
+    S_QUIT
+} session_state;
+
+static const char *const state_names[] = { "idle", "installing", "running", "quit" };
+
+static session_state state = S_IDLE;
+static int       vm_active;
+static int       manager_mode;
+static char      suite_id[24];
+static char      content_key[128];
+static char      content_url[MAX_PATH_LEN + 16];
+static char      index_path[MAX_PATH_LEN];
+static char      props_path[MAX_PATH_LEN];
+static char      manager_jad[MAX_PATH_LEN];
+static long long state_since;
+static unsigned long frames_at_start;
+static char      pending_launch[32];    /* "manager" or a suite id, run once idle */
+static int       quit_requested;
+
+/* Outstanding host requests: the time each was made, 0 = none. */
+static long long exit_requested_at;
+static long long pause_requested_at;
+static long long resume_requested_at;
+static int       midlet_paused;
+
+static ldev_display   *display;
+static ldev_keymap     keymap;
+static ldev_tracker    tracker;
+static ldev_policy     policy;
+static ldev_evdev      evdevs[MAX_EVDEV];
+static int             nevdev;
+static ldev_cmd_source cmds[MAX_CMD];
+static int             ncmd;
+static ldev_evdev_ctx  evctx;
+
+static struct { ldev_key key; long long at; } taps[MAX_TAPS];
+
+static volatile sig_atomic_t got_signal;
+
+/* ------------------------------------------------------------------ helpers */
+
+static void join(char *out, size_t cap, const char *a, const char *b) {
+    snprintf(out, cap, "%s/%s", a, b);
+}
+
+static int make_dirs(const char *path) {
+    char tmp[MAX_PATH_LEN];
+    char *p;
+
+    snprintf(tmp, sizeof(tmp), "%s", path);
+    for (p = tmp + 1; *p; p++) {
+        if (*p == '/') {
+            *p = '\0';
+            if (mkdir(tmp, 0755) != 0 && errno != EEXIST) {
+                return -1;
+            }
+            *p = '/';
+        }
+    }
+    if (mkdir(tmp, 0755) != 0 && errno != EEXIST) {
+        return -1;
+    }
+    return 0;
+}
+
+static long file_size(const char *path) {
+    struct stat st;
+    return stat(path, &st) == 0 ? (long) st.st_size : -1;
+}
+
+static int copy_file(const char *from, const char *to) {
+    FILE *in = fopen(from, "rb"), *out;
+    char buf[4096];
+    size_t n;
+    int ok = 1;
+
+    if (in == NULL) {
+        return -1;
+    }
+    out = fopen(to, "wb");
+    if (out == NULL) {
+        fclose(in);
+        return -1;
+    }
+    while ((n = fread(buf, 1, sizeof(buf), in)) > 0) {
+        if (fwrite(buf, 1, n, out) != n) {
+            ok = 0;
+            break;
+        }
+    }
+    fclose(in);
+    if (fclose(out) != 0) {
+        ok = 0;
+    }
+    return ok ? 0 : -1;
+}
+
+static void set_state(session_state s) {
+    if (s != state) {
+        ldev_notify("state %s", state_names[s]);
+    }
+    state = s;
+    state_since = ldev_now_ms();
+}
+
+/* ------------------------------------------------------------------ suite index */
+
+/*
+ * jar name -> suite ID, so a jar installed once is run again rather than reinstalled
+ * (which would drop its RMS). Same file format as the libretro core's.
+ */
+static int index_lookup(const char *key, char *id, size_t idlen) {
+    FILE *f = fopen(index_path, "r");
+    char line[256];
+
+    if (f == NULL) {
+        return 0;
+    }
+    while (fgets(line, sizeof(line), f) != NULL) {
+        char got_id[24], got_key[128];
+        if (sscanf(line, "%23s %127[^\r\n]", got_id, got_key) == 2 &&
+            strcmp(got_key, key) == 0) {
+            snprintf(id, idlen, "%s", got_id);
+            fclose(f);
+            return 1;
+        }
+    }
+    fclose(f);
+    return 0;
+}
+
+static void index_write(const char *key, const char *id) {
+    char tmp[MAX_PATH_LEN + 8];
+    char line[256];
+    FILE *in, *out;
+
+    snprintf(tmp, sizeof(tmp), "%s.new", index_path);
+    out = fopen(tmp, "w");
+    if (out == NULL) {
+        return;
+    }
+    in = fopen(index_path, "r");
+    if (in != NULL) {
+        while (fgets(line, sizeof(line), in) != NULL) {
+            char got_id[24], got_key[128];
+            if (sscanf(line, "%23s %127[^\r\n]", got_id, got_key) == 2 &&
+                strcmp(got_key, key) != 0) {
+                fprintf(out, "%s %s\n", got_id, got_key);
+            }
+        }
+        fclose(in);
+    }
+    if (id != NULL) {
+        fprintf(out, "%s %s\n", id, key);
+    }
+    fclose(out);
+    rename(tmp, index_path);
+}
+
+/* The installer prints "installed, ID: n"; nothing else returns the ID. */
+static void watch_installer(const char *text) {
+    static char line[192];
+    static size_t used;
+    size_t i;
+
+    if (text == NULL || suite_id[0] != '\0') {
+        return;
+    }
+    for (i = 0; text[i] != '\0'; i++) {
+        char c = text[i];
+        const char *at;
+
+        if (c != '\n' && c != '\r' && used < sizeof(line) - 1) {
+            line[used++] = c;
+            continue;
+        }
+        line[used] = '\0';
+        used = 0;
+        at = strstr(line, "installed, ID:");
+        if (at != NULL) {
+            size_t n = 0;
+            at += strlen("installed, ID:");
+            while (*at == ' ') {
+                at++;
+            }
+            while (at[n] >= '0' && at[n] <= '9' && n < sizeof(suite_id) - 1) {
+                suite_id[n] = at[n];
+                n++;
+            }
+            suite_id[n] = '\0';
+            if (n > 0) {
+                return;
+            }
+        }
+    }
+}
+
+/* ------------------------------------------------------------------ the VM session */
+
+static void on_lifecycle(int st, int status, void *user) {
+    (void) user;
+
+    switch ((javacall_lifecycle_state) st) {
+    case JAVACALL_LIFECYCLE_MIDLET_PAUSED:
+        midlet_paused = 1;
+        if (pause_requested_at != 0) {
+            ldev_notify("pause done (status %d)", status);
+            pause_requested_at = 0;
+        } else {
+            ldev_notify("midlet paused (status %d)", status);
+        }
+        break;
+    case JAVACALL_LIFECYCLE_MIDLET_RESUMED:
+        midlet_paused = 0;
+        if (resume_requested_at != 0) {
+            ldev_notify("resume done (status %d)", status);
+            resume_requested_at = 0;
+        } else {
+            ldev_notify("midlet resumed (status %d)", status);
+        }
+        break;
+    case JAVACALL_LIFECYCLE_MIDLET_STARTED:
+        ldev_notify("midlet started (status %d)", status);
+        break;
+    default:
+        break;
+    }
+}
+
+static int start_session(int argc, char **argv) {
+    if (!vkvm_ams_load_properties(props_path, cfg.pool_kb)) {
+        ldev_notify("error cannot load properties from %s", props_path);
+        return 0;
+    }
+    JVM_Initialize();
+    javanotify_start_java_with_arbitrary_args(argc, argv);
+    vm_active = 1;
+    midlet_paused = 0;
+    exit_requested_at = pause_requested_at = resume_requested_at = 0;
+    frames_at_start = ldev_presenter_frames();
+    ldev_tracker_release_all(&tracker);
+    ldev_policy_session_reset(&policy);
+    return 1;
+}
+
+static void start_install(void) {
+    char *argv[VKVM_AMS_MAX_ARGV];
+    int argc = vkvm_ams_argv_install(argv, cfg.heap_kb, content_url);
+
+    ldev_log("installing %s\n", content_url);
+    suite_id[0] = '\0';
+    vkvm_log_set_watch(watch_installer);
+    if (start_session(argc, argv)) {
+        set_state(S_INSTALL);
+        ldev_presenter_status(COLOUR_BUSY);
+    } else {
+        set_state(S_IDLE);
+        ldev_presenter_status(COLOUR_FAILED);
+    }
+}
+
+static void start_midlet(void) {
+    char *argv[VKVM_AMS_MAX_ARGV];
+    int argc;
+
+    if (manager_mode) {
+        argc = vkvm_ams_argv_manager(argv, cfg.heap_kb, manager_jad[0] ? manager_jad : NULL);
+    } else {
+        argc = vkvm_ams_argv_suite(argv, cfg.heap_kb, suite_id);
+    }
+    ldev_notify("launch %s", manager_mode ? "manager"
+                                          : (suite_id[0] ? suite_id : "first-suite"));
+    if (start_session(argc, argv)) {
+        set_state(S_RUNNING);
+    } else {
+        set_state(S_IDLE);
+        ldev_presenter_status(COLOUR_FAILED);
+    }
+}
+
+/* Drive the VM to its end after javanotify_shutdown, for quit. */
+static void stop_vm(void) {
+    int i;
+
+    if (!vm_active) {
+        return;
+    }
+    javanotify_shutdown();
+    for (i = 0; i < SHUTDOWN_MAX_SLICES; i++) {
+        vkvm_timers_poll();
+        vkvm_media_poll();
+        vkvm_net_poll();
+        if (javanotify_vm_timeslice() == -2) {
+            vm_active = 0;
+            ldev_log("VM stopped after %d slices\n", i + 1);
+            return;
+        }
+        vkvm_sleep_ms(5);
+    }
+    ldev_log("VM did not stop after %d slices\n", SHUTDOWN_MAX_SLICES);
+}
+
+static void launch(const char *what) {
+    if (strcmp(what, "manager") == 0) {
+        manager_mode = 1;
+        suite_id[0] = '\0';
+    } else {
+        manager_mode = 0;
+        snprintf(suite_id, sizeof(suite_id), "%s", what);
+    }
+    start_midlet();
+}
+
+/* The VM returned -2. Decide what runs next. */
+static void session_ended(void) {
+    long long ran = ldev_now_ms() - state_since;
+    int drew = ldev_presenter_frames() != frames_at_start;
+    int by_request = exit_requested_at != 0;
+    SuiteIdType next;
+
+    vm_active = 0;
+    ldev_tracker_release_all(&tracker);
+    ldev_policy_session_reset(&policy);
+    if (by_request) {
+        ldev_notify("exit done after %lld ms", ldev_now_ms() - exit_requested_at);
+        exit_requested_at = 0;
+    }
+
+    if (state == S_INSTALL) {
+        char suites[MAX_PATH_LEN];
+
+        vkvm_log_set_watch(NULL);
+        join(suites, sizeof(suites), vkvm_get_storage_root(), "_suites.dat");
+        if (file_size(suites) < 0 || suite_id[0] == '\0') {
+            ldev_notify("error install failed (see the log)");
+            set_state(S_IDLE);
+            ldev_presenter_status(COLOUR_FAILED);
+            return;
+        }
+        ldev_notify("installed suite %s", suite_id);
+        index_write(content_key, suite_id);
+        manager_mode = 0;
+        start_midlet();
+        return;
+    }
+
+    ldev_notify("midlet exited after %lld ms%s", ran, drew ? "" : " without drawing");
+
+    /* The manager in a single-VM build launches by recording a suite and exiting. */
+    next = midpGetNextSuiteToRun();
+    if (next != UNUSED_SUITE_ID) {
+        char id[24];
+        midpClearNextSuiteToRun();
+        snprintf(id, sizeof(id), "%d", (int) next);
+        ldev_log("MIDP asked for suite %s next\n", id);
+        launch(id);
+        return;
+    }
+
+    if (!manager_mode && content_key[0] != '\0' && !drew && ran < QUICK_EXIT_MS) {
+        /* A recorded suite that exits at once drawing nothing was probably removed. */
+        ldev_log("suite %s drew nothing; forgetting it for %s\n", suite_id, content_key);
+        index_write(content_key, NULL);
+    }
+
+    if (quit_requested || cfg.on_exit == ON_EXIT_QUIT) {
+        set_state(S_QUIT);
+        return;
+    }
+    if (pending_launch[0] != '\0') {
+        set_state(S_IDLE);
+        return;
+    }
+    if (cfg.on_exit == ON_EXIT_MANAGER) {
+        if (manager_mode && !by_request && ran < QUICK_EXIT_MS) {
+            /* The manager itself failed to start; relaunching it would loop. */
+            ldev_notify("error the application manager exited at once; staying idle");
+            set_state(S_IDLE);
+            ldev_presenter_status(COLOUR_FAILED);
+            return;
+        }
+        if (manager_mode && !by_request) {
+            /* The user left the manager on purpose: that is the end of the session. */
+            set_state(S_QUIT);
+            return;
+        }
+        launch("manager");
+        return;
+    }
+    set_state(S_IDLE);
+    ldev_presenter_status(COLOUR_IDLE);
+}
+
+/* ------------------------------------------------------------------ host requests */
+
+static void request_exit(void) {
+    if (!vm_active) {
+        ldev_notify("exit rejected: nothing is running");
+        return;
+    }
+    if (exit_requested_at != 0) {
+        ldev_notify("exit already requested");
+        return;
+    }
+    exit_requested_at = ldev_now_ms();
+    ldev_tracker_release_all(&tracker);
+    javanotify_shutdown();
+    ldev_notify("exit requested");
+}
+
+static void request_pause(void) {
+    if (state != S_RUNNING) {
+        ldev_notify("pause rejected: no MIDlet is running");
+        return;
+    }
+    pause_requested_at = ldev_now_ms();
+    ldev_tracker_release_all(&tracker);
+    javanotify_pause();
+    ldev_notify("pause requested");
+}
+
+static void request_resume(void) {
+    if (state != S_RUNNING) {
+        ldev_notify("resume rejected: no MIDlet is running");
+        return;
+    }
+    resume_requested_at = ldev_now_ms();
+    javanotify_resume();
+    ldev_notify("resume requested");
+}
+
+/* Requests whose completion never came. Reported, not acted on: forcing is the host's call. */
+static void check_request_timeouts(long long now) {
+    if (exit_requested_at != 0 && now - exit_requested_at > EXIT_TIMEOUT_MS) {
+        ldev_notify("exit no-response after %d ms", EXIT_TIMEOUT_MS);
+        exit_requested_at = 0;
+        policy.exit_requested = 0;
+    }
+    if (pause_requested_at != 0 && now - pause_requested_at > LIFECYCLE_TIMEOUT_MS) {
+        ldev_notify("pause no-response after %d ms", LIFECYCLE_TIMEOUT_MS);
+        pause_requested_at = 0;
+    }
+    if (resume_requested_at != 0 && now - resume_requested_at > LIFECYCLE_TIMEOUT_MS) {
+        ldev_notify("resume no-response after %d ms", LIFECYCLE_TIMEOUT_MS);
+        resume_requested_at = 0;
+    }
+}
+
+static void apply_actions(unsigned act, const char *why) {
+    char buf[128];
+
+    if (act & ~LDEV_ACT_FORWARD) {
+        ldev_log("policy: %s -> %s\n", why, ldev_policy_actions_str(act, buf, sizeof(buf)));
+    }
+    if (act & LDEV_ACT_RELEASE_ALL) {
+        ldev_tracker_release_all(&tracker);
+    }
+    if (act & LDEV_ACT_PAUSE) {
+        request_pause();
+    }
+    if (act & LDEV_ACT_BLANK) {
+        ldev_presenter_set_blank(1);
+    }
+    if (act & LDEV_ACT_UNBLANK) {
+        ldev_presenter_set_blank(0);
+    }
+    if (act & LDEV_ACT_REDRAW) {
+        ldev_presenter_redraw();
+    }
+    if (act & LDEV_ACT_RESUME) {
+        request_resume();
+    }
+    if (act & LDEV_ACT_EXIT) {
+        request_exit();
+    }
+}
+
+/* ------------------------------------------------------------------ input */
+
+static void on_key(ldev_key key, ldev_key_state st, int source, int code, void *user) {
+    unsigned act;
+    int jkey;
+
+    (void) user; (void) code;
+    act = ldev_policy_key(&policy, key, st);
+    if (cfg.log_raw || (act & ~LDEV_ACT_FORWARD)) {
+        ldev_log("key %s %s (source %d) -> %s\n", ldev_key_name(key),
+                 ldev_key_state_name(st), source,
+                 (act & LDEV_ACT_FORWARD) ? "midlet" : "host");
+    }
+    if (act & LDEV_ACT_FORWARD) {
+        if (state != S_RUNNING) {
+            return;
+        }
+        if (!ldev_key_to_javacall(key, &jkey)) {
+            ldev_log("key %s has no MIDP equivalent; dropped\n", ldev_key_name(key));
+            return;
+        }
+        javanotify_key_event((javacall_key) jkey,
+                             st == LDEV_DOWN ? JAVACALL_KEYPRESSED :
+                             st == LDEV_UP   ? JAVACALL_KEYRELEASED : JAVACALL_KEYREPEATED);
+    }
+    apply_actions(act & ~LDEV_ACT_FORWARD, ldev_key_name(key));
+}
+
+static void on_lid(ldev_lid lid, void *user) {
+    unsigned act;
+
+    (void) user;
+    act = ldev_policy_lid(&policy, lid);
+    ldev_notify("lid %s", ldev_lid_name(lid));
+    apply_actions(act, "lid");
+}
+
+static void schedule_tap_release(ldev_key key, int ms) {
+    int i;
+
+    for (i = 0; i < MAX_TAPS; i++) {
+        if (taps[i].key == LDEV_KEY_NONE) {
+            taps[i].key = key;
+            taps[i].at = ldev_now_ms() + ms;
+            return;
+        }
+    }
+    /* No slot: release at once rather than leave the key held. */
+    ldev_tracker_raw(&tracker, SRC_CMD_BASE, key, key, LDEV_UP);
+}
+
+/*
+ * Every command source shares one tracker source, so a key pressed from one and released
+ * from another (a script and an interactive stdin) is still one key.
+ */
+static void on_command(const ldev_cmd *c, void *user) {
+    (void) user;
+
+    switch (c->type) {
+    case LDEV_CMD_KEY:
+        ldev_tracker_raw(&tracker, SRC_CMD_BASE, c->key, c->key, c->state);
+        break;
+    case LDEV_CMD_TAP:
+        ldev_tracker_raw(&tracker, SRC_CMD_BASE, c->key, c->key, LDEV_DOWN);
+        schedule_tap_release(c->key, c->ms);
+        break;
+    case LDEV_CMD_LID:
+        on_lid(c->lid, NULL);
+        break;
+    case LDEV_CMD_SNAP:
+        if (ldev_presenter_snapshot(c->arg) == 0) {
+            ldev_notify("snap %s", c->arg);
+        } else {
+            ldev_notify("error snap %s: %s", c->arg, strerror(errno));
+        }
+        break;
+    case LDEV_CMD_PAUSE:
+        request_pause();
+        break;
+    case LDEV_CMD_RESUME:
+        request_resume();
+        break;
+    case LDEV_CMD_EXIT:
+        request_exit();
+        break;
+    case LDEV_CMD_LAUNCH:
+        snprintf(pending_launch, sizeof(pending_launch), "%s", c->arg);
+        if (vm_active) {
+            ldev_notify("launch %s queued until the running MIDlet exits", c->arg);
+        }
+        break;
+    case LDEV_CMD_STATUS:
+        ldev_notify("status state=%s lid=%s paused=%d blanked=%d frames=%lu suite=%s",
+                    state_names[state], ldev_lid_name(policy.lid), midlet_paused,
+                    ldev_presenter_blanked(), ldev_presenter_frames(),
+                    manager_mode ? "manager" : (suite_id[0] ? suite_id : "-"));
+        break;
+    case LDEV_CMD_ECHO:
+        ldev_notify("echo %s", c->arg);
+        break;
+    case LDEV_CMD_QUIT:
+        quit_requested = 1;
+        ldev_notify("quit requested");
+        break;
+    default:
+        break;
+    }
+}
+
+static int open_inputs(void) {
+    char err[256];
+    int i;
+
+    evctx.tracker = &tracker;
+    evctx.lid = on_lid;
+    evctx.user = NULL;
+    evctx.log_raw = cfg.log_raw;
+
+    for (i = 0; i < cfg.ninputs; i++) {
+        const char *spec = cfg.inputs[i];
+
+        if (strncmp(spec, "cmd", 3) == 0 && (spec[3] == '\0' || spec[3] == ':')) {
+            if (ncmd >= MAX_CMD) {
+                fprintf(stderr, "too many cmd inputs\n");
+                return -1;
+            }
+            if (ldev_cmd_open(&cmds[ncmd], spec[3] ? spec + 4 : "-", err, sizeof(err)) != 0) {
+                fprintf(stderr, "%s\n", err);
+                return -1;
+            }
+            ldev_log("input: commands from %s\n", cmds[ncmd].label);
+            ncmd++;
+        } else if (strcmp(spec, "evdev") == 0) {
+            int n = ldev_evdev_discover("/dev/input", evdevs + nevdev, MAX_EVDEV - nevdev,
+                                        nevdev, &keymap);
+            if (n == 0) {
+                ldev_log("input: evdev found no device with a mapped key or lid switch\n");
+            }
+            nevdev += n;
+        } else if (strncmp(spec, "evdev:", 6) == 0) {
+            if (nevdev >= MAX_EVDEV) {
+                fprintf(stderr, "too many evdev inputs\n");
+                return -1;
+            }
+            if (ldev_evdev_open(&evdevs[nevdev], spec + 6, nevdev, &keymap, 1,
+                                err, sizeof(err)) != 0) {
+                fprintf(stderr, "%s\n", err);
+                return -1;
+            }
+            nevdev++;
+        } else if (strncmp(spec, "evdev-replay:", 13) == 0) {
+            int fd;
+            if (nevdev >= MAX_EVDEV) {
+                fprintf(stderr, "too many evdev inputs\n");
+                return -1;
+            }
+            fd = open(spec + 13, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+            if (fd < 0) {
+                fprintf(stderr, "evdev-replay: %s: %s\n", spec + 13, strerror(errno));
+                return -1;
+            }
+            ldev_evdev_attach_fd(&evdevs[nevdev], fd, spec + 13, nevdev, &keymap);
+            ldev_log("input: replaying input_event records from %s\n", spec + 13);
+            nevdev++;
+        } else {
+            fprintf(stderr, "unknown input '%s' (expected evdev, evdev:<path>, "
+                            "evdev-replay:<path> or cmd[:<path>])\n", spec);
+            return -1;
+        }
+    }
+    for (i = 0; i < nevdev; i++) {
+        ldev_evdev_sync(&evdevs[i], &evctx);    /* the lid's state at start */
+    }
+    return 0;
+}
+
+/* ------------------------------------------------------------------ setup */
+
+static void usage(FILE *f) {
+    fprintf(f,
+        "usage: micromidp-linuxdev [options] [app.jar]\n"
+        "\n"
+        "  app.jar             install (once) and run; without it the application manager runs\n"
+        "  --suite ID          run an installed suite instead\n"
+        "\n"
+        "  --lib DIR           MIDP runtime data: jwc_properties.ini, skin, manager.jad\n"
+        "  --appdb DIR         manager resources (default: lib/../appdb)\n"
+        "  --data DIR          writable: suites and RMS (default ./data)\n"
+        "  --cache DIR         writable: log and temporary files (default ./cache)\n"
+        "  --font FILE         unifont.hex for non-Latin text (default lib/unifont.hex if present)\n"
+        "\n"
+        "  --display SPEC      fbdev[:PATH][,update=none|pan][,blank=0|1]   (default fbdev)\n"
+        "                      sim[:WxH][,format=rgb565|xrgb8888|argb8888|abgr8888|rgb888][,stride=N]\n"
+        "  --screen WxH        the screen size MIDlets see (default 240x320)\n"
+        "  --scale MODE        integer | fit | none (default integer)\n"
+        "  --input SPEC        evdev | evdev:PATH | evdev-replay:FILE | cmd[:PATH|-]  (repeatable;\n"
+        "                      default evdev)\n"
+        "  --keymap FILE       raw code -> logical key (see targets/linuxdev/keymaps/)\n"
+        "  --log-raw           log every raw input event with its mapping\n"
+        "\n"
+        "  --end ACTION        exit | ignore (default exit)\n"
+        "  --lid ACTION        pause | blank | none (default pause)\n"
+        "  --on-exit ACTION    manager | quit | stay (default manager)\n"
+        "  --heap KB --pool KB Java heap and VM pool (default 2048 / 4096)\n"
+        "  --log FILE          also write the log here (default cache/linuxdev.log)\n");
+}
+
+static int parse_args(int argc, char **argv) {
+    enum { O_LIB = 256, O_APPDB, O_DATA, O_CACHE, O_FONT, O_DISPLAY, O_SCREEN, O_SCALE,
+           O_INPUT, O_KEYMAP, O_LOGRAW, O_END, O_LID, O_ONEXIT, O_HEAP, O_POOL, O_LOG,
+           O_SUITE, O_HELP };
+    static const struct option opts[] = {
+        { "lib", 1, 0, O_LIB },         { "appdb", 1, 0, O_APPDB },
+        { "data", 1, 0, O_DATA },       { "cache", 1, 0, O_CACHE },
+        { "font", 1, 0, O_FONT },       { "display", 1, 0, O_DISPLAY },
+        { "screen", 1, 0, O_SCREEN },   { "scale", 1, 0, O_SCALE },
+        { "input", 1, 0, O_INPUT },     { "keymap", 1, 0, O_KEYMAP },
+        { "log-raw", 0, 0, O_LOGRAW },  { "end", 1, 0, O_END },
+        { "lid", 1, 0, O_LID },         { "on-exit", 1, 0, O_ONEXIT },
+        { "heap", 1, 0, O_HEAP },       { "pool", 1, 0, O_POOL },
+        { "log", 1, 0, O_LOG },         { "suite", 1, 0, O_SUITE },
+        { "help", 0, 0, O_HELP },       { 0, 0, 0, 0 }
+    };
+    int c;
+
+    snprintf(cfg.lib, sizeof(cfg.lib), "lib");
+    snprintf(cfg.data, sizeof(cfg.data), "data");
+    snprintf(cfg.cache, sizeof(cfg.cache), "cache");
+    snprintf(cfg.display, sizeof(cfg.display), "fbdev");
+    cfg.screen_w = 240;
+    cfg.screen_h = 320;
+    cfg.heap_kb = 2048;
+    cfg.pool_kb = 4096;
+    cfg.on_exit = ON_EXIT_MANAGER;
+
+    while ((c = getopt_long(argc, argv, "h", opts, NULL)) != -1) {
+#define COPY(field) snprintf(cfg.field, sizeof(cfg.field), "%s", optarg)
+        switch (c) {
+        case O_LIB:     COPY(lib);     break;
+        case O_APPDB:   COPY(appdb);   break;
+        case O_DATA:    COPY(data);    break;
+        case O_CACHE:   COPY(cache);   break;
+        case O_FONT:    COPY(font);    break;
+        case O_DISPLAY: COPY(display); break;
+        case O_KEYMAP:  COPY(keymap);  break;
+        case O_LOG:     COPY(log);     break;
+        case O_SUITE:   COPY(suite);   break;
+        case O_SCREEN:
+            if (sscanf(optarg, "%dx%d", &cfg.screen_w, &cfg.screen_h) != 2 ||
+                cfg.screen_w < 16 || cfg.screen_h < 16 ||
+                cfg.screen_w > 1024 || cfg.screen_h > 1024) {
+                fprintf(stderr, "--screen: expected WxH, got '%s'\n", optarg);
+                return -1;
+            }
+            break;
+        case O_SCALE:
+            if (strcmp(optarg, "integer") == 0) {
+                cfg.scale = LDEV_SCALE_INTEGER;
+            } else if (strcmp(optarg, "fit") == 0) {
+                cfg.scale = LDEV_SCALE_FIT;
+            } else if (strcmp(optarg, "none") == 0) {
+                cfg.scale = LDEV_SCALE_NONE;
+            } else {
+                fprintf(stderr, "--scale: expected integer, fit or none\n");
+                return -1;
+            }
+            break;
+        case O_INPUT:
+            if (cfg.ninputs >= MAX_EVDEV + MAX_CMD) {
+                fprintf(stderr, "too many --input options\n");
+                return -1;
+            }
+            cfg.inputs[cfg.ninputs++] = optarg;
+            break;
+        case O_LOGRAW:
+            cfg.log_raw = 1;
+            break;
+        case O_END:
+            if (ldev_policy_parse_end(optarg, &cfg.end_action) != 0) {
+                fprintf(stderr, "--end: expected exit or ignore\n");
+                return -1;
+            }
+            break;
+        case O_LID:
+            if (ldev_policy_parse_lid(optarg, &cfg.lid_action) != 0) {
+                fprintf(stderr, "--lid: expected pause, blank or none\n");
+                return -1;
+            }
+            break;
+        case O_ONEXIT:
+            if (strcmp(optarg, "manager") == 0) {
+                cfg.on_exit = ON_EXIT_MANAGER;
+            } else if (strcmp(optarg, "quit") == 0) {
+                cfg.on_exit = ON_EXIT_QUIT;
+            } else if (strcmp(optarg, "stay") == 0) {
+                cfg.on_exit = ON_EXIT_STAY;
+            } else {
+                fprintf(stderr, "--on-exit: expected manager, quit or stay\n");
+                return -1;
+            }
+            break;
+        case O_HEAP:
+            cfg.heap_kb = atoi(optarg);
+            break;
+        case O_POOL:
+            cfg.pool_kb = atoi(optarg);
+            break;
+        case 'h':
+        case O_HELP:
+            usage(stdout);
+            exit(0);
+        default:
+            usage(stderr);
+            return -1;
+        }
+#undef COPY
+    }
+    if (optind < argc) {
+        snprintf(cfg.jar, sizeof(cfg.jar), "%s", argv[optind++]);
+    }
+    if (optind < argc) {
+        fprintf(stderr, "only one jar may be given\n");
+        return -1;
+    }
+    if (cfg.jar[0] != '\0' && cfg.suite[0] != '\0') {
+        fprintf(stderr, "give a jar or --suite, not both\n");
+        return -1;
+    }
+    if (cfg.ninputs == 0) {
+        cfg.inputs[cfg.ninputs++] = "evdev";
+    }
+    if (cfg.heap_kb <= 0 || cfg.pool_kb <= cfg.heap_kb) {
+        fprintf(stderr, "--pool must be larger than --heap (about 32 KB more is needed)\n");
+        return -1;
+    }
+    return 0;
+}
+
+static void absolute(char *path, size_t cap) {
+    char buf[PATH_MAX];
+
+    if (path[0] != '\0' && path[0] != '/' && realpath(path, buf) != NULL) {
+        snprintf(path, cap, "%s", buf);
+    }
+}
+
+/* Paths, storage, properties, font. Mirrors retro_load_game in the libretro core. */
+static int setup_storage(void) {
+    char probe[MAX_PATH_LEN];
+    const char *slash;
+
+    if (make_dirs(cfg.data) != 0 || make_dirs(cfg.cache) != 0) {
+        fprintf(stderr, "cannot create %s or %s: %s\n", cfg.data, cfg.cache, strerror(errno));
+        return -1;
+    }
+    absolute(cfg.lib, sizeof(cfg.lib));
+    absolute(cfg.data, sizeof(cfg.data));
+    absolute(cfg.cache, sizeof(cfg.cache));
+    if (cfg.appdb[0] == '\0') {
+        snprintf(cfg.appdb, sizeof(cfg.appdb), "%s", cfg.lib);
+        slash = strrchr(cfg.appdb, '/');
+        if (slash != NULL) {
+            snprintf(cfg.appdb + (slash - cfg.appdb), sizeof(cfg.appdb) - (size_t) (slash - cfg.appdb),
+                     "/appdb");
+        }
+    }
+
+    if (cfg.log[0] == '\0') {
+        join(cfg.log, sizeof(cfg.log), cfg.cache, "linuxdev.log");
+    }
+    ldev_log_set_file(cfg.log);
+    vkvm_log_set_file(cfg.log);
+    ldev_log("lib %s\n", cfg.lib);
+    ldev_log("appdb %s\n", cfg.appdb);
+    ldev_log("data %s\n", cfg.data);
+    ldev_log("cache %s\n", cfg.cache);
+
+    join(probe, sizeof(probe), cfg.lib, "jwc_properties.ini");
+    join(props_path, sizeof(props_path), cfg.data, "jwc_properties.ini");
+    /* A writable copy every start: the VM writes the database back at shutdown. */
+    if (copy_file(probe, props_path) != 0) {
+        fprintf(stderr, "cannot copy %s to %s\n", probe, props_path);
+        return -1;
+    }
+
+    vkvm_set_config_root(cfg.lib);
+    vkvm_set_storage_root(cfg.data);
+    vkvm_ams_seed_manager(cfg.appdb, cfg.data);
+
+    join(manager_jad, sizeof(manager_jad), cfg.lib, "manager.jad");
+    if (file_size(manager_jad) < 0) {
+        manager_jad[0] = '\0';
+    }
+    join(index_path, sizeof(index_path), cfg.data, "micromidp-index.txt");
+
+    if (cfg.font[0] == '\0') {
+        join(cfg.font, sizeof(cfg.font), cfg.lib, "unifont.hex");
+        if (file_size(cfg.font) < 0) {
+            cfg.font[0] = '\0';
+        }
+    }
+    if (cfg.font[0] != '\0') {
+        ldev_log("font %s: %s\n", cfg.font,
+                 vkvm_font_load_unifont(cfg.font) ? "loaded" : "NOT loaded");
+    } else {
+        ldev_log("font: MIDP's built-in (Latin only); give --font for Japanese\n");
+    }
+    return 0;
+}
+
+/* Decide the first session. */
+static void plan_start(void) {
+    if (cfg.suite[0] != '\0') {
+        manager_mode = 0;
+        snprintf(suite_id, sizeof(suite_id), "%s", cfg.suite);
+        start_midlet();
+        return;
+    }
+    if (cfg.jar[0] == '\0') {
+        manager_mode = 1;
+        start_midlet();
+        return;
+    }
+
+    {
+        const char *base = strrchr(cfg.jar, '/');
+        char abs[PATH_MAX];
+        char *dot;
+
+        snprintf(content_key, sizeof(content_key), "%s", base ? base + 1 : cfg.jar);
+        dot = strrchr(content_key, '.');
+        if (dot != NULL) {
+            *dot = '\0';
+        }
+        if (realpath(cfg.jar, abs) == NULL) {
+            ldev_notify("error %s: %s", cfg.jar, strerror(errno));
+            set_state(S_IDLE);
+            ldev_presenter_status(COLOUR_FAILED);
+            return;
+        }
+        /* Four slashes: see vkvm_ams_argv_install. */
+        snprintf(content_url, sizeof(content_url), "file:///%s", abs);
+    }
+    manager_mode = 0;
+    if (index_lookup(content_key, suite_id, sizeof(suite_id))) {
+        ldev_log("%s is suite %s already\n", content_key, suite_id);
+        start_midlet();
+    } else {
+        start_install();
+    }
+}
+
+static void on_signal(int sig) {
+    (void) sig;
+    got_signal = 1;
+}
+
+/* ------------------------------------------------------------------ main loop */
+
+int main(int argc, char **argv) {
+    char err[256];
+    int i;
+
+    setvbuf(stdout, NULL, _IOLBF, 0);
+    if (parse_args(argc, argv) != 0) {
+        return 2;
+    }
+    signal(SIGINT, on_signal);
+    signal(SIGTERM, on_signal);
+    signal(SIGPIPE, SIG_IGN);
+
+    if (setup_storage() != 0) {
+        return 1;
+    }
+
+    ldev_keymap_clear(&keymap);
+    if (cfg.keymap[0] != '\0') {
+        if (ldev_keymap_load(&keymap, cfg.keymap, err, sizeof(err)) != 0) {
+            fprintf(stderr, "%s\n", err);
+            return 1;
+        }
+        ldev_log("keymap %s\n", cfg.keymap);
+    }
+
+    display = ldev_display_open(cfg.display, err, sizeof(err));
+    if (display == NULL) {
+        fprintf(stderr, "%s\n", err);
+        return 1;
+    }
+    if (ldev_presenter_init(display, cfg.screen_w, cfg.screen_h, cfg.scale,
+                            err, sizeof(err)) != 0) {
+        fprintf(stderr, "%s\n", err);
+        return 1;
+    }
+    vkvm_set_screen_size(cfg.screen_w, cfg.screen_h);
+    vkvm_set_present((vkvm_present_fn) ldev_presenter_present, NULL);
+    vkvm_set_lifecycle_listener(on_lifecycle, NULL);
+
+    ldev_tracker_init(&tracker, on_key, NULL);
+    ldev_policy_init(&policy, cfg.end_action, cfg.lid_action);
+    if (open_inputs() != 0) {
+        return 1;
+    }
+
+    plan_start();
+
+    while (state != S_QUIT) {
+        struct pollfd fds[MAX_EVDEV + MAX_CMD];
+        int owner[MAX_EVDEV + MAX_CMD];
+        long long now = ldev_now_ms();
+        long long deadline;
+        long long next_vm = -1;
+        int nfds = 0;
+
+        if (got_signal) {
+            ldev_notify("signal received; quitting");
+            quit_requested = 1;
+            got_signal = 0;
+        }
+
+        /* Commands and tap releases that are due. */
+        deadline = now + 1000;
+        for (i = 0; i < ncmd; i++) {
+            long long t = ldev_cmd_run(&cmds[i], now, on_command, NULL);
+            if (t != 0 && t < deadline) {
+                deadline = t;
+            }
+        }
+        for (i = 0; i < MAX_TAPS; i++) {
+            if (taps[i].key != LDEV_KEY_NONE) {
+                if (taps[i].at <= now) {
+                    ldev_key k = taps[i].key;
+                    taps[i].key = LDEV_KEY_NONE;
+                    ldev_tracker_raw(&tracker, SRC_CMD_BASE, k, k, LDEV_UP);
+                } else if (taps[i].at < deadline) {
+                    deadline = taps[i].at;
+                }
+            }
+        }
+
+        if (quit_requested) {
+            stop_vm();
+            set_state(S_QUIT);
+            break;
+        }
+        if (state == S_IDLE && !vm_active && pending_launch[0] != '\0') {
+            char what[32];
+            snprintf(what, sizeof(what), "%s", pending_launch);
+            pending_launch[0] = '\0';
+            launch(what);
+        }
+
+        /* One VM slice. */
+        if (vm_active) {
+            vkvm_timers_poll();
+            vkvm_media_poll();
+            vkvm_net_poll();
+            vkvm_clear_timeslice_request();
+            next_vm = javanotify_vm_timeslice();
+            if (next_vm == -2) {
+                session_ended();
+                continue;
+            }
+            if (state == S_INSTALL && ldev_now_ms() - state_since > INSTALL_TIMEOUT_MS) {
+                ldev_notify("error install did not finish in %d ms", INSTALL_TIMEOUT_MS);
+                stop_vm();
+                set_state(S_IDLE);
+                ldev_presenter_status(COLOUR_FAILED);
+                continue;
+            }
+            check_request_timeouts(ldev_now_ms());
+            if (next_vm == 0) {
+                deadline = ldev_now_ms();       /* more to do at once */
+            } else if (next_vm > 0 && ldev_now_ms() + next_vm < deadline) {
+                deadline = ldev_now_ms() + next_vm;
+            }
+        }
+
+        /* Wait for input, a deadline, or the VM asking for a slice. */
+        for (i = 0; i < nevdev; i++) {
+            if (evdevs[i].fd >= 0) {
+                fds[nfds].fd = evdevs[i].fd;
+                fds[nfds].events = POLLIN;
+                owner[nfds++] = i;
+            }
+        }
+        for (i = 0; i < ncmd; i++) {
+            if (ldev_cmd_wants_read(&cmds[i])) {
+                fds[nfds].fd = cmds[i].fd;
+                fds[nfds].events = POLLIN;
+                owner[nfds++] = MAX_EVDEV + i;
+            }
+        }
+        for (;;) {
+            /*
+             * javacall_schedule_vm_timeslice only sets a flag (lifecycle.c explains why it
+             * must not block or signal), so the wait is cut into 5 ms steps to notice it.
+             * The step costs wake-ups while idle; replacing it with an eventfd written from
+             * that function is the improvement to make once power is measured.
+             */
+            long long left = deadline - ldev_now_ms();
+            int step = left <= 0 ? 0 : (left > 5 ? 5 : (int) left);
+            int r;
+
+            if (vm_active && vkvm_timeslice_requested()) {
+                break;
+            }
+            r = poll(fds, (nfds_t) nfds, step);
+            if (r > 0) {
+                int k;
+                for (k = 0; k < nfds; k++) {
+                    if (fds[k].revents == 0) {
+                        continue;
+                    }
+                    if (owner[k] < MAX_EVDEV) {
+                        ldev_evdev *e = &evdevs[owner[k]];
+                        if (ldev_evdev_read(e, &evctx) != 0) {
+                            ldev_log("input: %s closed\n", e->path);
+                            ldev_evdev_close(e, &evctx);
+                        }
+                    } else {
+                        ldev_cmd_read(&cmds[owner[k] - MAX_EVDEV]);
+                    }
+                }
+                break;
+            }
+            if (r < 0 && errno != EINTR) {
+                ldev_log("poll: %s\n", strerror(errno));
+                break;
+            }
+            if (left <= 0 || got_signal) {
+                break;
+            }
+        }
+    }
+
+    ldev_presenter_shutdown();
+    display->close(display);
+    for (i = 0; i < nevdev; i++) {
+        ldev_evdev_close(&evdevs[i], NULL);
+    }
+    for (i = 0; i < ncmd; i++) {
+        ldev_cmd_close(&cmds[i]);
+    }
+    ldev_notify("bye");
+    return 0;
+}

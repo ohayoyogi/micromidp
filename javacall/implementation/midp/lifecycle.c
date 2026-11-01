@@ -40,6 +40,14 @@
 
 static volatile int timeslice_requested;
 
+static vkvm_lifecycle_listener_fn lifecycle_listener;
+static void                      *lifecycle_listener_user;
+
+void vkvm_set_lifecycle_listener(vkvm_lifecycle_listener_fn fn, void *user) {
+    lifecycle_listener      = fn;
+    lifecycle_listener_user = user;
+}
+
 void javacall_schedule_vm_timeslice(void) {
     timeslice_requested = 1;
 }
@@ -98,6 +106,9 @@ void javacall_lifecycle_state_changed(javacall_lifecycle_state state,
     }
 #endif
     fflush(stdout);
+    if (lifecycle_listener != NULL) {
+        lifecycle_listener((int) state, (int) status, lifecycle_listener_user);
+    }
 }
 
 javacall_result javacall_lifecycle_platform_request(char *urlString) {

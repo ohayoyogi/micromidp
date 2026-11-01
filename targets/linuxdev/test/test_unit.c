@@ -1,0 +1,549 @@
+/*
+ * Unit tests for the device-independent parts of micromidp-linuxdev.
+ *
+ * Built with the host compiler and run by `make test`; needs no VM, no phoneME build and
+ * no device. The argument is the keymaps directory, whose shipped files are checked to
+ * parse.
+ */
+
+#include "ldev_cmd.h"
+#include "ldev_evdev.h"
+#include "ldev_input.h"
+#include "ldev_keymap.h"
+#include "ldev_keys.h"
+#include "ldev_policy.h"
+#include "ldev_surface.h"
+
+#include <javacall_keypress.h>
+
+#include <dirent.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+static int failures;
+static int checks;
+
+#define CHECK(cond) do { \
+    checks++; \
+    if (!(cond)) { \
+        failures++; \
+        fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); \
+    } \
+} while (0)
+
+/* ------------------------------------------------------------------ keys */
+
+static void test_keys(void) {
+    int k;
+
+    CHECK(ldev_key_parse("DIGIT_7") == LDEV_KEY_DIGIT_7);
+    CHECK(ldev_key_parse("HASH") == LDEV_KEY_HASH);
+    CHECK(ldev_key_parse("hash") == LDEV_KEY_NONE);
+    CHECK(strcmp(ldev_key_name(LDEV_KEY_SOFT2), "SOFT2") == 0);
+
+    CHECK(ldev_key_to_javacall(LDEV_KEY_DIGIT_0, &k) && k == '0');
+    CHECK(ldev_key_to_javacall(LDEV_KEY_DIGIT_9, &k) && k == '9');
+    CHECK(ldev_key_to_javacall(LDEV_KEY_STAR, &k) && k == JAVACALL_KEY_ASTERISK);
+    CHECK(ldev_key_to_javacall(LDEV_KEY_HASH, &k) && k == JAVACALL_KEY_POUND);
+    CHECK(ldev_key_to_javacall(LDEV_KEY_OK, &k) && k == JAVACALL_KEY_SELECT);
+    CHECK(ldev_key_to_javacall(LDEV_KEY_SOFT1, &k) && k == JAVACALL_KEY_SOFT1);
+    CHECK(ldev_key_to_javacall(LDEV_KEY_BACK, &k) && k == JAVACALL_KEY_CLEAR);
+    CHECK(ldev_key_to_javacall(LDEV_KEY_CALL, &k) && k == JAVACALL_KEY_SEND);
+    CHECK(!ldev_key_to_javacall(LDEV_KEY_END, &k));
+    CHECK(!ldev_key_to_javacall(LDEV_KEY_SOFT3, &k));
+}
+
+/* ------------------------------------------------------------------ keymap */
+
+static void test_keymap(const char *dir) {
+    ldev_keymap m;
+    char err[200];
+    DIR *d;
+    struct dirent *e;
+    int files = 0;
+
+    ldev_keymap_clear(&m);
+    CHECK(m.lid_code == -1);
+    CHECK(ldev_keymap_parse_line(&m, "key 116 END  # power", err, sizeof(err)) == 0);
+    CHECK(ldev_keymap_lookup(&m, 116) == LDEV_KEY_END);
+    CHECK(ldev_keymap_parse_line(&m, "key 0x67 UP", err, sizeof(err)) == 0);
+    CHECK(ldev_keymap_lookup(&m, 103) == LDEV_KEY_UP);
+    CHECK(ldev_keymap_parse_line(&m, "key 116 NONE", err, sizeof(err)) == 0);
+    CHECK(ldev_keymap_lookup(&m, 116) == LDEV_KEY_NONE);
+    CHECK(ldev_keymap_parse_line(&m, "   # only a comment", err, sizeof(err)) == 0);
+    CHECK(ldev_keymap_parse_line(&m, "", err, sizeof(err)) == 0);
+    CHECK(ldev_keymap_parse_line(&m, "key 99999 UP", err, sizeof(err)) != 0);
+    CHECK(ldev_keymap_parse_line(&m, "key 5 FIVE", err, sizeof(err)) != 0);
+    CHECK(ldev_keymap_parse_line(&m, "key 5", err, sizeof(err)) != 0);
+    CHECK(ldev_keymap_parse_line(&m, "bogus 1 2", err, sizeof(err)) != 0);
+    CHECK(ldev_keymap_lookup(&m, -1) == LDEV_KEY_NONE);
+    CHECK(ldev_keymap_lookup(&m, 100000) == LDEV_KEY_NONE);
+
+    CHECK(ldev_keymap_parse_line(&m, "lid 0", err, sizeof(err)) == 0);
+    CHECK(m.lid_code == 0 && m.lid_closed_value == 1);
+    CHECK(ldev_keymap_parse_line(&m, "lid 0 closed=0", err, sizeof(err)) == 0);
+    CHECK(m.lid_closed_value == 0);
+    CHECK(ldev_keymap_parse_line(&m, "lid 0 shut", err, sizeof(err)) != 0);
+
+    CHECK(ldev_keymap_device_wanted(&m, "anything"));
+    CHECK(ldev_keymap_parse_line(&m, "device matrix keypad # with spaces", err,
+                                 sizeof(err)) == 0);
+    CHECK(strcmp(m.devices[0], "matrix keypad") == 0);
+    CHECK(ldev_keymap_device_wanted(&m, "my matrix keypad 67"));
+    CHECK(!ldev_keymap_device_wanted(&m, "qpnp_pon"));
+
+    /* Every shipped keymap parses. */
+    d = opendir(dir);
+    CHECK(d != NULL);
+    while (d != NULL && (e = readdir(d)) != NULL) {
+        char path[512];
+        size_t n = strlen(e->d_name);
+
+        if (n < 7 || strcmp(e->d_name + n - 7, ".keymap") != 0) {
+            continue;
+        }
+        snprintf(path, sizeof(path), "%s/%s", dir, e->d_name);
+        ldev_keymap_clear(&m);
+        if (ldev_keymap_load(&m, path, err, sizeof(err)) != 0) {
+            fprintf(stderr, "  %s\n", err);
+            CHECK(0);
+        }
+        CHECK(ldev_keymap_lookup(&m, 2) == LDEV_KEY_DIGIT_1);
+        files++;
+    }
+    if (d != NULL) {
+        closedir(d);
+    }
+    CHECK(files >= 2);
+}
+
+/* ------------------------------------------------------------------ surface */
+
+static void make_surface(ldev_surface *s, unsigned char *mem, int w, int h, int bpp,
+                         int stride, unsigned ro, unsigned go, unsigned bo,
+                         unsigned rl, unsigned gl, unsigned bl, unsigned ao, unsigned al) {
+    memset(s, 0, sizeof(*s));
+    s->mem = mem;
+    s->width = w;
+    s->height = h;
+    s->bpp = bpp;
+    s->stride = stride;
+    s->red.offset = ro;   s->red.length = rl;
+    s->green.offset = go; s->green.length = gl;
+    s->blue.offset = bo;  s->blue.length = bl;
+    s->transp.offset = ao; s->transp.length = al;
+}
+
+static void test_surface_formats(void) {
+    unsigned char mem[64];
+    unsigned char r, g, b;
+    ldev_surface s;
+    char why[160];
+
+    /* XRGB8888: white stays full-scale white, not 0xF8. */
+    make_surface(&s, mem, 4, 2, 32, 16, 16, 8, 0, 8, 8, 8, 0, 0);
+    CHECK(ldev_surface_check(&s, why, sizeof(why)) == 0);
+    CHECK(ldev_surface_encode(&s, 0xFFFF) == 0x00FFFFFF);
+    CHECK(ldev_surface_encode(&s, 0xF800) == 0x00FF0000);
+    CHECK(ldev_surface_encode(&s, 0x07E0) == 0x0000FF00);
+    CHECK(ldev_surface_encode(&s, 0x001F) == 0x000000FF);
+    CHECK(ldev_surface_encode(&s, 0x0000) == 0);
+
+    /* ABGR8888 (red in the first byte) with alpha forced opaque. */
+    make_surface(&s, mem, 4, 2, 32, 16, 0, 8, 16, 8, 8, 8, 24, 8);
+    CHECK(ldev_surface_encode(&s, 0xF800) == 0xFF0000FF);
+    CHECK(ldev_surface_encode(&s, 0x001F) == 0xFFFF0000);
+
+    /* RGB565 passes through unchanged. */
+    make_surface(&s, mem, 4, 2, 16, 8, 11, 5, 0, 5, 6, 5, 0, 0);
+    CHECK(ldev_surface_encode(&s, 0x1234) == 0x1234);
+    mem[0] = 0x00; mem[1] = 0xF8;
+    ldev_surface_decode(&s, mem, &r, &g, &b);
+    CHECK(r == 0xFF && g == 0 && b == 0);
+
+    /* RGB888, 24 bpp: decode what was encoded. */
+    make_surface(&s, mem, 4, 2, 24, 12, 16, 8, 0, 8, 8, 8, 0, 0);
+    {
+        unsigned v = ldev_surface_encode(&s, 0x07E0);
+        mem[0] = (unsigned char) v; mem[1] = (unsigned char) (v >> 8);
+        mem[2] = (unsigned char) (v >> 16);
+        ldev_surface_decode(&s, mem, &r, &g, &b);
+        CHECK(r == 0 && g == 0xFF && b == 0);
+    }
+
+    /* Rejections. */
+    make_surface(&s, mem, 4, 2, 8, 4, 5, 2, 0, 3, 3, 2, 0, 0);
+    CHECK(ldev_surface_check(&s, why, sizeof(why)) != 0);
+    make_surface(&s, mem, 4, 2, 32, 8, 16, 8, 0, 8, 8, 8, 0, 0);   /* stride too small */
+    CHECK(ldev_surface_check(&s, why, sizeof(why)) != 0);
+    make_surface(&s, mem, 4, 2, 32, 16, 16, 8, 0, 10, 10, 10, 0, 0); /* 10-bit fields */
+    CHECK(ldev_surface_check(&s, why, sizeof(why)) != 0);
+    make_surface(&s, mem, 4, 2, 16, 8, 12, 5, 0, 5, 6, 5, 0, 0);   /* red past bit 15 */
+    CHECK(ldev_surface_check(&s, why, sizeof(why)) != 0);
+}
+
+static void test_layout_and_blit(void) {
+    ldev_surface s;
+    ldev_layout l;
+    static unsigned char mem[480 * 4 * 854];
+    static uint16_t src[240 * 320];
+    int y0, y1, x, y;
+
+    make_surface(&s, mem, 480, 854, 32, 480 * 4, 16, 8, 0, 8, 8, 8, 0, 0);
+
+    /* The KYF31 candidate: 240x320 doubles to 480x640 with 107 rows above. */
+    CHECK(ldev_layout_compute(&l, &s, 240, 320, LDEV_SCALE_INTEGER) == 0);
+    CHECK(l.dst_w == 480 && l.dst_h == 640 && l.dst_x == 0 && l.dst_y == 107);
+    ldev_layout_free(&l);
+
+    CHECK(ldev_layout_compute(&l, &s, 176, 208, LDEV_SCALE_FIT) == 0);
+    CHECK(l.dst_w == 480 && l.dst_h == 567 && l.dst_y == (854 - 567) / 2);
+    ldev_layout_free(&l);
+
+    CHECK(ldev_layout_compute(&l, &s, 176, 208, LDEV_SCALE_INTEGER) == 0);
+    CHECK(l.dst_w == 352 && l.dst_h == 416);
+    ldev_layout_free(&l);
+
+    CHECK(ldev_layout_compute(&l, &s, 240, 320, LDEV_SCALE_NONE) == 0);
+    CHECK(l.dst_w == 240 && l.dst_x == 120);
+    ldev_layout_free(&l);
+    CHECK(ldev_layout_compute(&l, &s, 960, 320, LDEV_SCALE_NONE) != 0);
+    ldev_layout_free(&l);
+
+    /* Larger than the panel in INTEGER mode: shrinks rather than failing. */
+    CHECK(ldev_layout_compute(&l, &s, 960, 960, LDEV_SCALE_INTEGER) == 0);
+    CHECK(l.dst_w == 480 && l.dst_h == 480);
+    ldev_layout_free(&l);
+
+    /* Blit: a partial flush of rows 10..11 writes exactly output rows 20..23 (+107). */
+    for (y = 0; y < 320; y++) {
+        for (x = 0; x < 240; x++) {
+            src[y * 240 + x] = (uint16_t) (y == 10 ? 0xF800 : y == 11 ? 0x001F : 0x07E0);
+        }
+    }
+    ldev_surface_fill(&s, 0);
+    CHECK(ldev_layout_compute(&l, &s, 240, 320, LDEV_SCALE_INTEGER) == 0);
+    ldev_blit_rgb565(&s, &l, src, 240 * 2, 10, 11, &y0, &y1);
+    CHECK(y0 == 107 + 20 && y1 == 107 + 23);
+    {
+        const uint32_t *px = (const uint32_t *) mem;
+        CHECK(px[(107 + 19) * 480 + 5] == 0);               /* untouched */
+        CHECK(px[(107 + 20) * 480 + 5] == 0x00FF0000);
+        CHECK(px[(107 + 21) * 480 + 479] == 0x00FF0000);
+        CHECK(px[(107 + 22) * 480 + 0] == 0x000000FF);
+        CHECK(px[(107 + 23) * 480 + 0] == 0x000000FF);
+        CHECK(px[(107 + 24) * 480 + 0] == 0);               /* untouched */
+    }
+
+    /* Full-frame blit fills every scaled row and none of the borders. */
+    ldev_surface_fill(&s, 0);
+    ldev_blit_rgb565(&s, &l, src, 240 * 2, 0, 319, &y0, &y1);
+    CHECK(y0 == 107 && y1 == 107 + 639);
+    {
+        const uint32_t *px = (const uint32_t *) mem;
+        CHECK(px[106 * 480] == 0 && px[(107 + 640) * 480] == 0);
+        CHECK(px[107 * 480] == 0x0000FF00 && px[(107 + 639) * 480 + 479] == 0x0000FF00);
+    }
+    /* Out-of-range rows are clipped, not written. */
+    ldev_blit_rgb565(&s, &l, src, 240 * 2, 400, 500, &y0, &y1);
+    CHECK(y0 == -1 && y1 == -1);
+    ldev_layout_free(&l);
+}
+
+/* ------------------------------------------------------------------ tracker */
+
+static struct { ldev_key key; ldev_key_state state; } emitted[64];
+static int nemitted;
+
+static void record(ldev_key key, ldev_key_state state, int source, int code, void *user) {
+    (void) source; (void) code; (void) user;
+    if (nemitted < 64) {
+        emitted[nemitted].key = key;
+        emitted[nemitted].state = state;
+        nemitted++;
+    }
+}
+
+static void test_tracker(void) {
+    ldev_tracker t;
+
+    ldev_tracker_init(&t, record, NULL);
+    nemitted = 0;
+
+    /* Two raw keys on two sources for one logical key: one DOWN, one UP. */
+    ldev_tracker_raw(&t, 0, 28, LDEV_KEY_OK, LDEV_DOWN);
+    ldev_tracker_raw(&t, 1, 96, LDEV_KEY_OK, LDEV_DOWN);
+    ldev_tracker_raw(&t, 0, 28, LDEV_KEY_OK, LDEV_UP);
+    CHECK(nemitted == 1 && emitted[0].state == LDEV_DOWN);
+    CHECK(ldev_tracker_key_down(&t, LDEV_KEY_OK));
+    ldev_tracker_raw(&t, 1, 96, LDEV_KEY_OK, LDEV_UP);
+    CHECK(nemitted == 2 && emitted[1].state == LDEV_UP);
+
+    /* Unmatched release and repeat are dropped; a double press counts once. */
+    nemitted = 0;
+    ldev_tracker_raw(&t, 0, 5, LDEV_KEY_DIGIT_4, LDEV_UP);
+    ldev_tracker_raw(&t, 0, 5, LDEV_KEY_DIGIT_4, LDEV_REPEAT);
+    CHECK(nemitted == 0);
+    ldev_tracker_raw(&t, 0, 5, LDEV_KEY_DIGIT_4, LDEV_DOWN);
+    ldev_tracker_raw(&t, 0, 5, LDEV_KEY_DIGIT_4, LDEV_DOWN);
+    ldev_tracker_raw(&t, 0, 5, LDEV_KEY_DIGIT_4, LDEV_REPEAT);
+    CHECK(nemitted == 2 && emitted[1].state == LDEV_REPEAT);
+    ldev_tracker_raw(&t, 0, 5, LDEV_KEY_DIGIT_4, LDEV_UP);
+    CHECK(nemitted == 3 && !ldev_tracker_key_down(&t, LDEV_KEY_DIGIT_4));
+
+    /* Unmapped keys do nothing. */
+    nemitted = 0;
+    ldev_tracker_raw(&t, 0, 200, LDEV_KEY_NONE, LDEV_DOWN);
+    CHECK(nemitted == 0 && !ldev_tracker_raw_down(&t, 0, 200));
+
+    /* Simultaneous keys, then release_all: UP for each, and a held key's later release
+     * and repeat do nothing. */
+    nemitted = 0;
+    ldev_tracker_raw(&t, 0, 103, LDEV_KEY_UP, LDEV_DOWN);
+    ldev_tracker_raw(&t, 0, 6, LDEV_KEY_DIGIT_5, LDEV_DOWN);
+    CHECK(nemitted == 2);
+    ldev_tracker_release_all(&t);
+    CHECK(nemitted == 4 && emitted[2].state == LDEV_UP && emitted[3].state == LDEV_UP);
+    ldev_tracker_raw(&t, 0, 103, LDEV_KEY_UP, LDEV_REPEAT);
+    ldev_tracker_raw(&t, 0, 103, LDEV_KEY_UP, LDEV_UP);
+    CHECK(nemitted == 4);
+
+    /* The release goes to the key recorded at press time, even if the map changed. */
+    nemitted = 0;
+    ldev_tracker_raw(&t, 0, 59, LDEV_KEY_SOFT1, LDEV_DOWN);
+    ldev_tracker_raw(&t, 0, 59, LDEV_KEY_SOFT2, LDEV_UP);
+    CHECK(nemitted == 2 && emitted[1].key == LDEV_KEY_SOFT1 && emitted[1].state == LDEV_UP);
+
+    /* Out-of-range input is ignored. */
+    ldev_tracker_raw(&t, LDEV_INPUT_SOURCES, 1, LDEV_KEY_UP, LDEV_DOWN);
+    ldev_tracker_raw(&t, 0, LDEV_KEYMAP_CODES, LDEV_KEY_UP, LDEV_DOWN);
+    CHECK(nemitted == 2);
+}
+
+/* ------------------------------------------------------------------ policy */
+
+static void test_policy(void) {
+    ldev_policy p;
+
+    ldev_policy_init(&p, LDEV_END_EXIT, LDEV_LID_PAUSE);
+    CHECK(ldev_policy_key(&p, LDEV_KEY_DIGIT_1, LDEV_DOWN) == LDEV_ACT_FORWARD);
+    CHECK(ldev_policy_key(&p, LDEV_KEY_DIGIT_1, LDEV_REPEAT) == LDEV_ACT_FORWARD);
+    CHECK(ldev_policy_key(&p, LDEV_KEY_DIGIT_1, LDEV_UP) == LDEV_ACT_FORWARD);
+    CHECK(ldev_policy_key(&p, LDEV_KEY_DIGIT_1, LDEV_UP) == 0);        /* already up */
+
+    /* END: exit once, never forwarded. */
+    CHECK(ldev_policy_key(&p, LDEV_KEY_END, LDEV_DOWN) == LDEV_ACT_EXIT);
+    CHECK(ldev_policy_key(&p, LDEV_KEY_END, LDEV_UP) == 0);
+    CHECK(ldev_policy_key(&p, LDEV_KEY_END, LDEV_DOWN) == 0);         /* pending */
+    ldev_policy_session_reset(&p);
+    CHECK(ldev_policy_key(&p, LDEV_KEY_END, LDEV_DOWN) == LDEV_ACT_EXIT);
+
+    /* Lid: start-up open does nothing; close and open do the full set. */
+    CHECK(ldev_policy_lid(&p, LDEV_LID_OPEN) == 0);
+    CHECK(ldev_policy_key(&p, LDEV_KEY_OK, LDEV_DOWN) == LDEV_ACT_FORWARD);
+    CHECK(ldev_policy_lid(&p, LDEV_LID_CLOSED) ==
+          (LDEV_ACT_RELEASE_ALL | LDEV_ACT_BLANK | LDEV_ACT_PAUSE));
+    CHECK(ldev_policy_lid(&p, LDEV_LID_CLOSED) == 0);
+    /* The release of a key pressed before closing still reaches the MIDlet. */
+    CHECK(ldev_policy_key(&p, LDEV_KEY_OK, LDEV_UP) == LDEV_ACT_FORWARD);
+    /* Keys pressed while closed do not, and neither do their releases. */
+    CHECK(ldev_policy_key(&p, LDEV_KEY_DIGIT_2, LDEV_DOWN) == 0);
+    CHECK(ldev_policy_key(&p, LDEV_KEY_DIGIT_2, LDEV_UP) == 0);
+    CHECK(ldev_policy_lid(&p, LDEV_LID_OPEN) ==
+          (LDEV_ACT_UNBLANK | LDEV_ACT_REDRAW | LDEV_ACT_RELEASE_ALL | LDEV_ACT_RESUME));
+
+    /* UNKNOWN after CLOSED undoes the close. */
+    ldev_policy_lid(&p, LDEV_LID_CLOSED);
+    CHECK(ldev_policy_lid(&p, LDEV_LID_UNKNOWN) & LDEV_ACT_RESUME);
+
+    /* blank: no pause and no resume. */
+    ldev_policy_init(&p, LDEV_END_IGNORE, LDEV_LID_BLANK);
+    CHECK(ldev_policy_lid(&p, LDEV_LID_CLOSED) == (LDEV_ACT_RELEASE_ALL | LDEV_ACT_BLANK));
+    CHECK(ldev_policy_lid(&p, LDEV_LID_OPEN) ==
+          (LDEV_ACT_UNBLANK | LDEV_ACT_REDRAW | LDEV_ACT_RELEASE_ALL));
+    CHECK(ldev_policy_key(&p, LDEV_KEY_END, LDEV_DOWN) == 0);
+
+    /* none: the lid changes nothing and keys keep flowing. */
+    ldev_policy_init(&p, LDEV_END_EXIT, LDEV_LID_NONE);
+    CHECK(ldev_policy_lid(&p, LDEV_LID_CLOSED) == 0);
+    CHECK(ldev_policy_key(&p, LDEV_KEY_DIGIT_3, LDEV_DOWN) == LDEV_ACT_FORWARD);
+
+    {
+        ldev_end_action e;
+        ldev_lid_action l;
+        CHECK(ldev_policy_parse_end("ignore", &e) == 0 && e == LDEV_END_IGNORE);
+        CHECK(ldev_policy_parse_end("kill", &e) != 0);
+        CHECK(ldev_policy_parse_lid("blank", &l) == 0 && l == LDEV_LID_BLANK);
+        CHECK(ldev_policy_parse_lid("sleep", &l) != 0);
+    }
+}
+
+/* ------------------------------------------------------------------ commands */
+
+static ldev_cmd ran[16];
+static int nran;
+
+static void collect(const ldev_cmd *c, void *user) {
+    (void) user;
+    if (nran < 16) {
+        ran[nran++] = *c;
+    }
+}
+
+static void test_cmd(void) {
+    ldev_cmd c;
+    ldev_cmd_source src;
+    char err[160];
+    int fds[2];
+    const char *script = "tap DIGIT_5 120\n# comment\nwait 100\nlid closed\nbogus\nquit";
+
+    CHECK(ldev_cmd_parse("key SOFT1 down", &c, err, sizeof(err)) == 1);
+    CHECK(c.type == LDEV_CMD_KEY && c.key == LDEV_KEY_SOFT1 && c.state == LDEV_DOWN);
+    CHECK(ldev_cmd_parse("key UP repeat # held", &c, err, sizeof(err)) == 1);
+    CHECK(c.state == LDEV_REPEAT);
+    CHECK(ldev_cmd_parse("tap HASH", &c, err, sizeof(err)) == 1);
+    CHECK(c.type == LDEV_CMD_TAP && c.ms == 80);
+    CHECK(ldev_cmd_parse("lid unknown", &c, err, sizeof(err)) == 1 && c.lid == LDEV_LID_UNKNOWN);
+    CHECK(ldev_cmd_parse("snap /tmp/x.ppm", &c, err, sizeof(err)) == 1 &&
+          strcmp(c.arg, "/tmp/x.ppm") == 0);
+    CHECK(ldev_cmd_parse("launch suite 3", &c, err, sizeof(err)) == 1 &&
+          strcmp(c.arg, "3") == 0);
+    CHECK(ldev_cmd_parse("launch manager", &c, err, sizeof(err)) == 1 &&
+          strcmp(c.arg, "manager") == 0);
+    CHECK(ldev_cmd_parse("echo  hello world ", &c, err, sizeof(err)) == 1 &&
+          strcmp(c.arg, "hello world") == 0);
+    CHECK(ldev_cmd_parse("   ", &c, err, sizeof(err)) == 0);
+    CHECK(ldev_cmd_parse("key FOO down", &c, err, sizeof(err)) < 0);
+    CHECK(ldev_cmd_parse("key UP sideways", &c, err, sizeof(err)) < 0);
+    CHECK(ldev_cmd_parse("wait soon", &c, err, sizeof(err)) < 0);
+    CHECK(ldev_cmd_parse("pause now", &c, err, sizeof(err)) < 0);
+
+    /* A source: lines run until a wait, then resume once its time has come. */
+    CHECK(pipe(fds) == 0);
+    CHECK(write(fds[1], script, strlen(script)) == (ssize_t) strlen(script));
+    close(fds[1]);
+    memset(&src, 0, sizeof(src));
+    src.fd = fds[0];
+    snprintf(src.label, sizeof(src.label), "test");
+    ldev_cmd_read(&src);
+    CHECK(src.eof);
+    nran = 0;
+    CHECK(ldev_cmd_run(&src, 1000, collect, NULL) == 1100);
+    CHECK(nran == 1 && ran[0].type == LDEV_CMD_TAP && ran[0].ms == 120);
+    CHECK(ldev_cmd_run(&src, 1050, collect, NULL) == 1100 && nran == 1);
+    CHECK(ldev_cmd_run(&src, 1100, collect, NULL) == 0);
+    /* "bogus" is reported and skipped; the unterminated last line still runs. */
+    CHECK(nran == 3 && ran[1].type == LDEV_CMD_LID && ran[2].type == LDEV_CMD_QUIT);
+    CHECK(ldev_cmd_finished(&src));
+    ldev_cmd_close(&src);
+}
+
+/* ------------------------------------------------------------------ evdev decoding */
+
+static ldev_lid lids[8];
+static int nlids;
+
+static void record_lid(ldev_lid lid, void *user) {
+    (void) user;
+    if (nlids < 8) {
+        lids[nlids++] = lid;
+    }
+}
+
+static struct input_event ev(int type, int code, int value) {
+    struct input_event e;
+    memset(&e, 0, sizeof(e));
+    e.type = (unsigned short) type;
+    e.code = (unsigned short) code;
+    e.value = value;
+    return e;
+}
+
+static void test_evdev(void) {
+    ldev_keymap m;
+    ldev_tracker t;
+    ldev_evdev e;
+    ldev_evdev_ctx ctx;
+    struct input_event evs[16];
+    char err[160];
+    int fds[2], n = 0;
+
+    ldev_keymap_clear(&m);
+    ldev_keymap_parse_line(&m, "key 116 END", err, sizeof(err));
+    ldev_keymap_parse_line(&m, "key 6 DIGIT_5", err, sizeof(err));
+    ldev_keymap_parse_line(&m, "lid 0", err, sizeof(err));
+    ldev_tracker_init(&t, record, NULL);
+    memset(&ctx, 0, sizeof(ctx));
+    ctx.tracker = &t;
+    ctx.lid = record_lid;
+
+    CHECK(pipe(fds) == 0);
+    fcntl(fds[0], F_SETFL, O_NONBLOCK);
+    ldev_evdev_attach_fd(&e, fds[0], "pipe", 2, &m);
+
+    evs[n++] = ev(EV_KEY, 6, 1);
+    evs[n++] = ev(EV_SYN, SYN_REPORT, 0);
+    evs[n++] = ev(EV_KEY, 6, 2);
+    evs[n++] = ev(EV_KEY, 6, 0);
+    evs[n++] = ev(EV_KEY, 30, 1);           /* unmapped */
+    evs[n++] = ev(EV_SW, 0, 1);             /* lid closed */
+    evs[n++] = ev(EV_SW, 5, 1);             /* another switch: ignored */
+    evs[n++] = ev(EV_SYN, SYN_DROPPED, 0);
+    evs[n++] = ev(EV_KEY, 116, 1);          /* inside the drop: discarded */
+    evs[n++] = ev(EV_SYN, SYN_REPORT, 0);
+    evs[n++] = ev(EV_KEY, 116, 1);
+    evs[n++] = ev(EV_SW, 0, 0);             /* lid open */
+
+    nemitted = 0;
+    nlids = 0;
+    /* Split a record across two writes, as a pipe may deliver it. */
+    CHECK(write(fds[1], evs, sizeof(evs[0]) * 3 + 5) == (ssize_t) (sizeof(evs[0]) * 3 + 5));
+    CHECK(ldev_evdev_read(&e, &ctx) == 0);
+    CHECK(nemitted == 2);                   /* DOWN, REPEAT; the UP is still partial */
+    CHECK(write(fds[1], (char *) evs + sizeof(evs[0]) * 3 + 5,
+                sizeof(evs[0]) * (size_t) (n - 3) - 5) ==
+          (ssize_t) (sizeof(evs[0]) * (size_t) (n - 3) - 5));
+    CHECK(ldev_evdev_read(&e, &ctx) == 0);
+
+    CHECK(nemitted == 4);
+    CHECK(emitted[0].key == LDEV_KEY_DIGIT_5 && emitted[0].state == LDEV_DOWN);
+    CHECK(emitted[1].state == LDEV_REPEAT);
+    CHECK(emitted[2].state == LDEV_UP);
+    CHECK(emitted[3].key == LDEV_KEY_END && emitted[3].state == LDEV_DOWN);
+    CHECK(nlids == 2 && lids[0] == LDEV_LID_CLOSED && lids[1] == LDEV_LID_OPEN);
+
+    close(fds[1]);
+    CHECK(ldev_evdev_read(&e, &ctx) == -1);  /* end of replay */
+    ldev_evdev_close(&e, &ctx);
+    CHECK(nemitted == 5 && emitted[4].key == LDEV_KEY_END && emitted[4].state == LDEV_UP);
+
+    /* Inverted lid polarity. */
+    ldev_keymap_parse_line(&m, "lid 0 closed=0", err, sizeof(err));
+    CHECK(pipe(fds) == 0);
+    fcntl(fds[0], F_SETFL, O_NONBLOCK);
+    ldev_evdev_attach_fd(&e, fds[0], "pipe2", 3, &m);
+    evs[0] = ev(EV_SW, 0, 0);
+    CHECK(write(fds[1], evs, sizeof(evs[0])) == (ssize_t) sizeof(evs[0]));
+    nlids = 0;
+    ldev_evdev_read(&e, &ctx);
+    CHECK(nlids == 1 && lids[0] == LDEV_LID_CLOSED);
+    close(fds[1]);
+    ldev_evdev_close(&e, &ctx);
+}
+
+int main(int argc, char **argv) {
+    test_keys();
+    test_keymap(argc > 1 ? argv[1] : "keymaps");
+    test_surface_formats();
+    test_layout_and_blit();
+    test_tracker();
+    test_policy();
+    test_cmd();
+    test_evdev();
+
+    printf("%d checks, %d failures\n", checks, failures);
+    return failures ? 1 : 0;
+}
