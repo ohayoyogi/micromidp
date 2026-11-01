@@ -6,6 +6,7 @@
  * parse.
  */
 
+#include "ldev_audio.h"
 #include "ldev_cmd.h"
 #include "ldev_evdev.h"
 #include "ldev_input.h"
@@ -534,6 +535,24 @@ static void test_evdev(void) {
     ldev_evdev_close(&e, &ctx);
 }
 
+/* ------------------------------------------------------------------ audio spec */
+
+static void test_audio_spec(void) {
+    char err[160];
+
+    CHECK(ldev_audio_configure("none", err, sizeof(err)) == 0);
+    CHECK(ldev_audio_configure("alsa", err, sizeof(err)) == 0);
+    /* Commas and '=' after the colon belong to the ALSA device name. */
+    CHECK(ldev_audio_configure("alsa:plughw:1,0", err, sizeof(err)) == 0);
+    CHECK(ldev_audio_configure("alsa,channels=1,buffer_ms=40:file:FILE=/tmp/x,FORMAT=raw",
+                               err, sizeof(err)) == 0);
+    CHECK(ldev_audio_configure("alsa,channels=3", err, sizeof(err)) != 0);
+    CHECK(ldev_audio_configure("alsa,buffer_ms=5:hw:0,0", err, sizeof(err)) != 0);
+    CHECK(ldev_audio_configure("wav:/tmp/a,b.wav", err, sizeof(err)) == 0);
+    CHECK(ldev_audio_configure("wav", err, sizeof(err)) != 0);
+    CHECK(ldev_audio_configure("oss:/dev/dsp", err, sizeof(err)) != 0);
+}
+
 int main(int argc, char **argv) {
     test_keys();
     test_keymap(argc > 1 ? argv[1] : "keymaps");
@@ -543,6 +562,7 @@ int main(int argc, char **argv) {
     test_policy();
     test_cmd();
     test_evdev();
+    test_audio_spec();
 
     printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;

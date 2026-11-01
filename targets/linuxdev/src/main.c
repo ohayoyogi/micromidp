@@ -20,6 +20,7 @@
  * needed and are not repeated here.
  */
 
+#include "ldev_audio.h"
 #include "ldev_cmd.h"
 #include "ldev_display.h"
 #include "ldev_evdev.h"
@@ -32,6 +33,8 @@
 #include <suitestore_common.h>
 
 #include "vkvm_ams.h"
+#include "vkvm_audio.h"
+#include "vkvm_audio_synth.h"
 #include "vkvm_font.h"
 #include "vkvm_javacall.h"
 #include "vkvm_lifecycle.h"
@@ -91,6 +94,7 @@ static struct {
     char keymap[MAX_PATH_LEN];
     char log[MAX_PATH_LEN];
     char display[MAX_PATH_LEN];
+    char audio[MAX_PATH_LEN];
     char jar[MAX_PATH_LEN];
     char suite[24];
     const char *inputs[MAX_EVDEV + MAX_CMD];
@@ -782,6 +786,8 @@ static void usage(FILE *f) {
         "                      sim[:WxH][,format=rgb565|xrgb8888|argb8888|abgr8888|rgb888][,stride=N]\n"
         "  --screen WxH        the screen size MIDlets see (default 240x320)\n"
         "  --scale MODE        integer | fit | none (default integer)\n"
+        "  --audio SPEC        alsa[,channels=1|2][,buffer_ms=N][:DEVICE] | wav:FILE | none\n"
+        "                      (default alsa:default; silent with a message if it cannot open)\n"
         "  --input SPEC        evdev | evdev:PATH | evdev-replay:FILE | cmd[:PATH|-]  (repeatable;\n"
         "                      default evdev)\n"
         "  --keymap FILE       raw code -> logical key (see targets/linuxdev/keymaps/)\n"
@@ -797,7 +803,7 @@ static void usage(FILE *f) {
 static int parse_args(int argc, char **argv) {
     enum { O_LIB = 256, O_APPDB, O_DATA, O_CACHE, O_FONT, O_DISPLAY, O_SCREEN, O_SCALE,
            O_INPUT, O_KEYMAP, O_LOGRAW, O_END, O_LID, O_ONEXIT, O_HEAP, O_POOL, O_LOG,
-           O_SUITE, O_HELP };
+           O_SUITE, O_AUDIO, O_HELP };
     static const struct option opts[] = {
         { "lib", 1, 0, O_LIB },         { "appdb", 1, 0, O_APPDB },
         { "data", 1, 0, O_DATA },       { "cache", 1, 0, O_CACHE },
@@ -808,6 +814,7 @@ static int parse_args(int argc, char **argv) {
         { "lid", 1, 0, O_LID },         { "on-exit", 1, 0, O_ONEXIT },
         { "heap", 1, 0, O_HEAP },       { "pool", 1, 0, O_POOL },
         { "log", 1, 0, O_LOG },         { "suite", 1, 0, O_SUITE },
+        { "audio", 1, 0, O_AUDIO },
         { "help", 0, 0, O_HELP },       { 0, 0, 0, 0 }
     };
     int c;
@@ -816,6 +823,7 @@ static int parse_args(int argc, char **argv) {
     snprintf(cfg.data, sizeof(cfg.data), "data");
     snprintf(cfg.cache, sizeof(cfg.cache), "cache");
     snprintf(cfg.display, sizeof(cfg.display), "fbdev");
+    snprintf(cfg.audio, sizeof(cfg.audio), "alsa:default");
     cfg.screen_w = 240;
     cfg.screen_h = 320;
     cfg.heap_kb = 2048;
@@ -831,6 +839,7 @@ static int parse_args(int argc, char **argv) {
         case O_CACHE:   COPY(cache);   break;
         case O_FONT:    COPY(font);    break;
         case O_DISPLAY: COPY(display); break;
+        case O_AUDIO:   COPY(audio);   break;
         case O_KEYMAP:  COPY(keymap);  break;
         case O_LOG:     COPY(log);     break;
         case O_SUITE:   COPY(suite);   break;
@@ -1091,6 +1100,16 @@ int main(int argc, char **argv) {
         return 1;
     }
 
+    /*
+     * Once, for the life of the process: the synthesiser and its output outlive every VM
+     * session, as they do on the boards. A failed open leaves MIDlets running silent.
+     */
+    if (ldev_audio_configure(cfg.audio, err, sizeof(err)) != 0) {
+        fprintf(stderr, "%s\n", err);
+        return 1;
+    }
+    vkvm_audio_synth_start();
+
     plan_start();
 
     while (state != S_QUIT) {
@@ -1223,6 +1242,8 @@ int main(int argc, char **argv) {
         }
     }
 
+    vkvm_audio_report();
+    vkvm_audio_synth_stop();
     ldev_presenter_shutdown();
     display->close(display);
     for (i = 0; i < nevdev; i++) {

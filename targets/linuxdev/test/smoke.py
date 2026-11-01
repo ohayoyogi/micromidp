@@ -11,8 +11,11 @@ stream, and checks what reaches the screen and stdout:
   5. a second start runs the installed suite without reinstalling
   6. raw input_event records through the KYF31 keymap reach the MIDlet, END included
   7. rms.jar: a record written in one run is read back in the next
+  8. audiotest.jar with the WAV output: every MMAPI check passes, the file holds sound,
+     and the output ran at the real-time rate
 
-Usage: smoke.py --runtime DIR --jar size.jar [--rms-jar rms.jar] --work DIR
+Usage: smoke.py --runtime DIR --jar size.jar [--rms-jar rms.jar]
+                [--audio-jar audiotest.jar] --work DIR
 """
 
 import argparse
@@ -37,6 +40,8 @@ class Frontend:
                "--cache", os.path.join(work, "cache"),
                "--display", "sim:480x854,format=xrgb8888",
                "--on-exit", "quit"] + args
+        if not any(x == "--audio" for x in args):
+            cmd += ["--audio", "none"]
         self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=self.err, text=True, bufsize=1)
         threading.Thread(target=self._reader, daemon=True).start()
@@ -129,6 +134,7 @@ def main():
     ap.add_argument("--runtime", required=True)
     ap.add_argument("--jar", required=True)
     ap.add_argument("--rms-jar")
+    ap.add_argument("--audio-jar")
     ap.add_argument("--work", required=True)
     a = ap.parse_args()
 
@@ -226,6 +232,27 @@ def main():
         fe.send("quit")
         fe.expect("bye")
         fe.finish()
+
+    # 8: audio through the WAV output.
+    if a.audio_jar:
+        wav = os.path.join(work, "audio.wav")
+        fe = Frontend(runtime, work, "run6",
+                      ["--input", "cmd:-", "--audio", "wav:" + wav, os.path.abspath(a.audio_jar)])
+        fe.expect("audio wav")
+        started = time.time()
+        fe.expect("[audiotest] ALL PASS", timeout=120)
+        fe.send("quit")
+        fe.expect("bye")
+        elapsed = time.time() - started
+        check(fe.finish() == 0, "audiotest passed every MMAPI check with the WAV output")
+        with open(wav, "rb") as f:
+            data = f.read()
+        rate = struct.unpack("<I", data[24:28])[0]
+        samples = struct.unpack("<%dh" % ((len(data) - 44) // 2), data[44:44 + (len(data) - 44) // 2 * 2])
+        peak = max(abs(x) for x in samples)
+        seconds = len(samples) / float(rate)
+        check(peak > 1000, "the WAV holds sound (peak %d)" % peak)
+        check(seconds >= elapsed * 0.9, "output ran at the real-time rate (%.1f s of audio)" % seconds)
 
     print("smoke: all checks passed")
 
