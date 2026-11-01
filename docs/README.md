@@ -12,6 +12,7 @@
 | Linux でビルドする | [Linux スタック](LINUX.md)、[libretro 検証フロントエンド](../targets/libretro/README.md) |
 | Raspberry Pi 2 / Pi 4 で使う | [Linux SBC 向け配布・実機確認](LINUX-SBC.md) |
 | Android を使わない Linux 端末（fbdev・evdev）で動かす | [Linux 端末向けフロントエンド](LINUX-DEVICE.md) |
+| 待受画面などのネイティブプログラムから起動する | [ランチャーからの起動](LINUX-DEVICE-LAUNCHER.md) |
 | Windows/MSVC で確認する | [Windows で試す](WINDOWS.md)、[Windows ビルド詳細](WINDOWS-REFERENCE.md) |
 | マイコンを組んで動かす | [基板の選択・配線](SETUP.md)、[ファームウェアビルド](BUILDING.md) |
 | Waveshare ESP32-S3-Zero の構成を検討する | [ESP32-S3-Zero 構成案](ESP32S3-ZERO-PROPOSAL.md) |

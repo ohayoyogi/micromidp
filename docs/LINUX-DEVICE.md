@@ -77,9 +77,13 @@ cd build/linuxdev/armhf/runtime
 JAR を指定すると、初回はインストールしてから起動します。
 2 回目以降は記録済みの suite を起動するので、RMS（アプリの保存データ）は残ります。
 JAR を指定しなければ、MIDP のアプリケーションマネージャを起動します。
+待受画面などの別のプログラムから起動する場合の取り決めは [ランチャーからの起動](LINUX-DEVICE-LAUNCHER.md) にあります。
 
 | オプション | 既定値 | 内容 |
 |---|---|---|
+| `--suite ID` | なし | インストール済みの suite を起動する |
+| `--list-suites` | なし | インストール済みの suite を一覧して終わる |
+| `--install-only` | なし | JAR をインストールして終わる |
 | `--lib DIR` | `lib` | `jwc_properties.ini`、スキン、`manager.jad` |
 | `--appdb DIR` | `lib` と同じ階層の `appdb` | マネージャのアイコン |
 | `--data DIR` | `data` | 書き込み先。suite、RMS、プロパティの複製 |
@@ -244,8 +248,11 @@ CPU のサスペンド、バックライトの制御、`/sys/power/state` への
 | `wait ms` | この入力元の以降の行を `ms` ミリ秒待たせる |
 | `snap FILE` | 画面を PPM 画像に書き出す |
 | `pause` / `resume` / `exit` | MIDlet に中断、復帰、終了を要求する |
+| `input off` / `input on` | キーの配送を止める（押下中のキーは先に解放させる）/ 再開する |
+| `display off` / `display on` | 描画を止める（パネルの電源には触れない）/ 再開して最新の画面を描く |
+| `redraw` | 最新の画面を描き直す |
 | `launch manager` / `launch suite ID` | 実行中のものが終わったあとに起動する |
-| `status` | 状態（実行状態、開閉、中断、消灯、描画回数）を出す |
+| `status` | 状態（実行状態、開閉、中断、消灯、描画と入力の停止、描画回数）を出す |
 | `echo TEXT` / `quit` | 印を出力する / VM を止めて終了する |
 
 ## 端末側から受け取る情報
