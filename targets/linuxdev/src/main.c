@@ -1111,6 +1111,11 @@ static void plan_start(void) {
     manager_mode = 0;
     if (index_lookup(content_key, suite_id, sizeof(suite_id))) {
         ldev_log("%s is suite %s already\n", content_key, suite_id);
+        if (cfg.install_only) {
+            ldev_notify("installed suite %s", suite_id);
+            set_state(S_QUIT);
+            return;
+        }
         start_midlet();
     } else {
         start_install();
@@ -1234,7 +1239,7 @@ int main(int argc, char **argv) {
     }
     if (cfg.list_suites) {
         int r = list_suites();
-        ldev_notify("bye");
+        ldev_notify("bye status=%d", r);
         return r;
     }
 
