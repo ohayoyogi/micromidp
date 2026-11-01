@@ -1,0 +1,251 @@
+# Linux 端末向けフロントエンド（fbdev・evdev）
+
+`micromidp-linuxdev` は、Android の Framework を使わない Linux ユーザーランドで MIDlet を動かす実行ファイルです。
+画面は Linux の **fbdev**（フレームバッファデバイス）に描き、キーと開閉は **evdev**（`/dev/input/event*`）から読みます。
+X11、Wayland、EGL、DRM/KMS は使いません。
+
+最初の対象は、Android 由来の Linux 3.10 カーネルで独自のユーザーランドを起動した京セラ KYF31（MSM8909、ARMv7）です。
+端末固有の情報はキー対応ファイルと表示の設定値で与えるので、コードに KYF31 固有の分岐はありません。
+PC では、同じ画素変換、拡大、キー処理、ポリシーのコードを、仮想パネルと行コマンドで動かします。
+
+確認済みの範囲は [対応状況](STATUS.md) を参照してください。
+
+## 構成
+
+```text
+ポリシー     ldev_policy.c   終話キーと開閉 → 終了要求・中断・消灯（本体 UI の判断）
+セッション   main.c          インストール、起動、終了、再起動。要求と完了の通知
+VM           javacall の linux port（slave mode）。main.c が 1 スライスずつ実行する
+バックエンド ldev_fbdev.c / ldev_sim.c（画面）、ldev_evdev.c / ldev_cmd.c（入力）
+```
+
+VM と phoneME は既存の Linux スタック（[Linux スタック](LINUX.md)）をそのまま使います。
+このフロントエンドが加えるのは `targets/linuxdev/` と、javacall の `vkvm_set_lifecycle_listener()` だけです。
+後者は、中断と復帰の完了を MIDP から受け取るために追加しました。
+
+## ビルド
+
+先に Linux スタックをビルドし、続けて `targets/linuxdev/` で `make` を実行します。
+
+```sh
+JDK8=/path/to/jdk8 scripts/build-phoneme-linux.sh
+make -C targets/linuxdev            # build/linuxdev/<arch>/micromidp-linuxdev
+make -C targets/linuxdev runtime    # 実行に必要な lib/、appdb/、keymaps/ をまとめる
+make -C targets/linuxdev test       # 単体試験（VM 不要）
+make -C targets/linuxdev smoke      # 仮想パネルで MIDlet を動かす結合試験
+```
+
+`smoke` は `out/size.jar` と `out/rms.jar` を使います。
+これらは `scripts/build-content.sh` で作ります（[サンプル一覧](../samples/README.md)）。
+
+### 端末向けバイナリの ABI
+
+生成するのは 32 ビット ARM（armhf：glibc、hard-float）のバイナリです。
+ARM64 ホストでは `arm-linux-gnueabihf-gcc` でビルドし、Raspberry Pi などの 32 ビット ARM ホストではネイティブにビルドします。
+
+端末で動かすには、端末側のユーザーランドが同じ ABI（glibc の armhf）であり、glibc の版がビルドに使ったもの以上である必要があります。
+必要な版は、生成したバイナリが参照するシンボル版のうち最大のものです。
+
+```sh
+arm-linux-gnueabihf-objdump -T build/linuxdev/armhf/micromidp-linuxdev |
+    grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1
+```
+
+参照する共有ライブラリは `libc`、`libm`、`libpthread` と動的ローダー（`/lib/ld-linux-armhf.so.3`）だけです。
+KYF31 向けの sysroot はまだ決まっていません。
+決まった時点で、その sysroot のコンパイラを `CROSS_PREFIX` で指定してスタックから作り直します（[Linux スタック](LINUX.md)）。
+ホストの Ubuntu のライブラリを端末へコピーして合わせる方法は取りません。
+
+`-D_TIME_BITS=64` は付けません。
+付けると `struct input_event` の時刻欄が 64 ビットになり、3.10 カーネルが送る 32 ビットの形式と一致しなくなります。
+
+## 実行
+
+```sh
+cd build/linuxdev/armhf/runtime
+
+# PC：仮想パネル（KYF31 の候補値 480x854）に描き、標準入力のコマンドで操作する
+./micromidp-linuxdev --display sim:480x854 --input cmd:- app.jar
+
+# 端末：fbdev と evdev
+./micromidp-linuxdev --display fbdev --keymap keymaps/kyf31.keymap \
+    --data /data/micromidp --cache /tmp/micromidp app.jar
+```
+
+JAR を指定すると、初回はインストールしてから起動します。
+2 回目以降は記録済みの suite を起動するので、RMS（アプリの保存データ）は残ります。
+JAR を指定しなければ、MIDP のアプリケーションマネージャを起動します。
+
+| オプション | 既定値 | 内容 |
+|---|---|---|
+| `--lib DIR` | `lib` | `jwc_properties.ini`、スキン、`manager.jad` |
+| `--appdb DIR` | `lib` と同じ階層の `appdb` | マネージャのアイコン |
+| `--data DIR` | `data` | 書き込み先。suite、RMS、プロパティの複製 |
+| `--cache DIR` | `cache` | 書き込み先。ログ（`linuxdev.log`） |
+| `--font FILE` | `lib/unifont.hex`（あれば） | 日本語表示用の Unifont。無ければ MIDP 内蔵の英字フォント |
+| `--display SPEC` | `fbdev` | 下記「画面」 |
+| `--screen WxH` | `240x320` | MIDlet から見える画面の大きさ |
+| `--scale MODE` | `integer` | `integer`（整数倍）、`fit`（縦横比を保って最大）、`none`（等倍） |
+| `--input SPEC` | `evdev` | 下記「入力」。複数指定できる |
+| `--keymap FILE` | なし | 下記「キー対応ファイル」 |
+| `--log-raw` | なし | 入力イベントをすべて、対応する論理キーとともにログへ出す |
+| `--end ACTION` | `exit` | 終話キーの動作。`exit` または `ignore` |
+| `--lid ACTION` | `pause` | 閉じたときの動作。`pause`、`blank`、`none` |
+| `--on-exit ACTION` | `manager` | MIDlet 終了後の動作。`manager`、`quit`、`stay` |
+| `--heap KB` / `--pool KB` | `2048` / `4096` | Java ヒープと VM のメモリプール |
+
+## 画面
+
+MIDP は RGB565 で描きます。
+フロントエンドはその画面を、最近傍法で縦横比を保って拡大し、余白を黒で埋めて出力先へ書きます。
+既定の 240x320 を 480x854 の画面に置くと、2 倍の 480x640 になり、上下に 107 行の余白ができます。
+
+**fbdev**：`fbdev[:PATH][,update=none|pan][,blank=0|1]`
+
+- `PATH` を省くと、`/dev/fb0`、`/dev/graphics/fb0` の順に開きます。
+- 解像度、行の長さ（stride）、色の並び（各色のビット位置と幅）、表示開始位置は、`FBIOGET_VSCREENINFO` と `FBIOGET_FSCREENINFO` の値を使います。値は起動時にすべてログへ出します。
+- 16、24、32 bpp の packed true-color 形式を書けます。それ以外の形式、またはグレースケールなど非標準の形式なら、理由をログに出して起動を中止します。
+- アルファ欄がある形式では、アルファを不透明の値で書きます。
+- `update=pan` は、書き込みのたびに `FBIOPAN_DISPLAY` を発行します。mmap への書き込みだけで表示が更新されないドライバ向けです。KYF31 でどちらが必要かは未確認です。
+- `blank=1`（既定）は、消灯と点灯に `FBIOBLANK` を使います。
+
+**sim**：`sim[:WxH][,format=FMT][,stride=BYTES]`
+
+メモリ上の仮想パネルです。
+`FMT` は `rgb565`、`xrgb8888`（既定）、`argb8888`、`abgr8888`、`rgb888` から選びます。
+端末の fbdev のログで形式が分かったら、同じ値を指定すると、PC でも端末と同じ変換経路で描けます。
+画面の内容は `snap` コマンドで PPM 画像に書き出します。
+
+## 入力
+
+| 指定 | 内容 |
+|---|---|
+| `evdev` | `/dev/input/event*` のうち、対応ファイルにあるキーか開閉スイッチを報告できるデバイスをすべて開く |
+| `evdev:PATH` | そのデバイスだけを開く（診断用） |
+| `evdev-replay:FILE` | `struct input_event` の列をファイルまたは FIFO から読む。端末で採取した入力を PC で再生できる |
+| `cmd:-` / `cmd:PATH` | 行コマンドを標準入力、ファイル、FIFO から読む |
+
+event の番号は起動ごとに変わることがあるので、通常は `evdev` の自動検出を使います。
+
+evdev からは次のように読みます。
+
+- `EV_KEY` の値は 1 が押下、0 が解放、2 がリピートです。リピートはカーネルが送るものだけを使い、フロントエンドでは生成しません。
+- `SYN_DROPPED` を受けたら、次の `SYN_REPORT` までのイベントを捨て、`EVIOCGKEY` で現在の押下状態を読み直します。
+- 開閉スイッチの初期状態は、デバイスを開いたときに `EVIOCGSW` で読みます。
+
+### 論理キー
+
+入力元のコードは、まず次の論理キーに変換します。
+論理キーから MIDP のキーへの変換は `ldev_keys.c` だけが行います。
+
+| 論理キー | MIDP のキー |
+|---|---|
+| `UP` `DOWN` `LEFT` `RIGHT` | 方向キー |
+| `OK` | SELECT |
+| `SOFT1` `SOFT2` | ソフトキー 1、2 |
+| `BACK` | CLEAR |
+| `CALL` | SEND |
+| `DIGIT_0`〜`DIGIT_9` `STAR` `HASH` | `0`〜`9`、`*`、`#` |
+| `END` `SOFT3` `SOFT4` | なし。`END` はポリシーが使い、MIDlet には渡さない |
+
+複数のキーが同じ論理キーに対応する場合、論理キーは最初の押下で押され、最後の解放で離れます。
+同時押しは、論理キーごとに状態を持つので区別できます。
+
+### キー対応ファイル
+
+Linux の入力コードと論理キーの対応を、テキストで書きます。
+`#` 以降は注釈です。
+
+```text
+key 116   END          # EV_KEY のコード → 論理キー
+lid 0 closed=1         # 開閉を報告する EV_SW のコードと、閉じたときの値
+device matrix_keypad   # 自動検出で開くデバイスを、名前の部分一致で絞る（複数行可）
+```
+
+`keymaps/kyf31.keymap` は、公開されている KYF31 用 Android キー配置（`matrix_keypad_67.kl`、`qpnp_pon.kl`）から作った**未検証**の対応表です。
+Android の `.kl` の左欄は Linux の入力コードなので、その値をそのまま使っています。
+F1〜F4（59〜62）を `SOFT1`〜`SOFT4` に割り当てたのは仮の判断で、物理キーとの対応は端末のログで決めます。
+開閉の報告方法は `.kl` からは分からないので、`lid` 行は注釈にしてあります。
+
+`keymaps/pc-keyboard.keymap` は、PC のキーボードを evdev で読むための対応表です。
+
+## 終話キーと開閉
+
+終話キーと開閉で何をするかは本体 UI が決めることなので、VM には組み込まず、`ldev_policy.c` に分けています。
+既定の動作は次のとおりです。いずれも KYF31 の純正動作を測ったものではありません。
+
+| 操作 | 既定の動作 |
+|---|---|
+| 終話キーの押下 | MIDlet に終了を要求する。終了後はアプリケーションマネージャを起動する（`--on-exit`） |
+| 閉じる | 押下中のキーをすべて解放し、MIDlet に中断を要求し、消灯する |
+| 開く | 点灯して最後の画面を描き直し、キー状態を解放し、MIDlet に復帰を要求する |
+| 閉じている間のキー | 押下とリピートは MIDlet に渡さない。閉じる前に押したキーの解放だけは渡す |
+
+中断は MIDP の `pauseApp()` を呼ぶ協調的な中断で、MIDlet のスレッドを止めるものではありません。
+CPU のサスペンド、バックライトの制御、`/sys/power/state` への書き込みはしません。
+
+要求と完了は別の通知として標準出力に出ます。
+
+```text
+[ldev] pause requested
+[ldev] pause done (status 0)
+```
+
+完了が一定時間内に来なければ `exit no-response`（5 秒）、`pause no-response`（3 秒）と通知します。
+強制終了するかどうかは、通知を受けた側が決めます。
+
+## 行コマンド
+
+`cmd:` 入力は PC での操作と試験に使います。
+本体 UI から制御する場合も同じコマンドを使えます。
+結果はすべて `[ldev]` で始まる行として標準出力に出し、ログは標準エラー出力とログファイルに出します。
+
+| コマンド | 内容 |
+|---|---|
+| `key KEY down\|up\|repeat` | 論理キーの状態を 1 つ送る |
+| `tap KEY [ms]` | 押下して、`ms` ミリ秒後（既定 80）に解放する |
+| `lid open\|closed\|unknown` | 開閉の報告を送る |
+| `wait ms` | この入力元の以降の行を `ms` ミリ秒待たせる |
+| `snap FILE` | 画面を PPM 画像に書き出す |
+| `pause` / `resume` / `exit` | MIDlet に中断、復帰、終了を要求する |
+| `launch manager` / `launch suite ID` | 実行中のものが終わったあとに起動する |
+| `status` | 状態（実行状態、開閉、中断、消灯、描画回数）を出す |
+| `echo TEXT` / `quit` | 印を出力する / VM を止めて終了する |
+
+## 端末側から受け取る情報
+
+端末での接続には、端末側の作業で次の情報を確定させる必要があります。
+このフロントエンドは、どの項目もコードの変更ではなく設定で受け取れるようにしてあります。
+
+| 情報 | 使い道 | 確認方法 |
+|---|---|---|
+| sysroot とコンパイラ（版と hash） | 端末で動くバイナリのビルド | 最小のバイナリを端末で起動する |
+| fbdev のデバイスと形式 | `--display fbdev:...` | このフロントエンドの起動ログ（`fbdev:` の行） |
+| 書き込み後の表示更新の要否 | `update=none` か `pan` か | 両方で画面が変わるかを見る |
+| 入力デバイスの名前とコード | `kyf31.keymap` の修正 | `--log-raw` の `raw ... key code` の行、または evtest |
+| 開閉の報告方法と極性、起動時の状態 | `lid` 行 | `--log-raw` の `raw ... switch` の行 |
+| 書き込める領域 | `--data`、`--cache` | 再起動後に `rms.jar` の記録が残るか |
+
+`--log-raw` を付けて全キーを押し、開閉を数回繰り返すと、上の入力の情報が 1 回の実行でそろいます。
+
+## 未対応の機能
+
+- 音声は出しません。MIDP の音声 API は動作しますが、出力先がありません。ALSA の出力は次の段階で追加します。
+- 日本語の文字入力（マルチタップ、かな変換）はありません。数字キーはキーとして MIDlet に届きます。
+- 日本語表示には `--font` で Unifont を指定する必要があります。
+- VM がスライスを要求したことに気づくため、待機中も 5 ミリ秒ごとに起きます。消費電力を測った段階で、eventfd による通知に置き換える予定です。
+- 画面の回転はありません。
+
+## ファイル
+
+| ファイル | 内容 |
+|---|---|
+| `targets/linuxdev/src/main.c` | 引数、保存先、セッション、メインループ |
+| `targets/linuxdev/src/ldev_policy.c` | 終話キーと開閉のポリシー |
+| `targets/linuxdev/src/ldev_surface.c` | 画素変換、拡大、PPM 出力 |
+| `targets/linuxdev/src/ldev_display.c` | 画面の唯一の書き込み元（消灯中の保持、描き直し） |
+| `targets/linuxdev/src/ldev_fbdev.c` / `ldev_sim.c` | fbdev と仮想パネル |
+| `targets/linuxdev/src/ldev_input.c` | 入力元をまたいだキー状態の管理 |
+| `targets/linuxdev/src/ldev_evdev.c` / `ldev_cmd.c` | evdev と行コマンド |
+| `targets/linuxdev/src/ldev_keymap.c` / `ldev_keys.c` | キー対応ファイルと論理キー |
+| `targets/linuxdev/test/test_unit.c` / `smoke.py` | 単体試験と結合試験 |

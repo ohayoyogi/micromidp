@@ -11,6 +11,7 @@
 | Windows の bounded ネイティブテストを実行する | [Windows test interface](WINDOWS-TEST-INTERFACE.md) |
 | Linux でビルドする | [Linux スタック](LINUX.md)、[libretro 検証フロントエンド](../targets/libretro/README.md) |
 | Raspberry Pi 2 / Pi 4 で使う | [Linux SBC 向け配布・実機確認](LINUX-SBC.md) |
+| Android を使わない Linux 端末（fbdev・evdev）で動かす | [Linux 端末向けフロントエンド](LINUX-DEVICE.md) |
 | Windows/MSVC で確認する | [Windows で試す](WINDOWS.md)、[Windows ビルド詳細](WINDOWS-REFERENCE.md) |
 | マイコンを組んで動かす | [基板の選択・配線](SETUP.md)、[ファームウェアビルド](BUILDING.md) |
 | Waveshare ESP32-S3-Zero の構成を検討する | [ESP32-S3-Zero 構成案](ESP32S3-ZERO-PROPOSAL.md) |
@@ -48,6 +49,7 @@
 | `javacall/implementation/` | 複数ターゲットで共有するネイティブ機能 | [移植層](PORTING.md) |
 | `targets/common/` | AMS、入力などのターゲット共通の実装 | [移植層](PORTING.md)、[対応状況](STATUS.md) |
 | `targets/rp2350/`, `targets/esp32s3/`, `targets/libretro/` | ボード固有のイベントループ、表示、入力、音声、保存 | 各ターゲット README、`SETUP*.md` |
+| `targets/linuxdev/` | Linux の fbdev・evdev で動くフロントエンドと、PC 用の仮想パネル | [Linux 端末](LINUX-DEVICE.md) |
 | `scripts/` | ビルド、コンテンツ生成、イメージ生成、配布検証 | [ビルド](BUILDING.md)、[配布パッケージ](RELEASE.md) |
 | `tools/make-image.py`、`tests/test_make_image.py` | 配布済み image-kit の JAR 差し替えと検証 | [カスタムイメージ](CUSTOM-IMAGE.md) |
 | `samples/` | ゲーム・診断・最小サンプルと外部 JAR の入力先 | [サンプル一覧](../samples/README.md)、[MIDlet 開発](MIDLET-DEVELOPMENT.md) |

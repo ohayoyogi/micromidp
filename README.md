@@ -43,6 +43,12 @@ PS Vita は、JVM がない機器への移植先として試験的にサポー�
 動作するアプリや機能は限られます。
 [PS Vita 向けのビルド手順](targets/libretro/README.md) を参照してください。
 
+### Android を使わない Linux 端末
+
+Linux の fbdev と evdev で動くフロントエンドがあります。
+最初の対象はフィーチャーフォン型の Android 端末（京セラ KYF31）で、独自の Linux ユーザーランドから起動します。
+手順は [Linux 端末向けフロントエンド](docs/LINUX-DEVICE.md)、確認範囲は [対応状況](docs/STATUS.md) を参照してください。
+
 ### 開発・検証用のホスト環境
 
 Linux と Win32 は、移植層や MIDlet を開発・検証するためのホスト環境です。

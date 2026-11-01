@@ -44,6 +44,13 @@ PS Vita is an experimental port to another device without a JVM.
 Application and feature support is limited.
 See the [PS Vita build guide](targets/libretro/README.md).
 
+### Linux devices without Android
+
+A frontend draws on the Linux framebuffer (fbdev) and reads keys from evdev.
+The first target is a KYOCERA KYF31 feature phone booted into its own Linux userland.
+See [the Linux device frontend](docs/LINUX-DEVICE.md) (Japanese) for usage and
+[the status table](docs/STATUS.md) for what has been verified.
+
 ### Development and verification hosts
 
 Linux and Win32 are host environments for developing and verifying the platform ports and MIDlets.
