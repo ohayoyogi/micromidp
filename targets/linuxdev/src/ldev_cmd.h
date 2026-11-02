@@ -20,6 +20,9 @@
  *   display off | on               stop / restart drawing, without touching the panel's
  *                                  power; on redraws the last frame
  *   redraw                         draw the last frame again
+ *   freeze | thaw                  stop / restart the VM itself: no Java thread runs and
+ *                                  the synthesiser is not advanced while frozen. Unlike
+ *                                  pause, the MIDlet takes no part in it
  *   exit                           ask the MIDlet to exit (what END does by default)
  *   launch manager | launch suite <id>
  *                                  start that once nothing is running
@@ -42,7 +45,8 @@ typedef enum {
     LDEV_CMD_KEY, LDEV_CMD_TAP, LDEV_CMD_LID, LDEV_CMD_WAIT, LDEV_CMD_SNAP,
     LDEV_CMD_PAUSE, LDEV_CMD_RESUME, LDEV_CMD_EXIT, LDEV_CMD_LAUNCH,
     LDEV_CMD_STATUS, LDEV_CMD_ECHO, LDEV_CMD_QUIT,
-    LDEV_CMD_INPUT, LDEV_CMD_DISPLAY, LDEV_CMD_REDRAW
+    LDEV_CMD_INPUT, LDEV_CMD_DISPLAY, LDEV_CMD_REDRAW,
+    LDEV_CMD_FREEZE, LDEV_CMD_THAW
 } ldev_cmd_type;
 
 typedef struct {

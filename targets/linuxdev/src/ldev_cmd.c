@@ -183,7 +183,8 @@ int ldev_cmd_parse(const char *line, ldev_cmd *out, char *err, size_t errlen) {
         static const struct { const char *name; ldev_cmd_type type; } simple[] = {
             { "pause",  LDEV_CMD_PAUSE },  { "resume", LDEV_CMD_RESUME },
             { "exit",   LDEV_CMD_EXIT },   { "status", LDEV_CMD_STATUS },
-            { "quit",   LDEV_CMD_QUIT },   { "redraw", LDEV_CMD_REDRAW }
+            { "quit",   LDEV_CMD_QUIT },   { "redraw", LDEV_CMD_REDRAW },
+            { "freeze", LDEV_CMD_FREEZE }, { "thaw",   LDEV_CMD_THAW }
         };
         size_t i;
 

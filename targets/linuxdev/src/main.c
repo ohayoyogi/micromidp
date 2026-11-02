@@ -154,6 +154,15 @@ static int       quit_requested;
 static int       exit_status = EXIT_OK;
 static int       input_enabled = 1;
 
+/*
+ * Frozen: no time slices at all, so no Java thread runs -- the MIDlet's game loop, its
+ * timers and its players all stop where they are. This is what a launcher wants while
+ * its own dialog is up. pause is not the same thing: it only calls pauseApp(), and a
+ * MIDlet is free to keep running after that.
+ */
+static int       frozen;
+static long long frozen_at;
+
 /* Outstanding host requests: the time each was made, 0 = none. */
 static long long exit_requested_at;
 static long long pause_requested_at;
@@ -545,6 +554,39 @@ static void session_ended(void) {
 
 /* ------------------------------------------------------------------ host requests */
 
+static void freeze_vm(void) {
+    if (!vm_active) {
+        ldev_notify("freeze rejected: nothing is running");
+        return;
+    }
+    if (frozen) {
+        ldev_notify("freeze already");
+        return;
+    }
+    frozen = 1;
+    frozen_at = ldev_now_ms();
+    ldev_audio_set_frozen(1);
+    ldev_notify("freeze");
+}
+
+static void thaw_vm(void) {
+    long long d;
+
+    if (!frozen) {
+        ldev_notify("thaw rejected: not frozen");
+        return;
+    }
+    d = ldev_now_ms() - frozen_at;
+    frozen = 0;
+    ldev_audio_set_frozen(0);
+    /* Time spent frozen does not count against requests or the installer. */
+    if (exit_requested_at != 0)   { exit_requested_at += d; }
+    if (pause_requested_at != 0)  { pause_requested_at += d; }
+    if (resume_requested_at != 0) { resume_requested_at += d; }
+    state_since += d;
+    ldev_notify("thaw after %lld ms", d);
+}
+
 static void request_exit(void) {
     if (!vm_active) {
         ldev_notify("exit rejected: nothing is running");
@@ -553,6 +595,9 @@ static void request_exit(void) {
     if (exit_requested_at != 0) {
         ldev_notify("exit already requested");
         return;
+    }
+    if (frozen) {
+        thaw_vm();      /* the VM has to run to shut down */
     }
     exit_requested_at = ldev_now_ms();
     ldev_tracker_release_all(&tracker);
@@ -737,14 +782,20 @@ static void on_command(const ldev_cmd *c, void *user) {
         ldev_presenter_set_hold(!c->on);
         ldev_notify("display %s", c->on ? "on" : "off");
         break;
+    case LDEV_CMD_FREEZE:
+        freeze_vm();
+        break;
+    case LDEV_CMD_THAW:
+        thaw_vm();
+        break;
     case LDEV_CMD_REDRAW:
         ldev_presenter_redraw();
         ldev_notify("redraw");
         break;
     case LDEV_CMD_STATUS:
-        ldev_notify("status state=%s lid=%s paused=%d blanked=%d display=%s input=%s "
-                    "frames=%lu suite=%s",
-                    state_names[state], ldev_lid_name(policy.lid), midlet_paused,
+        ldev_notify("status state=%s lid=%s paused=%d frozen=%d blanked=%d display=%s "
+                    "input=%s frames=%lu suite=%s",
+                    state_names[state], ldev_lid_name(policy.lid), midlet_paused, frozen,
                     ldev_presenter_blanked(), ldev_presenter_held() ? "off" : "on",
                     input_enabled ? "on" : "off", ldev_presenter_frames(),
                     manager_mode ? "manager" : (suite_id[0] ? suite_id : "-"));
@@ -1315,6 +1366,9 @@ int main(int argc, char **argv) {
         }
 
         if (quit_requested) {
+            if (frozen) {
+                thaw_vm();
+            }
             stop_vm();
             set_state(S_QUIT);
             break;
@@ -1326,8 +1380,8 @@ int main(int argc, char **argv) {
             launch(what);
         }
 
-        /* One VM slice. */
-        if (vm_active) {
+        /* One VM slice, unless frozen. */
+        if (vm_active && !frozen) {
             vkvm_timers_poll();
             vkvm_media_poll();
             vkvm_net_poll();
@@ -1377,7 +1431,7 @@ int main(int argc, char **argv) {
             int step = left <= 0 ? 0 : (left > 5 ? 5 : (int) left);
             int r;
 
-            if (vm_active && vkvm_timeslice_requested()) {
+            if (vm_active && !frozen && vkvm_timeslice_requested()) {
                 break;
             }
             r = poll(fds, (nfds_t) nfds, step);

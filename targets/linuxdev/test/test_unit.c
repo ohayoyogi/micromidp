@@ -421,6 +421,9 @@ static void test_cmd(void) {
     CHECK(ldev_cmd_parse("display on # back", &c, err, sizeof(err)) == 1 &&
           c.type == LDEV_CMD_DISPLAY && c.on == 1);
     CHECK(ldev_cmd_parse("redraw", &c, err, sizeof(err)) == 1 && c.type == LDEV_CMD_REDRAW);
+    CHECK(ldev_cmd_parse("freeze", &c, err, sizeof(err)) == 1 && c.type == LDEV_CMD_FREEZE);
+    CHECK(ldev_cmd_parse("thaw", &c, err, sizeof(err)) == 1 && c.type == LDEV_CMD_THAW);
+    CHECK(ldev_cmd_parse("freeze now", &c, err, sizeof(err)) < 0);
     CHECK(ldev_cmd_parse("input", &c, err, sizeof(err)) < 0);
     CHECK(ldev_cmd_parse("display dim", &c, err, sizeof(err)) < 0);
     CHECK(ldev_cmd_parse("   ", &c, err, sizeof(err)) == 0);

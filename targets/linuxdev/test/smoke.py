@@ -12,9 +12,10 @@ stream, and checks what reaches the screen and stdout:
   6. raw input_event records through the KYF31 keymap reach the MIDlet, END included
   7. rms.jar: a record written in one run is read back in the next
   8. audiotest.jar with the WAV output: every MMAPI check passes, the file holds sound,
-     and the output ran at the real-time rate
+     and the output ran at the real-time rate; frozen mid-clip, nothing runs and the
+     clip resumes where it stopped
   9. the launcher contract: --install-only, --list-suites, exit codes, and the hand-over
-     a launcher does around a dialog (input off/on, display off/on)
+     a launcher does around a dialog (input off/on, display off/on, freeze/thaw)
 
 Usage: smoke.py --runtime DIR --jar size.jar [--rms-jar rms.jar]
                 [--audio-jar audiotest.jar] --work DIR
@@ -256,6 +257,26 @@ def main():
                       ["--input", "cmd:-", "--audio", "wav:" + wav, os.path.abspath(a.audio_jar)])
         fe.expect("audio wav")
         started = time.time()
+        # Freeze in the middle of playToEnd. If the synthesiser kept running while frozen,
+        # the clip would be over by the thaw and the step would report about its normal
+        # length (~5.6 s); frozen properly, it takes that plus the frozen time.
+        fe.expect("[audiotest] start -> END_OF_MEDIA", timeout=60)
+        time.sleep(1.0)
+        fe.send("freeze")
+        fe.expect("freeze")
+        fe.send("status")
+        frames_a = int(fe.expect("status state=").split("frames=")[1].split()[0])
+        fe.absent("[audiotest]", 2.5)
+        fe.send("status")
+        line = fe.expect("status state=")
+        frames_b = int(line.split("frames=")[1].split()[0])
+        check("frozen=1" in line and frames_a == frames_b,
+              "nothing runs while frozen (frames stay at %d)" % frames_a)
+        fe.send("thaw")
+        fe.expect("thaw after")
+        line = fe.expect("[audiotest] OK  start -> END_OF_MEDIA", timeout=30)
+        took = int(line.split("(")[1].split("ms")[0])
+        check(took >= 7000, "the clip resumed where it stopped (%d ms with 2.5 s frozen)" % took)
         fe.expect("[audiotest] ALL PASS", timeout=120)
         fe.send("quit")
         fe.expect("bye")

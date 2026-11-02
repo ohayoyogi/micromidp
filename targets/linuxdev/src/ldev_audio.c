@@ -106,6 +106,7 @@ static void               *fill_user;
 
 static pthread_t           thread;
 static volatile int        running;
+static volatile int        frozen;
 static int                 rate;
 static snd_pcm_t          *pcm;
 static FILE               *wav;
@@ -242,12 +243,12 @@ static void *audio_thread(void *arg) {
         long long ahead;
 
         pthread_mutex_lock(&lock);
-        if (fill_fn != NULL) {
+        if (fill_fn != NULL && !frozen) {
             got = fill_fn(mono, period_frames, fill_user);
         }
         if (got < period_frames) {
             memset(mono + got, 0, (period_frames - got) * sizeof(short));
-            if (fill_fn != NULL) {
+            if (fill_fn != NULL && !frozen) {
                 underruns++;
             }
         }
@@ -369,6 +370,10 @@ void vkvm_audio_close(void) {
         fclose(wav);
         wav = NULL;
     }
+}
+
+void ldev_audio_set_frozen(int f) {
+    frozen = f;
 }
 
 void vkvm_audio_set_source(vkvm_audio_fill_fn fill, void *user) {

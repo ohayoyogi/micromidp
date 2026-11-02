@@ -16,4 +16,11 @@
  */
 int ldev_audio_configure(const char *spec, char *err, size_t errlen);
 
+/**
+ * While frozen, the output keeps running on silence and the synthesiser is not asked for
+ * samples, so a note that was sounding resumes where it was when thawed rather than having
+ * played out while the VM was stopped.
+ */
+void ldev_audio_set_frozen(int frozen);
+
 #endif /* LDEV_AUDIO_H */
