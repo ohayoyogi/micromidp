@@ -95,16 +95,31 @@ micromidp-linuxdev --lib ... --data /data/micromidp --display sim --install-only
 |---|---|---|
 | `exit` | MIDlet に終了を要求する | `exit requested`、完了で `exit done after N ms` |
 | `pause` / `resume` | MIDlet に中断（`pauseApp()`）と復帰を要求する | `pause requested`、完了で `pause done (status N)` |
+| `freeze` | VM を止める。Java のスレッドは一つも動かず、音声の合成も進まない | `freeze` |
+| `thaw` | VM を再開する。止めた位置から続きを動かす | `thaw after N ms` |
 | `input off` | 押下中のキーをすべて MIDlet に解放させてから、以後のキーを捨てる | `input off` |
 | `input on` | キーの配送を再開する。停止中に押されたキーは押されなかったものとして扱う | `input on` |
 | `display off` | 描画を止める。パネルの電源と画面の内容には触れない | `display off` |
 | `display on` | 描画を再開し、MIDlet の最新の画面を描き直す | `display on` |
 | `redraw` | 最新の画面を描き直す | `redraw` |
-| `status` | 状態を 1 行で返す | `status state=... display=on input=on ...` |
+| `status` | 状態を 1 行で返す | `status state=... frozen=0 ... display=on input=on ...` |
 | `quit` | VM を止めてプロセスを終える | `quit requested`、`bye status=0` |
 
 `display off` の間も MIDlet は動き続け、描いた内容は保持されます。
 `display on` で描かれるのは、停止前の画面ではなく、その時点の最新の画面です。
+
+### pause と freeze の違い
+
+`pause` は MIDlet の `pauseApp()` を呼ぶだけです。
+MIDP の仕様上、MIDlet は `pauseApp()` のあとも動き続けられるので、ゲームのループやタイマー、再生中の音は止まりません。
+
+`freeze` は、micromidp が VM のタイムスライスを呼ぶのをやめることで、VM 全体を止めます。
+MIDlet は止められたことを知らず、`thaw` のあと、止まった位置から動き続けます。
+止めている間、音声の出力は無音を流し続け、合成器は進めません。
+止めている間に `exit` か `quit` を受けると、micromidp は VM を再開してから終了させます。
+
+`freeze` の間も壁時計は進みます。
+`System.currentTimeMillis()` で経過時間を測る MIDlet は、`thaw` のあとに止めていた時間の分だけ時刻が飛んだように見えます。
 
 ## 通知
 
@@ -144,22 +159,37 @@ SIGKILL で終わった場合、終了コードは得られず、ランチャー
 
 ### 終話キーでダイアログを出す
 
+ダイアログを出している間、MIDlet は止めておきます。
 ランチャーが終話キーの押下を受けたら、次の順に進めます。
 
 1. `input off` を送り、`input off` の通知を待つ。micromidp が押下中のキーを MIDlet に解放させる。
-2. `display off` と `pause` を送る。
+2. `freeze` と `display off` を送る。
 3. テンキーのデバイスを `EVIOCGRAB` で独占する。micromidp が指示に従わない場合も、キーは MIDlet に届かない。
 4. ダイアログを描き、選択を受け付ける。
 
-1 を 3 より先に行うのは、独占した時点で押されていたキーの解放が micromidp に届かず、MIDlet の中で押されたままになるのを防ぐためです。
+1 を 2 と 3 より先に行うのは、キーの解放を MIDlet に届けるためです。
+`freeze` のあとでは VM が動かないので解放は処理されず、独占のあとでは解放の入力そのものが micromidp に届きません。
+どちらの場合も、MIDlet の中でキーが押されたままになります。
 
 選択ごとの続きは次のとおりです。
 
 | 選択 | 手順 |
 |---|---|
-| 終了 | `exit` を送る。`exit done` と終了を待つ。`no-response` なら SIGTERM、それでも終わらなければ SIGKILL。独占を解いて待受を描く |
-| 中断 | 独占を解いて待受を描く。micromidp は中断と描画停止のまま残る。メニューの「再開」で下の「キャンセル」と同じ手順をとる |
-| キャンセル | 独占を解き、`display on`、`input on`、`resume` の順に送る |
+| 終了 | `exit` を送る（止めていれば micromidp が再開してから終了させる）。`exit done` と終了を待つ。`no-response` なら SIGTERM、それでも終わらなければ SIGKILL。独占を解いて待受を描く |
+| キャンセル | 独占を解き、`thaw`、`display on`、`input on` の順に送る |
+| 中断 | 下の「中断して待受に戻る」の手順をとる |
+
+ダイアログの間は `pause` を送りません。
+MIDlet から見て、ダイアログは何も起きなかったのと同じになります。
+
+### 中断して待受に戻る
+
+待受に戻る間は、`thaw`、`pause` の順に送り、`pause done` を待ってから、もう一度 `freeze` を送ります。
+`pause` を挟むのは、長い中断の前に MIDlet が `pauseApp()` で状態を保存できるようにするためです。
+中断している間にランチャーが micromidp を終了させても、保存した状態は RMS に残ります。
+`pause done` が来ないまま `no-response` になった場合も、そのまま `freeze` を送ってかまいません。
+
+再開するときは、`thaw`、`resume`、`display on`、`input on` の順に送ります。
 
 中断中の micromidp はメモリを確保したままです。
 この構成の VM は一度に一つの MIDlet しか動かせないので、中断中に別の MIDlet を起動するときは、中断中のものを先に終了させます。
@@ -168,12 +198,13 @@ SIGKILL で終わった場合、終了コードは得られず、ランチャー
 
 | 操作 | 手順 |
 |---|---|
-| 閉じる | `input off`、`pause`、`display off` を送り、ランチャーが消灯する |
-| 開く | ランチャーが点灯し、`display on`、`input on`、`resume` を送る |
+| 閉じる | `input off`、`display off` を送り、「中断して待受に戻る」と同じく `pause` のあと `freeze` する。ランチャーが消灯する |
+| 開く | ランチャーが点灯し、`thaw`、`resume`、`display on`、`input on` を送る |
 
 ### 着信・アラームなどで画面を使う
 
-「終話キーでダイアログを出す」の 1〜3 と同じ手順で画面とキーを取り、用が済んだら「キャンセル」と同じ手順で返します。
+短い割り込みなら「終話キーでダイアログを出す」と同じ手順で止めて取り、用が済んだら「キャンセル」の手順で返します。
+通話のように長くなる場合は、「中断して待受に戻る」の手順をとります。
 
 ### 強制終了
 
