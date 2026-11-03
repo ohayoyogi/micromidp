@@ -113,8 +113,8 @@ MIDP は RGB565 で描きます。
 - 解像度、行の長さ（stride）、色の並び（各色のビット位置と幅）、表示開始位置は、`FBIOGET_VSCREENINFO` と `FBIOGET_FSCREENINFO` の値を使います。値は起動時にすべてログへ出します。
 - 16、24、32 bpp の packed true-color 形式を書けます。それ以外の形式、またはグレースケールなど非標準の形式なら、理由をログに出して起動を中止します。
 - アルファ欄がある形式では、アルファを不透明の値で書きます。
-- `update=pan` は、書き込みのたびに `FBIOPAN_DISPLAY` を発行します。mmap への書き込みだけで表示が更新されないドライバ向けです。KYF31 でどちらが必要かは未確認です。
-- `blank=1`（既定）は、消灯と点灯に `FBIOBLANK` を使います。
+- `update=pan` は、書き込みのたびに `FBIOPAN_DISPLAY` を発行します。mmap への書き込みだけで表示が更新されないドライバ向けです。KYF31 は `update=none` で表示が更新され、`update=pan` でも同じように描けます。
+- `blank=1`（既定）は、消灯と点灯に `FBIOBLANK` を使います。KYF31 では、パネルの電源が切れて戻り、表示開始位置は変わりません（`show_blank_event` で確認。消えた画面を目では見ていません）。
 
 **sim**：`sim[:WxH][,format=FMT][,stride=BYTES]`
 
