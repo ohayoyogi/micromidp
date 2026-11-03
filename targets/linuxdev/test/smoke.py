@@ -16,6 +16,7 @@ stream, and checks what reaches the screen and stdout:
      clip resumes where it stopped
   9. the launcher contract: --install-only, --list-suites, exit codes, and the hand-over
      a launcher does around a dialog (input off/on, display off/on, freeze/thaw)
+ 10. a suite launched from the manager with OK still held keeps running
 
 Usage: smoke.py --runtime DIR --jar size.jar [--rms-jar rms.jar]
                 [--audio-jar audiotest.jar] --work DIR
@@ -344,6 +345,28 @@ def main():
     fe.send("quit")
     fe.expect("bye status=0")
     check(fe.finish() == 0, "quit exits 0")
+
+    # 10: launching from the manager with OK still held. The manager's VM ends while the
+    # key is down, and the release that follows must not reach the finished VM.
+    fe = Frontend(runtime, work, "run11", ["--input", "cmd:-"], data="data-launcher")
+    fe.expect("launch manager")
+    fe.expect("state running")
+    wait_frames(fe)
+    time.sleep(1.0)
+    for _ in range(2):              # Install Application, Manage Certificates, Size
+        fe.send("tap DOWN")
+        time.sleep(0.3)
+    fe.send("key OK down")
+    fe.expect("launch 2")
+    fe.expect("midlet started")     # the state stays running, so no "state running" here
+    fe.expect("[SIZE] mode=0")
+    fe.send("key OK up")
+    fe.send("status")
+    check("suite=2" in fe.expect("status state="),
+          "a suite launched from the manager with OK held keeps running")
+    fe.send("quit")
+    fe.expect("bye status=0")
+    check(fe.finish() == 0, "quit exits 0 after a launch from the manager")
 
     print("smoke: all checks passed")
 

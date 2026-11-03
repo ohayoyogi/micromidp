@@ -689,7 +689,11 @@ static void on_key(ldev_key key, ldev_key_state st, int source, int code, void *
                  (act & LDEV_ACT_FORWARD) ? "midlet" : "host");
     }
     if (act & LDEV_ACT_FORWARD) {
-        if (state != S_RUNNING) {
+        /* session_ended() releases the held keys after the VM has finalized its event
+         * queues but before the state leaves S_RUNNING; a release sent then would be
+         * stored into freed queues. Launching from the manager with OK still held does
+         * exactly that. */
+        if (state != S_RUNNING || !vm_active) {
             return;
         }
         if (!ldev_key_to_javacall(key, &jkey)) {
