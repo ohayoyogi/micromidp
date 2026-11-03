@@ -1,19 +1,21 @@
+#
 # KYOCERA KYF31: Linux input code -> logical key.
 #
-# UNVERIFIED. Every line below is taken from the public Android key layouts of the
-# LineageOS-on-KYF31 device tree (keylayout/matrix_keypad_67.kl and qpnp_pon.kl,
-# branch lineage-18.1), not from an evdev log of a real handset. The codes on the left are
-# Linux codes; the Android names in the comments are what those files call them.
-# Correct this file from `micromidp-linuxdev --log-raw` (or evtest) output on the device.
+# Measured on a KYF31 (2026-11-03): every key pressed once with --log-raw, the lid closed
+# and opened, and the same events read straight from /dev/input as a cross-check. The
+# kernel was TWRP's 3.10.49; the codes come from the device tree, and the stock boot
+# image's tree (gpio-matrix-keypad linux,keymap, qpnp-power-on pon_1/pon_2) lists exactly
+# the codes below, so the stock kernel reports the same ones.
 #
-# Not decided by the source files, and therefore left to that log:
-#   - which physical keys F1..F4 (59..62) are; they are mapped to SOFT1..SOFT4 here
-#   - the input device names (the .kl file names suggest "matrix_keypad_67" and
-#     "qpnp_pon", which is why no `device` filter is set yet)
-#   - how the lid is reported. No key layout mentions a switch; if the kernel reports
-#     EV_SW/SW_LID, uncomment the lid line and check which value means closed.
+# Input devices:
+#   matrix_keypad.67   the keypad: every key below except END
+#   qpnp_pon           END (the power key) and the side manner key (254, unmapped)
+#   gpio-keys          the lid, as EV_SW SW_LID: closed=1, open=0
+#
+# No `device` line: END and the keypad are on different devices, so a filter on either
+# name alone would drop the other. A launcher that owns END filters to the keypad.
 
-# matrix_keypad_67.kl
+# matrix_keypad.67
 key 2     DIGIT_1
 key 3     DIGIT_2
 key 4     DIGIT_3
@@ -24,24 +26,26 @@ key 8     DIGIT_7
 key 9     DIGIT_8
 key 10    DIGIT_9
 key 11    DIGIT_0
-key 55    STAR          # STAR
-key 253   HASH          # POUND (253 has no name in mainline input-event-codes.h)
-key 103   UP            # DPAD_UP
-key 108   DOWN          # DPAD_DOWN
-key 105   LEFT          # DPAD_LEFT
-key 106   RIGHT         # DPAD_RIGHT
-key 28    OK            # DPAD_CENTER
-key 355   BACK          # BACK (KEY_CLEAR)
-key 231   CALL          # CALL (KEY_SEND)
-key 59    SOFT1         # F1
-key 60    SOFT2         # F2
-key 61    SOFT3         # F3
-key 62    SOFT4         # F4
-# key 63  -             # APP_SWITCH: no logical key yet
-# key 64  -             # F11
-# key 65  -             # F12
+key 55    STAR
+key 253   HASH          # no name in mainline input-event-codes.h
+key 103   UP
+key 108   DOWN
+key 105   LEFT
+key 106   RIGHT
+key 28    OK            # the centre of the D-pad
+key 355   BACK          # the clear key
+key 231   CALL          # the call key
+key 59    SOFT1         # the left soft key (Android's .kl calls it F1)
+key 60    SOFT2         # the right soft key (F2 in the .kl)
+key 61    SOFT3         # the mail key; no MIDP equivalent
+key 62    SOFT4         # the browser key; no MIDP equivalent
+# key 63  -             # the key labelled F1: no logical key yet
+# key 64  -             # the key labelled F2
+# key 65  -             # the key labelled F3
 
-# qpnp_pon.kl: the power key, which Android calls ENDCALL on this handset
-key 116   END
+# qpnp_pon
+key 116   END           # the power key, which ends calls
+# key 254 -             # the manner-mode key on the side
 
-# lid 0 closed=1        # SW_LID, if the kernel reports one
+# gpio-keys
+lid 0 closed=1
