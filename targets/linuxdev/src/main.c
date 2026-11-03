@@ -1285,6 +1285,7 @@ int main(int argc, char **argv) {
         return EXIT_USAGE;
     }
     ldev_notify("hello protocol=%d pid=%d", LDEV_PROTOCOL, (int) getpid());
+    ldev_log_catch_crashes();
     signal(SIGINT, on_signal);
     signal(SIGTERM, on_signal);
     signal(SIGPIPE, SIG_IGN);

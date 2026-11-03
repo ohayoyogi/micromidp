@@ -17,6 +17,7 @@ stream, and checks what reaches the screen and stdout:
   9. the launcher contract: --install-only, --list-suites, exit codes, and the hand-over
      a launcher does around a dialog (input off/on, display off/on, freeze/thaw)
  10. a suite launched from the manager with OK still held keeps running
+ 11. a crash notifies "crash signal=N" and still ends by that signal
 
 Usage: smoke.py --runtime DIR --jar size.jar [--rms-jar rms.jar]
                 [--audio-jar audiotest.jar] --work DIR
@@ -26,6 +27,7 @@ import argparse
 import os
 import queue
 import shutil
+import signal
 import struct
 import subprocess
 import sys
@@ -367,6 +369,16 @@ def main():
     fe.send("quit")
     fe.expect("bye status=0")
     check(fe.finish() == 0, "quit exits 0 after a launch from the manager")
+
+    # 11: a crash is reported, and the process still dies by the signal.
+    fe = Frontend(runtime, work, "run12", ["--input", "cmd:-", "--suite", "2"],
+                  data="data-launcher")
+    fe.expect("state running")
+    fe.proc.send_signal(signal.SIGSEGV)
+    fe.expect("crash signal=11 (SIGSEGV)")
+    check(fe.finish() == -signal.SIGSEGV, "a crash notifies and ends by the same signal")
+    with open(os.path.join(work, "run12.log")) as f:
+        check(" pc=" in f.read(), "the log has the faulting address")
 
     print("smoke: all checks passed")
 

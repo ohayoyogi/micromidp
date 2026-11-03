@@ -17,6 +17,12 @@ void ldev_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 /** One status line on stdout, "[ldev] <text>", flushed immediately. */
 void ldev_notify(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 
+/**
+ * On SIGSEGV, SIGBUS, SIGILL, SIGFPE or SIGABRT, notify "crash signal=N (NAME)", log the
+ * faulting address and registers, then die by the same signal.
+ */
+void ldev_log_catch_crashes(void);
+
 /** CLOCK_MONOTONIC in milliseconds. */
 long long ldev_now_ms(void);
 
