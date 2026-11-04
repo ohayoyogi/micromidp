@@ -96,6 +96,7 @@ JAR を指定しなければ、MIDP のアプリケーションマネージャ�
 | `--input SPEC` | `evdev` | 下記「入力」。複数指定できる |
 | `--keymap FILE` | なし | 下記「キー対応ファイル」 |
 | `--log-raw` | なし | 入力イベントをすべて、対応する論理キーとともにログへ出す |
+| `--grab` | なし | 開いた evdev デバイスを入力が有効な間 `EVIOCGRAB` で独占する。キーがカーネルのコンソール（VT）や他のプロセスにも届くのを防ぐ。`input off` の間は手放す |
 | `--end ACTION` | `exit` | 終話キーの動作。`exit` または `ignore` |
 | `--lid ACTION` | `pause` | 閉じたときの動作。`pause`、`blank`、`none` |
 | `--on-exit ACTION` | `manager` | MIDlet 終了後の動作。`manager`、`quit`、`stay` |
@@ -250,7 +251,7 @@ CPU のサスペンド、バックライトの制御、`/sys/power/state` への
 | `wait ms` | この入力元の以降の行を `ms` ミリ秒待たせる |
 | `snap FILE` | 画面を PPM 画像に書き出す |
 | `pause` / `resume` / `exit` | MIDlet に中断、復帰、終了を要求する |
-| `input off` / `input on` | キーの配送を止める（押下中のキーは先に解放させる）/ 再開する |
+| `input off` / `input on` | キーの配送を止める（押下中のキーは先に解放させる。`--grab` ならデバイスを手放してから通知する）/ 再開する（`--grab` なら独占し直す） |
 | `display off` / `display on` | 描画を止める（パネルの電源には触れない）/ 再開して最新の画面を描く |
 | `redraw` | 最新の画面を描き直す |
 | `freeze` / `thaw` | VM を止める（Java のスレッドも音声の合成も進まない）/ 止めた位置から再開する |

@@ -27,7 +27,7 @@ VM が応答しなくなっても、ランチャーはシグナルで子プロ�
 | 消灯と点灯、バックライト、サスペンド | 常にランチャー。micromidp は `blank=0` で起動し、パネルの電源に触れない |
 | 画面への描画 | MIDlet の実行中は micromidp。ランチャーが画面を使う間は `display off` で micromidp の描画を止める |
 | 終話キー、電源キー、開閉 | 常にランチャー。micromidp は `--end ignore --lid none` で起動し、これらに反応しない |
-| テンキー（数字、方向、決定、ソフトキー） | MIDlet の実行中は micromidp。ランチャーがダイアログを出す間は `input off` で止め、ランチャーが `EVIOCGRAB` で独占する |
+| テンキー（数字、方向、決定、ソフトキー） | MIDlet の実行中は micromidp（`--grab` で `EVIOCGRAB` により独占）。ランチャーがダイアログを出す間は `input off` で止め、ランチャーが `EVIOCGRAB` で独占する |
 
 micromidp に開かせる入力デバイスは、キー対応ファイルの `device` 行で絞ります。
 KYF31 では、テンキーが `matrix_keypad.67`、電源キー（終話）が `qpnp_pon` という別のデバイスです（実機で確認）。テンキーだけを開かせるには `device matrix_keypad` を足します。
@@ -42,7 +42,7 @@ micromidp-linuxdev \
     --lib /opt/micromidp/lib --data /data/micromidp --cache /tmp/micromidp \
     --display fbdev:/dev/fb0,blank=0 \
     --input cmd:/run/micromidp.ctl --input evdev --keymap /opt/micromidp/keypad.keymap \
-    --end ignore --lid none --on-exit quit \
+    --end ignore --lid none --on-exit quit --grab \
     --suite 2
 ```
 
@@ -50,6 +50,7 @@ micromidp-linuxdev \
 |---|---|
 | `--on-exit quit` | MIDlet が終わったらプロセスを終える。待受に戻るのはランチャーの仕事 |
 | `--end ignore --lid none` | 終話キーと開閉の扱いはランチャーが決める |
+| `--grab` | MIDlet 向けのキーがコンソール（VT）など他の読み手に届かない。`input off` の通知の時点でデバイスは手放されているので、ランチャーはそのあと独占できる |
 | `blank=0` | パネルの電源はランチャーだけが操作する |
 | `--input cmd:FIFO` | ランチャーからのコマンドを受ける。FIFO は読み書き両用で開くので、ランチャーが書き込みのたびに開き直しても入力の終わりにはならない |
 | `--suite ID` / JAR のパス / なし | 起動する suite / インストールしてから起動 / アプリケーションマネージャ |
@@ -173,7 +174,7 @@ VM か micromidp 自身の不具合で SIGSEGV、SIGBUS、SIGILL、SIGFPE、SIGA
 
 1. `input off` を送り、`input off` の通知を待つ。micromidp が押下中のキーを MIDlet に解放させる。
 2. `freeze` と `display off` を送る。
-3. テンキーのデバイスを `EVIOCGRAB` で独占する。micromidp が指示に従わない場合も、キーは MIDlet に届かない。
+3. テンキーのデバイスを `EVIOCGRAB` で独占する。micromidp が指示に従わない場合も、キーは MIDlet に届かない。`--grab` の micromidp は 1 の通知より前にデバイスを手放している。
 4. ダイアログを描き、選択を受け付ける。
 
 1 を 2 と 3 より先に行うのは、キーの解放を MIDlet に届けるためです。
@@ -226,3 +227,4 @@ SIGKILL で終えた場合、書き込み途中だった RMS が失われるこ�
 この取り決めのうち micromidp 側の動作は、結合試験（`make -C targets/linuxdev smoke`）で確かめています。
 確認できた範囲は [対応状況](STATUS.md) を参照してください。
 `EVIOCGRAB` による独占とテンキーのデバイス分離はランチャーと端末の側の動作なので、この試験の対象外です。
+micromidp の `--grab`（独占、`input off` での手放しと `input on` での独占し直し）は実デバイスが要るので、結合試験ではなく実機で確かめています。
