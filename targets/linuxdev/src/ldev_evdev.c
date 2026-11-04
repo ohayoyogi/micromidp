@@ -256,6 +256,20 @@ int ldev_evdev_read(ldev_evdev *e, ldev_evdev_ctx *ctx) {
     }
 }
 
+int ldev_evdev_grab(ldev_evdev *e, int on) {
+    if (!e->is_device || e->fd < 0 || e->grabbed == on) {
+        return 0;
+    }
+    if (ioctl(e->fd, EVIOCGRAB, (void *) (long) on) < 0) {
+        ldev_log("evdev: %s '%s' %s: %s\n", e->path, e->name,
+                 on ? "grab" : "ungrab", strerror(errno));
+        return -1;
+    }
+    e->grabbed = on;
+    ldev_log("evdev: %s '%s' %s\n", e->path, e->name, on ? "grabbed" : "released");
+    return 0;
+}
+
 void ldev_evdev_close(ldev_evdev *e, ldev_evdev_ctx *ctx) {
     if (ctx != NULL && ctx->tracker != NULL) {
         ldev_tracker_release_source(ctx->tracker, e->source);

@@ -123,6 +123,7 @@ static struct {
     enum { ON_EXIT_MANAGER, ON_EXIT_QUIT, ON_EXIT_STAY } on_exit;
     int  heap_kb, pool_kb;
     int  log_raw;
+    int  grab;
     int  list_suites;
     int  install_only;
 } cfg;
@@ -184,6 +185,18 @@ static struct { ldev_key key; long long at; } taps[MAX_TAPS];
 static volatile sig_atomic_t got_signal;
 
 /* ------------------------------------------------------------------ helpers */
+
+/* --grab: hold the evdev devices while input is on (see ldev_evdev.h). */
+static void grab_inputs(int on) {
+    int i;
+
+    if (!cfg.grab) {
+        return;
+    }
+    for (i = 0; i < nevdev; i++) {
+        ldev_evdev_grab(&evdevs[i], on);
+    }
+}
 
 static void join(char *out, size_t cap, const char *a, const char *b) {
     snprintf(out, cap, "%s/%s", a, b);
@@ -772,13 +785,16 @@ static void on_command(const ldev_cmd *c, void *user) {
         break;
     case LDEV_CMD_INPUT:
         if (!c->on && input_enabled) {
-            /* Release first, while the releases can still reach the MIDlet. */
+            /* Release first, while the releases can still reach the MIDlet. Let go of the
+             * devices before the notice, so a launcher can grab them once it sees it. */
             ldev_tracker_release_all(&tracker);
             input_enabled = 0;
+            grab_inputs(0);
         } else if (c->on && !input_enabled) {
             /* Keys pressed meanwhile were never delivered; forget them silently. */
             ldev_tracker_release_all(&tracker);
             input_enabled = 1;
+            grab_inputs(1);
         }
         ldev_notify("input %s", input_enabled ? "on" : "off");
         break;
@@ -880,6 +896,7 @@ static int open_inputs(void) {
     for (i = 0; i < nevdev; i++) {
         ldev_evdev_sync(&evdevs[i], &evctx);    /* the lid's state at start */
     }
+    grab_inputs(1);
     return 0;
 }
 
@@ -910,6 +927,8 @@ static void usage(FILE *f) {
         "                      default evdev)\n"
         "  --keymap FILE       raw code -> logical key (see targets/linuxdev/keymaps/)\n"
         "  --log-raw           log every raw input event with its mapping\n"
+        "  --grab              hold evdev devices (EVIOCGRAB) while input is on, so their keys\n"
+        "                      do not also reach the console; let go during `input off`\n"
         "\n"
         "  --end ACTION        exit | ignore (default exit)\n"
         "  --lid ACTION        pause | blank | none (default pause)\n"
@@ -921,7 +940,7 @@ static void usage(FILE *f) {
 static int parse_args(int argc, char **argv) {
     enum { O_LIB = 256, O_APPDB, O_DATA, O_CACHE, O_FONT, O_DISPLAY, O_SCREEN, O_SCALE,
            O_INPUT, O_KEYMAP, O_LOGRAW, O_END, O_LID, O_ONEXIT, O_HEAP, O_POOL, O_LOG,
-           O_SUITE, O_AUDIO, O_LIST, O_INSTALL_ONLY, O_HELP };
+           O_SUITE, O_AUDIO, O_LIST, O_INSTALL_ONLY, O_GRAB, O_HELP };
     static const struct option opts[] = {
         { "lib", 1, 0, O_LIB },         { "appdb", 1, 0, O_APPDB },
         { "data", 1, 0, O_DATA },       { "cache", 1, 0, O_CACHE },
@@ -932,7 +951,7 @@ static int parse_args(int argc, char **argv) {
         { "lid", 1, 0, O_LID },         { "on-exit", 1, 0, O_ONEXIT },
         { "heap", 1, 0, O_HEAP },       { "pool", 1, 0, O_POOL },
         { "log", 1, 0, O_LOG },         { "suite", 1, 0, O_SUITE },
-        { "audio", 1, 0, O_AUDIO },
+        { "audio", 1, 0, O_AUDIO },     { "grab", 0, 0, O_GRAB },
         { "list-suites", 0, 0, O_LIST }, { "install-only", 0, 0, O_INSTALL_ONLY },
         { "help", 0, 0, O_HELP },       { 0, 0, 0, 0 }
     };
@@ -993,6 +1012,9 @@ static int parse_args(int argc, char **argv) {
             break;
         case O_LOGRAW:
             cfg.log_raw = 1;
+            break;
+        case O_GRAB:
+            cfg.grab = 1;
             break;
         case O_END:
             if (ldev_policy_parse_end(optarg, &cfg.end_action) != 0) {

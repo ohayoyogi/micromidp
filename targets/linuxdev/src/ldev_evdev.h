@@ -14,6 +14,11 @@
  * read back with EVIOCGKEY / EVIOCGSW. The lid's initial state is read the same way when a
  * device is opened.
  *
+ * With grab, a device is taken with EVIOCGRAB: its events then reach this process only, not
+ * the kernel's console (a keypad's keys would otherwise also be typed on the VT) or another
+ * reader. Only one process can hold the grab, so it is let go while input is off, which is
+ * when a launcher takes the keypad for itself.
+ *
  * A source does not need to be a device: ldev_evdev_attach_fd takes any fd that delivers
  * struct input_event records (a pipe, a recorded log), so the decoding can be tested and
  * a log captured on the device can be replayed on a PC through the same code.
@@ -40,6 +45,7 @@ typedef struct {
     int   source;
     int   is_device;            /* ioctls available */
     int   dropping;             /* inside SYN_DROPPED .. SYN_REPORT */
+    int   grabbed;              /* EVIOCGRAB held */
     char  path[128];
     char  name[128];
     const ldev_keymap *map;
@@ -74,6 +80,14 @@ void ldev_evdev_handle(ldev_evdev *e, const struct input_event *ev, ldev_evdev_c
  *         which the caller closes it
  */
 int  ldev_evdev_read(ldev_evdev *e, ldev_evdev_ctx *ctx);
+
+/**
+ * Take (on=1) or let go of (on=0) the device with EVIOCGRAB. Nothing to do for a source that
+ * is not a device, or that is already in that state.
+ *
+ * @return 0, or -1 when the kernel refuses (another process holds the grab), logged
+ */
+int  ldev_evdev_grab(ldev_evdev *e, int on);
 
 void ldev_evdev_close(ldev_evdev *e, ldev_evdev_ctx *ctx);
 

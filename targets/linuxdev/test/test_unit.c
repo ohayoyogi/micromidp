@@ -541,6 +541,9 @@ static void test_evdev(void) {
     nlids = 0;
     ldev_evdev_read(&e, &ctx);
     CHECK(nlids == 1 && lids[0] == LDEV_LID_CLOSED);
+    /* A pipe has no EVIOCGRAB: grabbing it is a no-op, not a failure. */
+    CHECK(ldev_evdev_grab(&e, 1) == 0 && !e.grabbed);
+    CHECK(ldev_evdev_grab(&e, 0) == 0 && !e.grabbed);
     close(fds[1]);
     ldev_evdev_close(&e, &ctx);
 }
