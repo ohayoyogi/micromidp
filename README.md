@@ -45,7 +45,7 @@ PS Vita は、JVM がない機器への移植先として試験的にサポー�
 
 ### Android を使わない Linux 端末
 
-Linux の fbdev と evdev で動くフロントエンドがあります。
+Linux の fbdev・evdev、または Wayland で動くフロントエンドがあります。
 最初の対象はフィーチャーフォン型の Android 端末（京セラ KYF31）で、独自の Linux ユーザーランドから起動します。
 手順は [Linux 端末向けフロントエンド](docs/LINUX-DEVICE.md)、確認範囲は [対応状況](docs/STATUS.md) を参照してください。
 

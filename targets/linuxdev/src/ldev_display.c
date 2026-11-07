@@ -15,7 +15,15 @@ ldev_display *ldev_display_open(const char *spec, char *err, size_t errlen) {
     if (kind_len == 3 && strncmp(spec, "sim", 3) == 0) {
         return ldev_sim_open(args, err, errlen);
     }
-    snprintf(err, errlen, "unknown display '%.*s' (expected fbdev or sim)",
+    if (kind_len == 7 && strncmp(spec, "wayland", 7) == 0) {
+#ifdef LDEV_WAYLAND
+        return ldev_wayland_open(args, err, errlen);
+#else
+        snprintf(err, errlen, "Wayland support was disabled at build time (see WAYLAND=1)");
+        return NULL;
+#endif
+    }
+    snprintf(err, errlen, "unknown display '%.*s' (expected fbdev, sim or wayland)",
              (int) kind_len, spec);
     return NULL;
 }
@@ -30,6 +38,8 @@ static const uint16_t *last_pixels;     /* MIDP's buffer; it outlives every pres
 static int             last_w, last_h;
 static unsigned long   frames;
 static int             status_shown;    /* the surface holds a status fill, borders too */
+static uint16_t        status_colour;
+static ldev_scale_mode scale_mode;
 
 static void commit(int y0, int y1) {
     if (disp->commit != NULL && y0 >= 0) {
@@ -42,6 +52,9 @@ static void commit(int y0, int y1) {
 int ldev_presenter_init(ldev_display *d, int src_w, int src_h, ldev_scale_mode mode,
                         char *err, size_t errlen) {
     disp = d;
+    scale_mode = mode;
+    blanked = held = status_shown = 0;
+    last_pixels = NULL;
     if (ldev_layout_compute(&layout, &d->surf, src_w, src_h, mode) != 0) {
         snprintf(err, errlen, "cannot place a %dx%d screen on a %dx%d display",
                  src_w, src_h, d->surf.width, d->surf.height);
@@ -59,6 +72,25 @@ void ldev_presenter_shutdown(void) {
     ldev_layout_free(&layout);
     disp = NULL;
     last_pixels = NULL;
+}
+
+int ldev_presenter_resize(ldev_display *d, const ldev_surface *surface) {
+    ldev_layout next;
+
+    if (disp != d || ldev_layout_compute(&next, surface, layout.src_w, layout.src_h,
+                                        scale_mode) != 0) {
+        return -1;
+    }
+    ldev_layout_free(&layout);
+    layout = next;
+    d->surf = *surface;
+    if (status_shown && !blanked && !held) {
+        ldev_surface_fill(&d->surf, status_colour);
+        commit(0, d->surf.height - 1);
+    } else {
+        ldev_presenter_redraw();
+    }
+    return 0;
 }
 
 void ldev_presenter_present(const uint16_t *pixels, int width, int height,
@@ -143,6 +175,7 @@ void ldev_presenter_status(uint16_t rgb565) {
     }
     last_pixels = NULL;
     status_shown = 1;
+    status_colour = rgb565;
     if (blanked || held) {
         return;
     }

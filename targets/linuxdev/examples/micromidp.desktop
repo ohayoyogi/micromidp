@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=microMIDP
+Comment=Run MIDlet applications
+Exec=/opt/micromidp/micromidp-linuxdev --display wayland --keymap /opt/micromidp/keymaps/kyf31.keymap --data /home/user/.local/share/micromidp --cache /home/user/.cache/micromidp --on-exit quit %f
+Path=/opt/micromidp
+Terminal=false
+Categories=Game;
+MimeType=application/java-archive;

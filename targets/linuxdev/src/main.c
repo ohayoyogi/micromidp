@@ -1,6 +1,6 @@
 /*
  * micromidp-linuxdev: microMIDP as a plain Linux process on a device's own framebuffer
- * and input devices, with no Android framework, X11 or Wayland underneath.
+ * and input devices, or as a Wayland client, with no Android framework underneath.
  *
  * The first target is a KYOCERA KYF31 (MSM8909, ARMv7) running a non-Android userland on
  * its Android-derived 3.10 kernel. Nothing in this directory is specific to it: the
@@ -13,7 +13,8 @@
  *   policy      ldev_policy.c   END and the lid -> exit / pause / blank (host decisions)
  *   session     this file       install, run, exit, relaunch; requests and completions
  *   VM          javacall linux port, slave mode, driven one slice at a time from here
- *   backends    ldev_fbdev.c / ldev_sim.c (screen), ldev_evdev.c / ldev_cmd.c (input)
+ *   backends    ldev_fbdev.c / ldev_sim.c / ldev_wayland.c (screen),
+ *               ldev_evdev.c / ldev_cmd.c / ldev_wayland.c (input)
  *
  * The session logic follows the libretro core's (targets/libretro/src/libretro_core.c),
  * which has paid for most of the lessons in it; the comments there say why each step is
@@ -88,6 +89,7 @@ extern javacall_int64 javanotify_vm_timeslice(void);
 #define MAX_CMD         4
 #define MAX_TAPS        16
 #define SRC_CMD_BASE    (LDEV_INPUT_SOURCES - 1)
+#define SRC_WAYLAND     MAX_EVDEV
 
 #define INSTALL_TIMEOUT_MS   60000
 #define EXIT_TIMEOUT_MS      5000
@@ -841,6 +843,11 @@ static int open_inputs(void) {
     evctx.user = NULL;
     evctx.log_raw = cfg.log_raw;
 
+    if (display->set_input != NULL) {
+        display->set_input(display, &tracker, &keymap, SRC_WAYLAND, cfg.log_raw,
+                           &input_enabled);
+    }
+
     for (i = 0; i < cfg.ninputs; i++) {
         const char *spec = cfg.inputs[i];
 
@@ -919,12 +926,13 @@ static void usage(FILE *f) {
         "\n"
         "  --display SPEC      fbdev[:PATH][,update=none|pan][,blank=0|1]   (default fbdev)\n"
         "                      sim[:WxH][,format=rgb565|xrgb8888|argb8888|abgr8888|rgb888][,stride=N]\n"
+        "                      wayland[:fullscreen] (optional at build time; includes keyboard)\n"
         "  --screen WxH        the screen size MIDlets see (default 240x320)\n"
         "  --scale MODE        integer | fit | none (default integer)\n"
         "  --audio SPEC        alsa[,channels=1|2][,buffer_ms=N][:DEVICE] | wav:FILE | none\n"
         "                      (default alsa:default; silent with a message if it cannot open)\n"
         "  --input SPEC        evdev | evdev:PATH | evdev-replay:FILE | cmd[:PATH|-]  (repeatable;\n"
-        "                      default evdev)\n"
+        "                      default evdev; Wayland display defaults to its seat keyboard)\n"
         "  --keymap FILE       raw code -> logical key (see targets/linuxdev/keymaps/)\n"
         "  --log-raw           log every raw input event with its mapping\n"
         "  --grab              hold evdev devices (EVIOCGRAB) while input is on, so their keys\n"
@@ -1071,7 +1079,21 @@ static int parse_args(int argc, char **argv) {
         fprintf(stderr, "give a jar or --suite, not both\n");
         return -1;
     }
-    if (cfg.ninputs == 0) {
+    if (strcmp(cfg.display, "wayland") == 0 || strncmp(cfg.display, "wayland:", 8) == 0) {
+        int i;
+        if (cfg.grab) {
+            fprintf(stderr, "--grab cannot be used with a Wayland display\n");
+            return -1;
+        }
+        for (i = 0; i < cfg.ninputs; i++) {
+            if (strncmp(cfg.inputs[i], "cmd", 3) != 0 ||
+                (cfg.inputs[i][3] != '\0' && cfg.inputs[i][3] != ':')) {
+                fprintf(stderr, "Wayland display accepts only additional cmd inputs; "
+                                "the compositor owns device input\n");
+                return -1;
+            }
+        }
+    } else if (cfg.ninputs == 0) {
         cfg.inputs[cfg.ninputs++] = "evdev";
     }
     if (cfg.heap_kb <= 0 || cfg.pool_kb <= cfg.heap_kb) {
@@ -1359,8 +1381,9 @@ int main(int argc, char **argv) {
     plan_start();
 
     while (state != S_QUIT) {
-        struct pollfd fds[MAX_EVDEV + MAX_CMD];
+        struct pollfd fds[MAX_EVDEV + MAX_CMD + 1];
         int owner[MAX_EVDEV + MAX_CMD];
+        int display_fd = -1;
         long long now = ldev_now_ms();
         long long deadline;
         long long next_vm = -1;
@@ -1447,6 +1470,14 @@ int main(int argc, char **argv) {
                 owner[nfds++] = MAX_EVDEV + i;
             }
         }
+        if (display->poll_prepare != NULL) {
+            display_fd = nfds;
+            if (display->poll_prepare(display, &fds[nfds]) != 0) {
+                quit_requested = 1;
+                continue;
+            }
+            nfds++;
+        }
         for (;;) {
             /*
              * javacall_schedule_vm_timeslice only sets a flag (lifecycle.c explains why it
@@ -1459,13 +1490,18 @@ int main(int argc, char **argv) {
             int r;
 
             if (vm_active && !frozen && vkvm_timeslice_requested()) {
-                break;
+                if (display_fd < 0) {
+                    break;
+                }
+                /* microMIDP: drain ready compositor events even when the VM keeps
+                 * requesting immediate slices, without delaying the next slice. */
+                step = 0;
             }
             r = poll(fds, (nfds_t) nfds, step);
             if (r > 0) {
                 int k;
                 for (k = 0; k < nfds; k++) {
-                    if (fds[k].revents == 0) {
+                    if (k == display_fd || fds[k].revents == 0) {
                         continue;
                     }
                     if (owner[k] < MAX_EVDEV) {
@@ -1484,9 +1520,13 @@ int main(int argc, char **argv) {
                 ldev_log("poll: %s\n", strerror(errno));
                 break;
             }
-            if (left <= 0 || got_signal) {
+            if (left <= 0 || got_signal || display_fd >= 0) {
                 break;
             }
+        }
+        if (display_fd >= 0 &&
+            display->poll_dispatch(display, fds[display_fd].revents) != 0) {
+            quit_requested = 1;
         }
     }
 

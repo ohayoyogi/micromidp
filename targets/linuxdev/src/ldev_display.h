@@ -8,19 +8,23 @@
  *
  *   fbdev   a Linux framebuffer device (the device path)
  *   sim     an in-memory panel with the device's geometry and pixel format (the PC path)
+ *   wayland an xdg-shell window and seat keyboard (optional at build time)
  *
- * Both are configured from a single spec string, e.g.
+ * Backends are configured from a single spec string, e.g.
  *
  *   fbdev:/dev/graphics/fb0
  *   fbdev:/dev/fb0,update=pan,blank=1
  *   sim:480x854,format=xrgb8888
+ *   wayland:fullscreen
  */
 
 #ifndef LDEV_DISPLAY_H
 #define LDEV_DISPLAY_H
 
 #include "ldev_surface.h"
+#include "ldev_input.h"
 
+#include <poll.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -34,6 +38,12 @@ struct ldev_display {
     /* Turn the panel off (1) or on (0). NULL = not supported, which is not an error. */
     int  (*set_blank)(ldev_display *d, int blank);
     void (*close)(ldev_display *d);
+    /* Optional event-loop integration. Every successful prepare must be paired with
+     * dispatch, even on timeout/EINTR (revents=0). -1 requests clean process shutdown. */
+    int  (*poll_prepare)(ldev_display *d, struct pollfd *fd);
+    int  (*poll_dispatch)(ldev_display *d, short revents);
+    void (*set_input)(ldev_display *d, ldev_tracker *tracker, const ldev_keymap *map,
+                      int source, int log_raw, const int *enabled);
     void *priv;
 };
 
@@ -47,6 +57,9 @@ ldev_display *ldev_display_open(const char *spec, char *err, size_t errlen);
 
 ldev_display *ldev_fbdev_open(const char *args, char *err, size_t errlen);
 ldev_display *ldev_sim_open(const char *args, char *err, size_t errlen);
+#ifdef LDEV_WAYLAND
+ldev_display *ldev_wayland_open(const char *args, char *err, size_t errlen);
+#endif
 
 /*
  * The presenter.
@@ -56,6 +69,10 @@ ldev_display *ldev_sim_open(const char *args, char *err, size_t errlen);
 int  ldev_presenter_init(ldev_display *d, int src_w, int src_h, ldev_scale_mode mode,
                          char *err, size_t errlen);
 void ldev_presenter_shutdown(void);
+
+/** Replace a resizable backend's surface and recompute the shared scaling policy.
+ * Caller owns both pixel allocations and frees the old one after success. */
+int ldev_presenter_resize(ldev_display *d, const ldev_surface *surface);
 
 /** Matches vkvm_present_fn; installed with vkvm_set_present. */
 void ldev_presenter_present(const uint16_t *pixels, int width, int height,

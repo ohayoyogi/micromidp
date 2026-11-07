@@ -8,6 +8,7 @@
 
 #include "ldev_audio.h"
 #include "ldev_cmd.h"
+#include "ldev_display.h"
 #include "ldev_evdev.h"
 #include "ldev_input.h"
 #include "ldev_keymap.h"
@@ -566,6 +567,89 @@ static void test_audio_spec(void) {
     CHECK(ldev_audio_configure("oss:/dev/dsp", err, sizeof(err)) != 0);
 }
 
+/* ------------------------------------------------------------------ presenter resize */
+
+static int display_commits;
+
+static int count_commit(ldev_display *d, int y0, int y1) {
+    (void) d; (void) y0; (void) y1;
+    display_commits++;
+    return 0;
+}
+
+static int surface_pixel(const ldev_surface *s, int x, int y, int r, int g, int b) {
+    unsigned char actual_r, actual_g, actual_b;
+    ldev_surface_decode(s, s->mem + y * s->stride + x * (s->bpp / 8),
+                        &actual_r, &actual_g, &actual_b);
+    return actual_r == r && actual_g == g && actual_b == b;
+}
+
+static void test_presenter_resize(void) {
+    char err[200];
+    uint16_t pixels[] = {0xf800, 0x07e0, 0x001f, 0xffff};
+    ldev_display *d = ldev_display_open("sim:8x10", err, sizeof(err));
+    ldev_surface next;
+    unsigned char *old;
+    int commits;
+
+    CHECK(d != NULL);
+    if (!d) return;
+    d->commit = count_commit;
+    CHECK(ldev_presenter_init(d, 2, 2, LDEV_SCALE_INTEGER, err, sizeof(err)) == 0);
+    ldev_presenter_present(pixels, 2, 2, 0, 1, NULL);
+    CHECK(surface_pixel(&d->surf, 0, 0, 0, 0, 0));
+    CHECK(surface_pixel(&d->surf, 0, 1, 255, 0, 0));
+    CHECK(surface_pixel(&d->surf, 4, 5, 255, 255, 255));
+
+    /* Configure/scale replaces the staging allocation and reuses the last MIDP frame. */
+    old = d->surf.mem;
+    next = d->surf;
+    next.width = 4; next.height = 8; next.stride = 16;
+    next.mem = calloc(1, 128);
+    CHECK(next.mem != NULL);
+    CHECK(ldev_presenter_resize(d, &next) == 0);
+    free(old);
+    CHECK(surface_pixel(&d->surf, 0, 1, 0, 0, 0));
+    CHECK(surface_pixel(&d->surf, 0, 2, 255, 0, 0));
+    CHECK(surface_pixel(&d->surf, 2, 4, 255, 255, 255));
+    pixels[0] = 0xffff;
+    ldev_presenter_present(pixels, 2, 2, 0, 0, NULL);
+    CHECK(surface_pixel(&d->surf, 0, 2, 255, 255, 255));
+    CHECK(surface_pixel(&d->surf, 0, 4, 0, 0, 255));
+
+    /* A busy/idle status also survives a resize, before the first MIDlet frame. */
+    ldev_presenter_status(0xf800);
+    CHECK(ldev_presenter_resize(d, &next) == 0);
+    CHECK(surface_pixel(&d->surf, 0, 0, 255, 0, 0));
+    ldev_presenter_set_hold(1);
+    commits = display_commits;
+    CHECK(ldev_presenter_resize(d, &next) == 0);
+    ldev_presenter_present(pixels, 2, 2, 0, 1, NULL);
+    CHECK(display_commits == commits);
+    ldev_presenter_set_hold(0);
+    CHECK(display_commits == commits + 1);
+    CHECK(surface_pixel(&d->surf, 0, 2, 255, 255, 255));
+    ldev_presenter_set_blank(1);
+    commits = display_commits;
+    CHECK(ldev_presenter_resize(d, &next) == 0);
+    CHECK(display_commits == commits);
+    ldev_presenter_set_blank(0);
+    CHECK(surface_pixel(&d->surf, 0, 2, 255, 255, 255));
+    ldev_presenter_shutdown();
+
+    CHECK(ldev_presenter_init(d, 2, 2, LDEV_SCALE_NONE, err, sizeof(err)) == 0);
+    next.width = next.height = 1;
+    CHECK(ldev_presenter_resize(d, &next) != 0);
+    CHECK(d->surf.width == 4 && d->surf.height == 8);
+    ldev_presenter_shutdown();
+    /* This harness replaced sim's allocation; sim itself never resizes. */
+    free(d->surf.mem);
+    d->priv = NULL;
+    d->close(d);
+    CHECK(ldev_display_open("wayland", err, sizeof(err)) == NULL);
+    CHECK(strstr(err, "disabled at build time") != NULL);
+}
+
 int main(int argc, char **argv) {
     test_keys();
     test_keymap(argc > 1 ? argv[1] : "keymaps");
@@ -576,6 +660,7 @@ int main(int argc, char **argv) {
     test_cmd();
     test_evdev();
     test_audio_spec();
+    test_presenter_resize();
 
     printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;

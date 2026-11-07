@@ -1,8 +1,9 @@
-# Linux 端末向けフロントエンド（fbdev・evdev）
+# Linux 端末向けフロントエンド（fbdev・evdev・Wayland）
 
 `micromidp-linuxdev` は、Android の Framework を使わない Linux ユーザーランドで MIDlet を動かす実行ファイルです。
-画面は Linux の **fbdev**（フレームバッファデバイス）に描き、キーと開閉は **evdev**（`/dev/input/event*`）から読みます。
-X11、Wayland、EGL、DRM/KMS は使いません。
+画面は Linux の **fbdev**（フレームバッファデバイス）、または **Wayland** のウィンドウに描きます。
+fbdev ではキーと開閉を **evdev**（`/dev/input/event*`）から読み、Wayland ではコンポジタのキーボード入力を使います。
+X11、EGL、DRM/KMS は使いません。
 
 最初の対象は、Android 由来の Linux 3.10 カーネルで独自のユーザーランドを起動した京セラ KYF31（MSM8909、ARMv7）です。
 端末固有の情報はキー対応ファイルと表示の設定値で与えるので、コードに KYF31 固有の分岐はありません。
@@ -16,7 +17,7 @@ PC では、同じ画素変換、拡大、キー処理、ポリシーのコー�
 ポリシー     ldev_policy.c   終話キーと開閉 → 終了要求・中断・消灯（本体 UI の判断）
 セッション   main.c          インストール、起動、終了、再起動。要求と完了の通知
 VM           javacall の linux port（slave mode）。main.c が 1 スライスずつ実行する
-バックエンド ldev_fbdev.c / ldev_sim.c（画面）、ldev_evdev.c / ldev_cmd.c（入力）、
+バックエンド ldev_fbdev.c / ldev_sim.c / ldev_wayland.c（画面）、ldev_evdev.c / ldev_cmd.c（入力）、
              ldev_audio.c（音声）
 ```
 
@@ -52,7 +53,8 @@ arm-linux-gnueabihf-objdump -T build/linuxdev/armhf/micromidp-linuxdev |
     grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1
 ```
 
-リンク時に参照する共有ライブラリは `libc`、`libm`、`libpthread`、`libdl` と動的ローダー（`/lib/ld-linux-armhf.so.3`）だけです。
+Wayland を無効にしたビルドがリンク時に参照する共有ライブラリは `libc`、`libm`、`libpthread`、`libdl` と動的ローダー（`/lib/ld-linux-armhf.so.3`）です。
+Wayland を有効にすると、ターゲット ABI の `libwayland-client` とその依存ライブラリも必要です。
 ALSA の `libasound.so.2` は実行時に読み込むので、無くても起動します（下記「音声」）。
 KYF31 向けの sysroot はまだ決まっていません。
 決まった時点で、その sysroot のコンパイラを `CROSS_PREFIX` で指定してスタックから作り直します（[Linux スタック](LINUX.md)）。
@@ -93,7 +95,7 @@ JAR を指定しなければ、MIDP のアプリケーションマネージャ�
 | `--screen WxH` | `240x320` | MIDlet から見える画面の大きさ |
 | `--scale MODE` | `integer` | `integer`（整数倍）、`fit`（縦横比を保って最大）、`none`（等倍） |
 | `--audio SPEC` | `alsa:default` | 下記「音声」 |
-| `--input SPEC` | `evdev` | 下記「入力」。複数指定できる |
+| `--input SPEC` | `evdev`（Wayland では seat） | 下記「入力」。複数指定できる |
 | `--keymap FILE` | なし | 下記「キー対応ファイル」 |
 | `--log-raw` | なし | 入力イベントをすべて、対応する論理キーとともにログへ出す |
 | `--grab` | なし | 開いた evdev デバイスを入力が有効な間 `EVIOCGRAB` で独占する。キーがカーネルのコンソール（VT）や他のプロセスにも届くのを防ぐ。`input off` の間は手放す |
@@ -123,6 +125,51 @@ MIDP は RGB565 で描きます。
 `FMT` は `rgb565`、`xrgb8888`（既定）、`argb8888`、`abgr8888`、`rgb888` から選びます。
 端末の fbdev のログで形式が分かったら、同じ値を指定すると、PC でも端末と同じ変換経路で描けます。
 画面の内容は `snap` コマンドで PPM 画像に書き出します。
+
+### Wayland コンポジタから起動する
+
+**wayland**：`wayland[:fullscreen]`
+
+ビルドにはターゲット用の `wayland-client` のヘッダ・ライブラリと pkg-config メタデータ、
+ビルドホストで動く `wayland-scanner`、`wayland-protocols` の xdg-shell XML が必要です。
+`WAYLAND=auto`（既定）はこれらがそろい、ターゲット用コンパイラでリンクできる場合だけ有効にします。
+`WAYLAND=1` は不足があればエラーにし、`WAYLAND=0` は依存を加えません。
+`PKG_CONFIG`、`WAYLAND_SCANNER`、`WAYLAND_PROTOCOLS_DIR`、`XDG_SHELL_XML` で検出先を指定できます。
+クロスビルドでは `PKG_CONFIG_LIBDIR` と、sysroot を使う場合は `PKG_CONFIG_SYSROOT_DIR` をターゲットに合わせます。
+生成するプロトコルの C とヘッダはビルド出力の `obj/` にだけ置きます。
+
+```sh
+# Debian の armhf 用メタデータを使う例。既存の armhf スタックと同じコンパイラで作る
+PKG_CONFIG_LIBDIR=/usr/lib/arm-linux-gnueabihf/pkgconfig:/usr/share/pkgconfig \
+    make -C targets/linuxdev RUNNER_ARCH=armhf WAYLAND=1 print-config runtime
+
+# コンポジタのセッション内で、生成した runtime ディレクトリから起動
+./micromidp-linuxdev --display wayland --keymap keymaps/kyf31.keymap \
+    --data /data/micromidp --cache /tmp/micromidp --on-exit quit app.jar
+```
+
+接続にはセッションの `XDG_RUNTIME_DIR` と `WAYLAND_DISPLAY` を使います。
+既定は app_id が `micromidp`、タイトルが `microMIDP` の通常の xdg_toplevel です。
+phoc がステータスバーを除いた領域へ配置する想定です。`--display wayland:fullscreen` は全画面表示を要求します。
+configure の論理サイズと、そのウィンドウが乗る `wl_output` の整数スケールから物理バッファを作ります。
+例えば出力スケール 2 の 240x427 論理画面は最大 480x854 画素で、通常のウィンドウではバーの領域を除きます。
+MIDP の `--screen` と `--scale` は fbdev と同じ変換処理を使います。
+SHM バッファは 2 枚で、解放通知とフレーム通知を待つ間も VM は進み、最新の画面を保持します。
+
+キーコードは evdev と同じ番号なので、同じキー対応ファイルを使います（`device` と `lid` の行は使いません）。
+フォーカスを失うと押下中のキーを解放し、戻るまで入力とリピートを止めます。
+Wayland ではコンポジタの repeat_info に従い、対応する物理キーのリピートを生成します（rate が 0 なら無効）。
+`/dev/input` は開きません。`--grab` と evdev 系の `--input` はエラーになります。
+追加の `--input cmd:...` はランチャー制御用に使えます。閉じる操作と接続切断では VM の終了処理を行います。
+`display off` は描画を止め、消灯要求はウィンドウを黒くするだけで、出力の電源管理と開閉の判断はシェルに任せます。
+
+デスクトップエントリの例は [micromidp.desktop](../targets/linuxdev/examples/micromidp.desktop) です。
+配置先に合わせて `/opt/micromidp` と `/home/user` を書き換え、シェルが読む applications ディレクトリに置きます。
+端末のファイル名にシェル展開は使えません。
+起動時に接続できなければ、セッションの環境変数とソケットへのアクセス権を確認します。
+ビルド時に無効だった場合は、その旨を通知して終了します。
+phoc 上での起動・描画・キー・実機動作は未確認です。[対応状況](STATUS.md) の fbdev の確認とは区別してください。
+IME と text-input-v3 は未実装です。追加時のフォーカス・文字入力の接続箇所は `ldev_wayland.c` の `keyboard_focus()` にあります。
 
 ## 音声
 
@@ -292,7 +339,7 @@ CPU のサスペンド、バックライトの制御、`/sys/power/state` への
 | `targets/linuxdev/src/ldev_policy.c` | 終話キーと開閉のポリシー |
 | `targets/linuxdev/src/ldev_surface.c` | 画素変換、拡大、PPM 出力 |
 | `targets/linuxdev/src/ldev_display.c` | 画面の唯一の書き込み元（消灯中の保持、描き直し） |
-| `targets/linuxdev/src/ldev_fbdev.c` / `ldev_sim.c` | fbdev と仮想パネル |
+| `targets/linuxdev/src/ldev_fbdev.c` / `ldev_sim.c` / `ldev_wayland.c` | fbdev、仮想パネル、Wayland とキーボード |
 | `targets/linuxdev/src/ldev_input.c` | 入力元をまたいだキー状態の管理 |
 | `targets/linuxdev/src/ldev_evdev.c` / `ldev_cmd.c` | evdev と行コマンド |
 | `targets/linuxdev/src/ldev_audio.c` | 音声の出力スレッド、ALSA、WAV |

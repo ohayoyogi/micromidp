@@ -1,4 +1,4 @@
-## micromidp-linuxdev: microMIDP on a Linux framebuffer and evdev, or a simulated panel.
+## micromidp-linuxdev: microMIDP on fbdev/evdev, Wayland, or a simulated panel.
 ## Build the stack first with scripts/build-phoneme-linux.sh. See docs/LINUX-DEVICE.md.
 ##
 ##   make            the frontend, for the stack's ABI (armhf on ARM hosts, i386 on x86)
@@ -33,6 +33,34 @@ MIDP_OUT := $(MIDP_OUTPUT_DIR)
 CLDC_DIST := $(CLDC_DIST_DIR)
 
 CC := $(PREFIX)gcc
+# WAYLAND=auto enables the backend only when the *target* client library links and
+# host scanner/protocol XML are available. WAYLAND=1 makes missing dependencies fatal;
+# WAYLAND=0 keeps a frontend with no Wayland dependency. The link probe prevents host
+# pkg-config metadata from silently enabling a cross build against the wrong ABI.
+WAYLAND ?= auto
+PKG_CONFIG ?= $(if $(shell command -v $(PREFIX)pkg-config 2>/dev/null),$(PREFIX)pkg-config,pkg-config)
+WAYLAND_SCANNER ?= wayland-scanner
+WAYLAND_PROTOCOLS_DIR ?= $(shell $(PKG_CONFIG) --variable=pkgdatadir wayland-protocols 2>/dev/null)
+XDG_SHELL_XML ?= $(WAYLAND_PROTOCOLS_DIR)/stable/xdg-shell/xdg-shell.xml
+ifeq ($(filter auto 0 1,$(WAYLAND)),)
+  $(error WAYLAND must be auto, 0 or 1)
+endif
+WAYLAND_ENABLED := 0
+ifneq ($(WAYLAND),0)
+  WAYLAND_CFLAGS := $(shell $(PKG_CONFIG) --cflags wayland-client 2>/dev/null)
+  WAYLAND_LIBS := $(shell $(PKG_CONFIG) --libs wayland-client 2>/dev/null)
+  WAYLAND_AVAILABLE := $(shell $(PKG_CONFIG) --exists wayland-client 2>/dev/null && \
+      command -v $(WAYLAND_SCANNER) >/dev/null 2>&1 && test -f '$(XDG_SHELL_XML)' && \
+      printf '%s\n' '#include <wayland-client.h>' \
+      'int main(void) { return wl_display_connect(0) == 0; }' | \
+      $(CC) $(CPPFLAGS) $(CFLAGS) $(RUNNER_CFLAGS) $(WAYLAND_CFLAGS) $(LDFLAGS) \
+      -x c - -o /dev/null $(WAYLAND_LIBS) >/dev/null 2>&1 && echo 1)
+  ifeq ($(WAYLAND_AVAILABLE),1)
+    WAYLAND_ENABLED := 1
+  else ifeq ($(WAYLAND),1)
+    $(error WAYLAND=1 needs target wayland-client pkg-config metadata/libraries, host wayland-scanner and xdg-shell.xml; set PKG_CONFIG_LIBDIR/PKG_CONFIG_SYSROOT_DIR when cross compiling)
+  endif
+endif
 override CFLAGS += -std=gnu99 -Wall -Wno-unused-function -Wno-format-truncation $(RUNNER_CFLAGS)
 override LDFLAGS += $(RUNNER_CFLAGS)
 # The synthesiser's rate, fixed at build time (audio_synth.c). 48000 is what ALSA hardware
@@ -56,8 +84,13 @@ override CPPFLAGS += -Isrc -I$(ROOT)/targets/common/include \
 CORE_SRCS := ldev_keys.c ldev_keymap.c ldev_input.c ldev_policy.c ldev_surface.c \
     ldev_cmd.c ldev_evdev.c ldev_log.c ldev_audio.c
 SRCS := $(CORE_SRCS) ldev_display.c ldev_fbdev.c ldev_sim.c main.c
+ifeq ($(WAYLAND_ENABLED),1)
+  SRCS += ldev_wayland.c
+  override CPPFLAGS += -DLDEV_WAYLAND $(WAYLAND_CFLAGS) -I$(OBJ_DIR)
+  WAYLAND_OBJS := $(OBJ_DIR)/xdg-shell-protocol.o
+endif
 OBJS := $(addprefix $(OBJ_DIR)/,$(SRCS:.c=.o)) $(OBJ_DIR)/common/vkvm_ams.o \
-    $(OBJ_DIR)/common/audio_synth.o
+    $(OBJ_DIR)/common/audio_synth.o $(WAYLAND_OBJS)
 HEADERS := $(wildcard src/*.h $(ROOT)/targets/common/include/*.h $(JAVACALL)/*.h)
 FLAGS_STAMP := $(OBJ_DIR)/.flags
 
@@ -65,13 +98,16 @@ STACK_LIBS := $(MIDP_OUT)/bin/$(RUNNER_CPU)/libjvm.a $(JC_OUT)/lib/libjavacall.a
     $(addprefix $(PCSL_OUT)/lib/libpcsl_,file.a memory.a network.a print.a string.a escfilenames.a)
 # -ldl: libasound.so.2 is dlopen()ed by ldev_audio.c, never linked.
 LIBS := -Wl,--start-group $(STACK_LIBS) -Wl,--end-group -lpthread -ldl -lm
+ifeq ($(WAYLAND_ENABLED),1)
+  LIBS += $(WAYLAND_LIBS)
+endif
 
 all: $(TARGET)
 	ln -sfnT $(TARGET) micromidp-linuxdev
 
 $(FLAGS_STAMP): FORCE
 	@mkdir -p $(OBJ_DIR)
-	@printf '%s\n' '$(CC)' '$(CFLAGS)' '$(CPPFLAGS)' '$(LDFLAGS)' > $@.tmp
+	@printf '%s\n' '$(CC)' '$(CFLAGS)' '$(CPPFLAGS)' '$(LDFLAGS)' '$(LIBS)' > $@.tmp
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 
 $(OBJ_DIR)/%.o: src/%.c $(FLAGS_STAMP) $(HEADERS)
@@ -80,6 +116,18 @@ $(OBJ_DIR)/%.o: src/%.c $(FLAGS_STAMP) $(HEADERS)
 
 $(OBJ_DIR)/common/%.o: $(ROOT)/targets/common/%.c $(FLAGS_STAMP) $(HEADERS)
 	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ $<
+
+$(OBJ_DIR)/xdg-shell-client-protocol.h: $(XDG_SHELL_XML)
+	@mkdir -p $(dir $@)
+	$(WAYLAND_SCANNER) client-header $< $@
+
+$(OBJ_DIR)/xdg-shell-protocol.c: $(XDG_SHELL_XML)
+	@mkdir -p $(dir $@)
+	$(WAYLAND_SCANNER) private-code $< $@
+
+$(OBJ_DIR)/ldev_wayland.o: $(OBJ_DIR)/xdg-shell-client-protocol.h
+$(OBJ_DIR)/xdg-shell-protocol.o: $(OBJ_DIR)/xdg-shell-protocol.c $(FLAGS_STAMP)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ $<
 
 $(TARGET): $(OBJS) $(STACK_LIBS)
@@ -103,7 +151,8 @@ runtime: all
 # with the stack's compiler so the target's struct input_event layout is the one decoded
 # (32-bit time on armhf/i386). The second run needs the host to execute that ABI, which
 # the stack build already requires.
-TEST_SRCS := test/test_unit.c $(addprefix src/,$(CORE_SRCS))
+TEST_SRCS := test/test_unit.c $(addprefix src/,$(CORE_SRCS)) \
+    src/ldev_display.c src/ldev_sim.c src/ldev_fbdev.c
 TEST_FLAGS := -std=gnu99 -Wall -Wextra -Wno-unused-parameter -Wno-format-truncation \
     -Isrc -I$(ROOT)/javacall/interface/midp -I$(ROOT)/targets/common/include
 TEST_LIBS := -lpthread -ldl
@@ -126,6 +175,8 @@ clean:
 	@if [ "$$(readlink micromidp-linuxdev)" = "$(TARGET)" ]; then rm -f micromidp-linuxdev; fi
 
 print-config:
-	@printf '%s\n' 'PREFIX=$(PREFIX)' 'OUT=$(OUT)' 'LINUX_OUT=$(LINUX_OUT)' 'CFLAGS=$(CFLAGS)'
+	@printf '%s\n' 'PREFIX=$(PREFIX)' 'OUT=$(OUT)' 'LINUX_OUT=$(LINUX_OUT)' 'CFLAGS=$(CFLAGS)' \
+	    'WAYLAND=$(WAYLAND)' 'WAYLAND_ENABLED=$(WAYLAND_ENABLED)' 'PKG_CONFIG=$(PKG_CONFIG)' \
+	    'XDG_SHELL_XML=$(XDG_SHELL_XML)'
 
 .PHONY: all runtime test smoke clean print-config FORCE
