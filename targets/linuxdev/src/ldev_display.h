@@ -53,12 +53,12 @@ struct ldev_display {
  * @return NULL with the reason in err when the device cannot be opened or has a layout
  *         this frontend does not write
  */
-ldev_display *ldev_display_open(const char *spec, char *err, size_t errlen);
+ldev_display *ldev_display_open(const char *spec, const char *app_id, char *err, size_t errlen);
 
 ldev_display *ldev_fbdev_open(const char *args, char *err, size_t errlen);
 ldev_display *ldev_sim_open(const char *args, char *err, size_t errlen);
 #ifdef LDEV_WAYLAND
-ldev_display *ldev_wayland_open(const char *args, char *err, size_t errlen);
+ldev_display *ldev_wayland_open(const char *args, const char *app_id, char *err, size_t errlen);
 #endif
 
 /*

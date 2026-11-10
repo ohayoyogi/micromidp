@@ -113,9 +113,12 @@ static struct {
     char keymap[MAX_PATH_LEN];
     char log[MAX_PATH_LEN];
     char display[MAX_PATH_LEN];
+    char app_id[128];
     char audio[MAX_PATH_LEN];
     char jar[MAX_PATH_LEN];
     char suite[24];
+    char remove_suite[24];
+    int midlet_ordinal;
     const char *inputs[MAX_EVDEV + MAX_CMD];
     int  ninputs;
     int  screen_w, screen_h;
@@ -147,15 +150,19 @@ static int       manager_mode;
 static char      suite_id[24];
 static char      content_key[128];
 static char      content_url[MAX_PATH_LEN + 16];
+static char      content_path[MAX_PATH_LEN];
 static char      index_path[MAX_PATH_LEN];
 static char      props_path[MAX_PATH_LEN];
 static char      manager_jad[MAX_PATH_LEN];
+static char      selected_midlet_class[256];
 static long long state_since;
 static unsigned long frames_at_start;
 static char      pending_launch[32];    /* "manager" or a suite id, run once idle */
 static int       quit_requested;
 static int       exit_status = EXIT_OK;
 static int       input_enabled = 1;
+
+static int parse_positive_decimal(const char *text, long *value);
 
 /*
  * Frozen: no time slices at all, so no Java thread runs -- the MIDlet's game loop, its
@@ -282,8 +289,9 @@ static void session_failed(void) {
 /* ------------------------------------------------------------------ suite index */
 
 /*
- * jar name -> suite ID, so a jar installed once is run again rather than reinstalled
- * (which would drop its RMS). Same file format as the libretro core's.
+ * JAR basename -> suite ID hint. Every hit is checked against the suite store and exact
+ * installed JAR bytes before it can reuse an ID; mismatches preserve the installed suite.
+ * Same file format as the libretro core's.
  */
 static int index_lookup(const char *key, char *id, size_t idlen) {
     FILE *f = fopen(index_path, "r");
@@ -303,6 +311,64 @@ static int index_lookup(const char *key, char *id, size_t idlen) {
     }
     fclose(f);
     return 0;
+}
+
+/* A filename is only a lookup hint; verify its stable ID and exact JAR contents. */
+static int index_matches_source(const char *id_text, const char *source_path) {
+    char *end;
+    long value;
+    SuiteIdType *ids = NULL;
+    int n = 0, i, found = 0, result = -2;
+    pcsl_string jar_path = PCSL_STRING_NULL;
+    char installed_path[MAX_PATH_LEN];
+    jsize path_len = 0;
+
+    if (id_text[0] == 0) return -2;
+    for (i = 0; id_text[i] != 0; i++) if (id_text[i] < '0' || id_text[i] > '9') return -2;
+    value = strtol(id_text, &end, 10);
+    if (id_text[0] == 0 || *end != 0 || value < 0 || value > 2147483647L) return -2;
+    if (!vkvm_ams_load_properties(props_path, cfg.pool_kb)) return -2;
+    midpSetAppDir(cfg.data);
+    midpSetConfigDir(cfg.lib);
+    if (midpInitialize() != 0) return -2;
+    if (midp_get_suite_ids(&ids, &n) != ALL_OK) goto done;
+    for (i = 0; i < n; i++) if (ids[i] == (SuiteIdType)value) { found = 1; break; }
+    midp_free_suite_ids(ids, n);
+    ids = NULL;
+    if (!found) { result = -1; goto done; }
+    if (midp_suite_get_class_path((SuiteIdType)value, INTERNAL_STORAGE_ID, 1,
+                                  &jar_path) != ALL_OK) goto done;
+    if (pcsl_string_convert_to_utf8(&jar_path, (jbyte *)installed_path,
+                                    sizeof(installed_path), &path_len) != PCSL_STRING_OK ||
+        path_len <= 0 || (size_t)path_len >= sizeof(installed_path)) goto done;
+    installed_path[path_len] = '\0';
+    {
+        FILE *source = fopen(source_path, "rb");
+        FILE *installed = fopen(installed_path, "rb");
+        unsigned char source_buf[8192], installed_buf[8192];
+        if (source != NULL && installed != NULL) {
+            result = 1;
+            for (;;) {
+                size_t source_len = fread(source_buf, 1, sizeof(source_buf), source);
+                size_t installed_len = fread(installed_buf, 1, sizeof(installed_buf), installed);
+                if (source_len != installed_len || memcmp(source_buf, installed_buf, source_len) != 0) {
+                    result = 0;
+                    break;
+                }
+                if (source_len == 0) {
+                    if (ferror(source) || ferror(installed)) result = -2;
+                    break;
+                }
+            }
+        }
+        if (source != NULL) fclose(source);
+        if (installed != NULL) fclose(installed);
+    }
+done:
+    if (ids != NULL) midp_free_suite_ids(ids, n);
+    pcsl_string_free(&jar_path);
+    midpFinalize();
+    return result;
 }
 
 static void index_write(const char *key, const char *id) {
@@ -434,12 +500,45 @@ static void start_install(void) {
     }
 }
 
+static int suite_midlet_info(SuiteIdType id, int ordinal, char *label, size_t label_cap, char *class_name, size_t class_cap);
+
 static void start_midlet(void) {
     char *argv[VKVM_AMS_MAX_ARGV];
     int argc;
 
     if (manager_mode) {
         argc = vkvm_ams_argv_manager(argv, cfg.heap_kb, manager_jad[0] ? manager_jad : NULL);
+    } else if (cfg.midlet_ordinal > 0) {
+        char label[256], *end;
+        long id = strtol(suite_id, &end, 10);
+        if (suite_id[0] == 0 || *end != 0 || id < 0 || id > 2147483647L ||
+            !vkvm_ams_load_properties(props_path, cfg.pool_kb)) {
+            ldev_notify("error invalid suite or property database");
+            session_failed();
+            return;
+        }
+        midpSetAppDir(cfg.data);
+        midpSetConfigDir(cfg.lib);
+        if (midpInitialize() != 0) {
+            ldev_notify("error suite %s MIDlet %d is unavailable", suite_id, cfg.midlet_ordinal);
+            session_failed();
+            return;
+        }
+        {
+            int found = suite_midlet_info((SuiteIdType)id, cfg.midlet_ordinal, label, sizeof(label),
+                                          selected_midlet_class, sizeof(selected_midlet_class));
+            midpFinalize();
+            if (found != 1) {
+                ldev_notify("error suite %s MIDlet %d is unavailable", suite_id, cfg.midlet_ordinal);
+                session_failed();
+                return;
+            }
+        }
+        argv[0] = "runMidlet";
+        argv[1] = vkvm_ams_heap_arg(cfg.heap_kb);
+        argv[2] = suite_id;
+        argv[3] = selected_midlet_class;
+        argc = 4;
     } else {
         argc = vkvm_ams_argv_suite(argv, cfg.heap_kb, suite_id);
     }
@@ -917,6 +1016,8 @@ static void usage(FILE *f) {
         "  --suite ID          run an installed suite instead\n"
         "  --list-suites       print the installed suites and exit\n"
         "  --install-only      install app.jar, print its suite ID and exit\n"
+        "  --midlet ORDINAL    with --suite, run that MIDlet instead of the first\n"
+        "  --remove-suite ID   uninstall a suite and its saved data by stable ID\n"
         "\n"
         "  --lib DIR           MIDP runtime data: jwc_properties.ini, skin, manager.jad\n"
         "  --appdb DIR         manager resources (default: lib/../appdb)\n"
@@ -927,6 +1028,7 @@ static void usage(FILE *f) {
         "  --display SPEC      fbdev[:PATH][,update=none|pan][,blank=0|1]   (default fbdev)\n"
         "                      sim[:WxH][,format=rgb565|xrgb8888|argb8888|abgr8888|rgb888][,stride=N]\n"
         "                      wayland[:fullscreen] (optional at build time; includes keyboard)\n"
+        "  --app-id ID          Wayland toplevel app ID (default micromidp)\n"
         "  --screen WxH        the screen size MIDlets see (default 240x320)\n"
         "  --scale MODE        integer | fit | none (default integer)\n"
         "  --audio SPEC        alsa[,channels=1|2][,buffer_ms=N][:DEVICE] | wav:FILE | none\n"
@@ -948,7 +1050,7 @@ static void usage(FILE *f) {
 static int parse_args(int argc, char **argv) {
     enum { O_LIB = 256, O_APPDB, O_DATA, O_CACHE, O_FONT, O_DISPLAY, O_SCREEN, O_SCALE,
            O_INPUT, O_KEYMAP, O_LOGRAW, O_END, O_LID, O_ONEXIT, O_HEAP, O_POOL, O_LOG,
-           O_SUITE, O_AUDIO, O_LIST, O_INSTALL_ONLY, O_GRAB, O_HELP };
+           O_SUITE, O_AUDIO, O_LIST, O_INSTALL_ONLY, O_REMOVE, O_MIDLET, O_GRAB, O_HELP, O_APP_ID };
     static const struct option opts[] = {
         { "lib", 1, 0, O_LIB },         { "appdb", 1, 0, O_APPDB },
         { "data", 1, 0, O_DATA },       { "cache", 1, 0, O_CACHE },
@@ -961,6 +1063,8 @@ static int parse_args(int argc, char **argv) {
         { "log", 1, 0, O_LOG },         { "suite", 1, 0, O_SUITE },
         { "audio", 1, 0, O_AUDIO },     { "grab", 0, 0, O_GRAB },
         { "list-suites", 0, 0, O_LIST }, { "install-only", 0, 0, O_INSTALL_ONLY },
+        { "remove-suite", 1, 0, O_REMOVE }, { "midlet", 1, 0, O_MIDLET },
+        { "app-id", 1, 0, O_APP_ID },
         { "help", 0, 0, O_HELP },       { 0, 0, 0, 0 }
     };
     int c;
@@ -969,6 +1073,7 @@ static int parse_args(int argc, char **argv) {
     snprintf(cfg.data, sizeof(cfg.data), "data");
     snprintf(cfg.cache, sizeof(cfg.cache), "cache");
     snprintf(cfg.display, sizeof(cfg.display), "fbdev");
+    snprintf(cfg.app_id, sizeof(cfg.app_id), "micromidp");
     snprintf(cfg.audio, sizeof(cfg.audio), "alsa:default");
     cfg.screen_w = 240;
     cfg.screen_h = 320;
@@ -988,9 +1093,30 @@ static int parse_args(int argc, char **argv) {
         case O_AUDIO:   COPY(audio);   break;
         case O_LIST:    cfg.list_suites = 1;  break;
         case O_INSTALL_ONLY: cfg.install_only = 1; break;
+        case O_REMOVE: {
+            long value;
+            if (parse_positive_decimal(optarg, &value) != 0) { fprintf(stderr, "--remove-suite expects a positive decimal suite ID\n"); return -1; }
+            snprintf(cfg.remove_suite, sizeof(cfg.remove_suite), "%ld", value);
+            break;
+        }
+        case O_MIDLET: {
+            long value;
+            if (parse_positive_decimal(optarg, &value) != 0 || value > 50) { fprintf(stderr, "--midlet expects an ordinal from 1 to 50\n"); return -1; }
+            cfg.midlet_ordinal = (int) value;
+            break;
+        }
         case O_KEYMAP:  COPY(keymap);  break;
         case O_LOG:     COPY(log);     break;
-        case O_SUITE:   COPY(suite);   break;
+        case O_SUITE: {
+            long value;
+            if (parse_positive_decimal(optarg, &value) != 0) { fprintf(stderr, "--suite expects a positive decimal suite ID\n"); return -1; }
+            snprintf(cfg.suite, sizeof(cfg.suite), "%ld", value);
+            break;
+        }
+        case O_APP_ID:
+            if (strlen(optarg) == 0 || strlen(optarg) >= sizeof(cfg.app_id)) { fprintf(stderr, "--app-id is empty or too long\n"); return -1; }
+            COPY(app_id);
+            break;
         case O_SCREEN:
             if (sscanf(optarg, "%dx%d", &cfg.screen_w, &cfg.screen_h) != 2 ||
                 cfg.screen_w < 16 || cfg.screen_h < 16 ||
@@ -1077,6 +1203,20 @@ static int parse_args(int argc, char **argv) {
     }
     if (cfg.jar[0] != '\0' && cfg.suite[0] != '\0') {
         fprintf(stderr, "give a jar or --suite, not both\n");
+        return -1;
+    }
+    if (cfg.midlet_ordinal > 0 && cfg.suite[0] == 0) {
+        fprintf(stderr, "--midlet requires --suite ID\n");
+        return -1;
+    }
+    if (cfg.remove_suite[0] != 0 &&
+        (cfg.list_suites || cfg.install_only || cfg.jar[0] != 0 || cfg.suite[0] != 0 ||
+         cfg.midlet_ordinal > 0)) {
+        fprintf(stderr, "--remove-suite is a standalone action\n");
+        return -1;
+    }
+    if (cfg.list_suites && (cfg.install_only || cfg.jar[0] != 0 || cfg.suite[0] != 0)) {
+        fprintf(stderr, "--list-suites is a standalone action\n");
         return -1;
     }
     if (strcmp(cfg.display, "wayland") == 0 || strncmp(cfg.display, "wayland:", 8) == 0) {
@@ -1194,6 +1334,11 @@ static void plan_start(void) {
         char abs[PATH_MAX];
         char *dot;
 
+        if (strlen(base ? base + 1 : cfg.jar) >= sizeof(content_key)) {
+            ldev_notify("error JAR filename is too long");
+            session_failed();
+            return;
+        }
         snprintf(content_key, sizeof(content_key), "%s", base ? base + 1 : cfg.jar);
         dot = strrchr(content_key, '.');
         if (dot != NULL) {
@@ -1204,18 +1349,37 @@ static void plan_start(void) {
             session_failed();
             return;
         }
+        if (strlen(abs) >= sizeof(content_path)) {
+            ldev_notify("error JAR path is too long");
+            session_failed();
+            return;
+        }
+        snprintf(content_path, sizeof(content_path), "%s", abs);
         /* Four slashes: see vkvm_ams_argv_install. */
         snprintf(content_url, sizeof(content_url), "file:///%s", abs);
     }
     manager_mode = 0;
     if (index_lookup(content_key, suite_id, sizeof(suite_id))) {
-        ldev_log("%s is suite %s already\n", content_key, suite_id);
-        if (cfg.install_only) {
-            ldev_notify("installed suite %s", suite_id);
-            set_state(S_QUIT);
-            return;
+        int same = index_matches_source(suite_id, content_path);
+        if (same == 1) {
+            ldev_log("%s is suite %s already (JAR contents match)\n", content_key, suite_id);
+            if (cfg.install_only) {
+                ldev_notify("installed suite %s", suite_id);
+                set_state(S_QUIT);
+                return;
+            }
+            start_midlet();
+        } else if (same == 0) {
+            ldev_notify("error a different JAR with filename %s is already installed; rename the new JAR to keep its data safe", content_key);
+            session_failed();
+        } else if (same == -1) {
+            /* The legacy filename hint points to a removed suite; forget it and install. */
+            index_write(content_key, NULL);
+            start_install();
+        } else {
+            ldev_notify("error the existing suite could not be checked; leaving it unchanged");
+            session_failed();
         }
-        start_midlet();
     } else {
         start_install();
     }
@@ -1250,6 +1414,67 @@ static void prop_utf8(MidpProperties *props, const pcsl_string *key, char *out, 
             out[i] = ' ';
         }
     }
+}
+
+static int suite_midlet_info(SuiteIdType id, int ordinal, char *label, size_t label_cap,
+                             char *class_name, size_t class_cap) {
+    MidpProperties props = midp_get_suite_properties(id);
+    pcsl_string key = PCSL_STRING_NULL;
+    char key_text[32], value[512], *first, *last;
+    const pcsl_string *property;
+    int result = -1;
+    if (OUT_OF_MEM_PROPERTY_STATUS(props) || CORRUPTED_PROPERTY_STATUS(props) ||
+        READ_ERROR_PROPERTY_STATUS(props)) { midp_free_properties(&props); return -1; }
+    snprintf(key_text, sizeof(key_text), "MIDlet-%d", ordinal);
+    if (pcsl_string_convert_from_utf8((const jbyte *)key_text, (jsize)strlen(key_text), &key) != PCSL_STRING_OK) { midp_free_properties(&props); return -1; }
+    property = midp_find_property(&props, &key);
+    if (property == NULL || pcsl_string_length(property) <= 0) { result = 0; goto done; }
+    {
+        jsize len = 0;
+        if (pcsl_string_convert_to_utf8(property, (jbyte *)value, sizeof(value), &len) != PCSL_STRING_OK ||
+            len <= 0 || (size_t)len >= sizeof(value)) goto done;
+        value[len] = 0;
+    }
+    first = strchr(value, ',');
+    last = strrchr(value, ',');
+    if (first == NULL || last == NULL || first == last || last[1] == 0) goto done;
+    *first = 0;
+    if (strlen(value) >= label_cap) goto done;
+    snprintf(label, label_cap, "%s", value);
+    while (*label == ' ') memmove(label, label + 1, strlen(label));
+    if (strlen(last + 1) >= class_cap) goto done;
+    snprintf(class_name, class_cap, "%s", last + 1);
+    while (*class_name == ' ') memmove(class_name, class_name + 1, strlen(class_name));
+    while (strlen(class_name) > 0 &&
+           (class_name[strlen(class_name) - 1] == ' ' || class_name[strlen(class_name) - 1] == '\t' ||
+            class_name[strlen(class_name) - 1] == '\r' || class_name[strlen(class_name) - 1] == '\n'))
+        class_name[strlen(class_name) - 1] = 0;
+    {
+        char *field;
+        for (field = label; *field != 0; field++)
+            if (*field == '\t' || *field == '\n' || *field == '\r') *field = ' ';
+        for (field = class_name; *field != 0; field++)
+            if (*field == '\t' || *field == '\n' || *field == '\r') *field = ' ';
+    }
+    if (label[0] == 0) snprintf(label, label_cap, "%s", class_name);
+    result = class_name[0] != 0 ? 1 : -1;
+done:
+    pcsl_string_free(&key);
+    midp_free_properties(&props);
+    return result;
+}
+
+static int parse_positive_decimal(const char *text, long *value) {
+    const unsigned char *p = (const unsigned char *) text;
+    long n = 0;
+    if (text == NULL || *text == 0) return -1;
+    for (; *p != 0; p++) {
+        if (*p < '0' || *p > '9' || n > (2147483647L - (*p - '0')) / 10) return -1;
+        n = n * 10 + (*p - '0');
+    }
+    if (n == 0) return -1;
+    *value = n;
+    return 0;
 }
 
 /*
@@ -1291,13 +1516,45 @@ static int list_suites(void) {
             READ_ERROR_PROPERTY_STATUS(props)) {
             ldev_notify("error suite %d: properties unreadable", (int) ids[i]);
             midp_free_properties(&props);
-            continue;
+            midp_free_suite_ids(ids, n);
+            midpFinalize();
+            return EXIT_SESSION;
         }
         prop_utf8(&props, &PROP_NAME, name, sizeof(name));
         prop_utf8(&props, &PROP_VENDOR, vendor, sizeof(vendor));
         prop_utf8(&props, &PROP_VERSION, version, sizeof(version));
         ldev_notify("suite %d\t%s\t%s\t%s", (int) ids[i], name, vendor, version);
         midp_free_properties(&props);
+        {
+            int ordinal, count = 0;
+            for (ordinal = 1; ordinal <= 51; ordinal++) {
+                char label[256], class_name[256];
+                int got = suite_midlet_info(ids[i], ordinal, label, sizeof(label),
+                                            class_name, sizeof(class_name));
+                if (got < 0) {
+                    ldev_notify("error suite %d: MIDlet properties unreadable", (int) ids[i]);
+                    midp_free_suite_ids(ids, n);
+                    midpFinalize();
+                    return EXIT_SESSION;
+                }
+                if (got == 0) break;
+                if (ordinal == 51) {
+                    ldev_notify("error suite %d: more than 50 MIDlets", (int) ids[i]);
+                    midp_free_suite_ids(ids, n);
+                    midpFinalize();
+                    return EXIT_SESSION;
+                }
+                ldev_notify("midlet %d\t%d\t%s\t%s", (int) ids[i], ordinal, label, class_name);
+                count++;
+            }
+            if (count == 0) {
+                ldev_notify("error suite %d: invalid MIDlet list", (int) ids[i]);
+                midp_free_suite_ids(ids, n);
+                midpFinalize();
+                return EXIT_SESSION;
+            }
+            ldev_notify("midlets %d %d", (int) ids[i], count);
+        }
         listed++;
     }
     midp_free_suite_ids(ids, n);
@@ -1306,6 +1563,73 @@ static int list_suites(void) {
     return EXIT_OK;
 }
 
+/* Remove one installed suite through MIDP so RMS, icons, and suite metadata follow the store API. */
+static int remove_suite_by_id(const char *text) {
+    char *end;
+    long value;
+    SuiteIdType *ids = NULL;
+    int n = 0, i, found = 0;
+    FILE *in, *out;
+    char line[256], tmp[MAX_PATH_LEN + 8];
+
+    errno = 0;
+    value = strtol(text, &end, 10);
+    if (errno != 0 || text[0] == '\0' || *end != '\0' || value < 0 || value > 2147483647L) {
+        ldev_notify("error invalid suite ID");
+        return EXIT_USAGE;
+    }
+    if (!vkvm_ams_load_properties(props_path, cfg.pool_kb)) {
+        ldev_notify("error cannot load properties from %s", props_path);
+        return EXIT_SESSION;
+    }
+    midpSetAppDir(cfg.data);
+    midpSetConfigDir(cfg.lib);
+    if (midpInitialize() != 0) {
+        ldev_notify("error the suite store could not be opened");
+        return EXIT_SESSION;
+    }
+    if (midp_get_suite_ids(&ids, &n) != ALL_OK) {
+        ldev_notify("error the suite list could not be read");
+        midpFinalize();
+        return EXIT_SESSION;
+    }
+    for (i = 0; i < n; i++) {
+        if (ids[i] == (SuiteIdType)value) { found = 1; break; }
+    }
+    midp_free_suite_ids(ids, n);
+    if (!found) {
+        ldev_notify("error suite %ld not found", value);
+        midpFinalize();
+        return EXIT_SESSION;
+    }
+    if (midp_remove_suite((SuiteIdType)value) != ALL_OK) {
+        ldev_notify("error suite %ld could not be removed", value);
+        midpFinalize();
+        return EXIT_SESSION;
+    }
+    midpFinalize();
+
+    /* Drop filename hints for this ID; the suite store remains the source of truth. */
+    snprintf(tmp, sizeof(tmp), "%s.new", index_path);
+    in = fopen(index_path, "r");
+    if (in != NULL) {
+        out = fopen(tmp, "w");
+        if (out == NULL) { fclose(in); ldev_notify("error suite removed but launch index could not be updated"); return EXIT_SESSION; }
+        while (fgets(line, sizeof(line), in) != NULL) {
+            char got_id[24], key[128];
+            if (sscanf(line, "%23s %127[^\r\n]", got_id, key) == 2 && strtol(got_id, NULL, 10) != value)
+                fprintf(out, "%s %s\n", got_id, key);
+        }
+        fclose(in);
+        if (fclose(out) != 0 || rename(tmp, index_path) != 0) {
+            unlink(tmp);
+            ldev_notify("error suite removed but launch index could not be updated");
+            return EXIT_SESSION;
+        }
+    }
+    ldev_notify("removed suite %ld", value);
+    return EXIT_OK;
+}
 /* A setup failure: on stderr for a person, and as a notification for a launcher. */
 static int setup_failed(const char *msg) {
     fprintf(stderr, "%s\n", msg);
@@ -1337,6 +1661,11 @@ int main(int argc, char **argv) {
     if (setup_storage() != 0) {
         return setup_failed("storage directories unusable");
     }
+    if (cfg.remove_suite[0] != '\0') {
+        int r = remove_suite_by_id(cfg.remove_suite);
+        ldev_notify("bye status=%d", r);
+        return r;
+    }
     if (cfg.list_suites) {
         int r = list_suites();
         ldev_notify("bye status=%d", r);
@@ -1351,7 +1680,7 @@ int main(int argc, char **argv) {
         ldev_log("keymap %s\n", cfg.keymap);
     }
 
-    display = ldev_display_open(cfg.display, err, sizeof(err));
+    display = ldev_display_open(cfg.display, cfg.app_id, err, sizeof(err));
     if (display == NULL) {
         return setup_failed(err);
     }

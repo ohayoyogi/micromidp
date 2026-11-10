@@ -66,14 +66,26 @@ micromidp-linuxdev --lib ... --data /data/micromidp --list-suites
 ```text
 [ldev] hello protocol=1 pid=1234
 [ldev] suite 2	Size	micromidp	1.0.0
+[ldev] midlet 2	1	Size	org.example.SizeMIDlet
+[ldev] midlets 2 1
 [ldev] suite 3	RMS	micromidp	1.0.0
+[ldev] midlet 3	1	RMS	org.example.RmsMIDlet
+[ldev] midlets 3 1
 [ldev] suites 2
 [ldev] bye status=0
 ```
 
 `suite` 行の各欄は、ID、`MIDlet-Name`、`MIDlet-Vendor`、`MIDlet-Version` の順で、タブで区切ります。
-値の中のタブと改行は空白に置き換えます。
-最後の `suites N` 行で、一覧が空の場合と失敗した場合を区別できます。
+続く `midlet` 行は ID、MIDlet の番号、表示名、起動クラスの順です。複数 MIDlet を持つ suite は番号ごとに行を出します。
+各 suite の末尾に `midlets ID N`、一覧の末尾に `suites N` を出します。suite 情報の欠落や破損を検出した場合は終了コード 3 で終わり、成功した部分一覧を返しません。
+
+一覧で得た ID と番号で特定の MIDlet を起動できます。
+
+```sh
+micromidp-linuxdev --lib ... --data /data/micromidp --suite 2 --midlet 1 --on-exit quit
+```
+
+`--remove-suite ID` は MIDP の suite store API で suite と RMS などの保存データを削除します。ファイル名から suite ID を推定して削除しません。
 
 インストールだけを行う場合は `--install-only` を付けます。
 インストーラも MIDlet なので画面を必要とします。

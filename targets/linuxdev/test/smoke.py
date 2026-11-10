@@ -33,6 +33,7 @@ import subprocess
 import sys
 import threading
 import time
+import zipfile
 
 
 class Frontend:
@@ -302,8 +303,52 @@ def main():
     check(fe.finish() == 0, "--install-only installs and exits 0")
     fe = Frontend(runtime, work, "run8", ["--list-suites"], data="data-launcher")
     fe.expect("suite 2\tSize\tmicromidp\t")
+    fe.expect("midlet 2\t1\t")
+    fe.expect("midlets 2 1")
     fe.expect("suites 1")
-    check(fe.finish() == 0, "--list-suites prints the installed suite")
+    check(fe.finish() == 0, "--list-suites prints suites and their MIDlets")
+
+    fe = Frontend(runtime, work, "run8-midlet", ["--input", "cmd:-", "--suite", "2", "--midlet", "1"],
+                  data="data-launcher")
+    fe.expect("midlet started")
+    fe.expect("state running")
+    fe.send("quit")
+    fe.expect("bye status=0")
+    check(fe.finish() == 0, "--suite and --midlet launch the selected MIDlet")
+
+    # A filename index is only a hint. Different JAR bytes with the same basename must not
+    # silently launch or replace the first suite and its RMS data.
+    collision_dir = os.path.join(work, "collision")
+    first_dir = os.path.join(collision_dir, "first")
+    second_dir = os.path.join(collision_dir, "second")
+    os.makedirs(first_dir, exist_ok=True)
+    os.makedirs(second_dir, exist_ok=True)
+    first_jar = os.path.join(first_dir, "duplicate.jar")
+    second_jar = os.path.join(second_dir, "duplicate.jar")
+    shutil.copyfile(jar, first_jar)
+    shutil.copyfile(jar, second_jar)
+    with zipfile.ZipFile(second_jar, "a") as archive:
+        archive.writestr("collision-marker.txt", "different content")
+    fe = Frontend(runtime, work, "run8-collision-first", ["--install-only", first_jar],
+                  data="data-collision")
+    installed = fe.expect("installed suite")
+    collision_id = installed.rsplit(" ", 1)[1]
+    fe.expect("bye status=0")
+    check(fe.finish() == 0, "the first JAR with a basename installs")
+    fe = Frontend(runtime, work, "run8-collision-second", ["--install-only", second_jar],
+                  data="data-collision")
+    fe.expect("error a different JAR with filename duplicate is already installed")
+    fe.expect("bye status=3")
+    check(fe.finish() == 3, "a different same-basename JAR is rejected safely")
+    fe = Frontend(runtime, work, "run8-collision-list", ["--list-suites"], data="data-collision")
+    fe.expect("suite " + collision_id + "\tSize\t")
+    fe.expect("suites 1")
+    check(fe.finish() == 0, "a same-basename conflict leaves the original suite installed")
+    fe = Frontend(runtime, work, "run8-collision-remove", ["--remove-suite", collision_id],
+                  data="data-collision")
+    fe.expect("removed suite " + collision_id)
+    fe.expect("bye status=0")
+    check(fe.finish() == 0, "--remove-suite removes by stable ID")
 
     bad = os.path.join(work, "bad.jar")
     with open(bad, "w") as f:
@@ -379,6 +424,15 @@ def main():
     check(fe.finish() == -signal.SIGSEGV, "a crash notifies and ends by the same signal")
     with open(os.path.join(work, "run12.log")) as f:
         check(" pc=" in f.read(), "the log has the faulting address")
+
+    fe = Frontend(runtime, work, "run13-remove", ["--remove-suite", "2"], data="data-launcher")
+    fe.expect("removed suite 2")
+    fe.expect("bye status=0")
+    check(fe.finish() == 0, "--remove-suite removes the selected test suite")
+    fe = Frontend(runtime, work, "run14-empty", ["--list-suites"], data="data-launcher")
+    fe.expect("suites 0")
+    fe.expect("bye status=0")
+    check(fe.finish() == 0, "suite removal leaves an empty, valid list")
 
     print("smoke: all checks passed")
 
