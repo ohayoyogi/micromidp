@@ -27,7 +27,8 @@ key 9     DIGIT_8
 key 10    DIGIT_9
 key 11    DIGIT_0
 key 55    STAR
-key 253   HASH          # no name in mainline input-event-codes.h
+key 253   HASH          # the stock kernel: no name in input-event-codes.h
+key 523   HASH          # mainline KYF31 DT: KEY_NUMERIC_POUND (libinput drops 253)
 key 103   UP
 key 108   DOWN
 key 105   LEFT
