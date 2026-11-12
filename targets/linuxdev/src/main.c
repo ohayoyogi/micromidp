@@ -164,6 +164,9 @@ static int       input_enabled = 1;
 
 static int parse_positive_decimal(const char *text, long *value);
 
+/* The most MIDlets --list-suites lists and --midlet accepts per suite. */
+#define MAX_MIDLETS 50
+
 /*
  * Frozen: no time slices at all, so no Java thread runs -- the MIDlet's game loop, its
  * timers and its players all stop where they are. This is what a launcher wants while
@@ -290,7 +293,7 @@ static void session_failed(void) {
 
 /*
  * JAR basename -> suite ID hint. Every hit is checked against the suite store and exact
- * installed JAR bytes before it can reuse an ID; mismatches preserve the installed suite.
+ * installed JAR bytes before it can reuse an ID; changed bytes go to the installer.
  * Same file format as the libretro core's.
  */
 static int index_lookup(const char *key, char *id, size_t idlen) {
@@ -1101,7 +1104,7 @@ static int parse_args(int argc, char **argv) {
         }
         case O_MIDLET: {
             long value;
-            if (parse_positive_decimal(optarg, &value) != 0 || value > 50) { fprintf(stderr, "--midlet expects an ordinal from 1 to 50\n"); return -1; }
+            if (parse_positive_decimal(optarg, &value) != 0 || value > MAX_MIDLETS) { fprintf(stderr, "--midlet expects an ordinal from 1 to 50\n"); return -1; }
             cfg.midlet_ordinal = (int) value;
             break;
         }
@@ -1370,8 +1373,12 @@ static void plan_start(void) {
             }
             start_midlet();
         } else if (same == 0) {
-            ldev_notify("error a different JAR with filename %s is already installed; rename the new JAR to keep its data safe", content_key);
-            session_failed();
+            /* New bytes under a known filename: hand them to the installer. The same
+             * MIDlet-Name and -Vendor update that suite in place, keeping its ID and RMS
+             * (CommandLineInstaller answers keepRMS with yes); another suite installs
+             * beside it under a new ID, and the index then points at that one. */
+            ldev_log("%s changed since suite %s was installed; installing it\n", content_key, suite_id);
+            start_install();
         } else if (same == -1) {
             /* The legacy filename hint points to a removed suite; forget it and install. */
             index_write(content_key, NULL);
@@ -1510,51 +1517,41 @@ static int list_suites(void) {
     }
     for (i = 0; i < n; i++) {
         MidpProperties props = midp_get_suite_properties(ids[i]);
-        char name[256], vendor[256], version[64];
+        char name[256], vendor[256], version[64], label[256], class_name[256];
+        int ordinal, count = 0, got = 0;
 
+        /* A broken suite is reported and skipped, so the others stay reachable (and the
+         * broken one can still be removed by its ID). */
         if (OUT_OF_MEM_PROPERTY_STATUS(props) || CORRUPTED_PROPERTY_STATUS(props) ||
             READ_ERROR_PROPERTY_STATUS(props)) {
             ldev_notify("error suite %d: properties unreadable", (int) ids[i]);
             midp_free_properties(&props);
-            midp_free_suite_ids(ids, n);
-            midpFinalize();
-            return EXIT_SESSION;
+            continue;
         }
         prop_utf8(&props, &PROP_NAME, name, sizeof(name));
         prop_utf8(&props, &PROP_VENDOR, vendor, sizeof(vendor));
         prop_utf8(&props, &PROP_VERSION, version, sizeof(version));
-        ldev_notify("suite %d\t%s\t%s\t%s", (int) ids[i], name, vendor, version);
         midp_free_properties(&props);
-        {
-            int ordinal, count = 0;
-            for (ordinal = 1; ordinal <= 51; ordinal++) {
-                char label[256], class_name[256];
-                int got = suite_midlet_info(ids[i], ordinal, label, sizeof(label),
-                                            class_name, sizeof(class_name));
-                if (got < 0) {
-                    ldev_notify("error suite %d: MIDlet properties unreadable", (int) ids[i]);
-                    midp_free_suite_ids(ids, n);
-                    midpFinalize();
-                    return EXIT_SESSION;
-                }
-                if (got == 0) break;
-                if (ordinal == 51) {
-                    ldev_notify("error suite %d: more than 50 MIDlets", (int) ids[i]);
-                    midp_free_suite_ids(ids, n);
-                    midpFinalize();
-                    return EXIT_SESSION;
-                }
-                ldev_notify("midlet %d\t%d\t%s\t%s", (int) ids[i], ordinal, label, class_name);
-                count++;
-            }
-            if (count == 0) {
-                ldev_notify("error suite %d: invalid MIDlet list", (int) ids[i]);
-                midp_free_suite_ids(ids, n);
-                midpFinalize();
-                return EXIT_SESSION;
-            }
-            ldev_notify("midlets %d %d", (int) ids[i], count);
+        /* Check the MIDlet list first: a listed suite always comes with its MIDlets. */
+        for (ordinal = 1; ordinal <= MAX_MIDLETS + 1; ordinal++) {
+            got = suite_midlet_info(ids[i], ordinal, label, sizeof(label),
+                                    class_name, sizeof(class_name));
+            if (got != 1) break;
+            count++;
         }
+        if (got < 0 || count == 0 || count > MAX_MIDLETS) {
+            ldev_notify("error suite %d: %s", (int) ids[i],
+                        got < 0 ? "MIDlet properties unreadable" :
+                        count == 0 ? "invalid MIDlet list" : "more than 50 MIDlets");
+            continue;
+        }
+        ldev_notify("suite %d\t%s\t%s\t%s", (int) ids[i], name, vendor, version);
+        for (ordinal = 1; ordinal <= count; ordinal++) {
+            if (suite_midlet_info(ids[i], ordinal, label, sizeof(label),
+                                  class_name, sizeof(class_name)) == 1)
+                ldev_notify("midlet %d\t%d\t%s\t%s", (int) ids[i], ordinal, label, class_name);
+        }
+        ldev_notify("midlets %d %d", (int) ids[i], count);
         listed++;
     }
     midp_free_suite_ids(ids, n);

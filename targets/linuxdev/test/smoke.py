@@ -317,7 +317,8 @@ def main():
     check(fe.finish() == 0, "--suite and --midlet launch the selected MIDlet")
 
     # A filename index is only a hint. Different JAR bytes with the same basename must not
-    # silently launch or replace the first suite and its RMS data.
+    # silently launch the old suite: they go to the installer, which updates the same
+    # suite (same MIDlet-Name and -Vendor) in place under its ID.
     collision_dir = os.path.join(work, "collision")
     first_dir = os.path.join(collision_dir, "first")
     second_dir = os.path.join(collision_dir, "second")
@@ -337,13 +338,13 @@ def main():
     check(fe.finish() == 0, "the first JAR with a basename installs")
     fe = Frontend(runtime, work, "run8-collision-second", ["--install-only", second_jar],
                   data="data-collision")
-    fe.expect("error a different JAR with filename duplicate is already installed")
-    fe.expect("bye status=3")
-    check(fe.finish() == 3, "a different same-basename JAR is rejected safely")
+    fe.expect("installed suite " + collision_id)
+    fe.expect("bye status=0")
+    check(fe.finish() == 0, "a new JAR of the same suite replaces it under the same ID")
     fe = Frontend(runtime, work, "run8-collision-list", ["--list-suites"], data="data-collision")
     fe.expect("suite " + collision_id + "\tSize\t")
     fe.expect("suites 1")
-    check(fe.finish() == 0, "a same-basename conflict leaves the original suite installed")
+    check(fe.finish() == 0, "the replaced suite is listed once")
     fe = Frontend(runtime, work, "run8-collision-remove", ["--remove-suite", collision_id],
                   data="data-collision")
     fe.expect("removed suite " + collision_id)
