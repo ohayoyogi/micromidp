@@ -56,6 +56,7 @@ typedef struct {
     ldev_tracker *tracker;
     const ldev_keymap *map;
     const int *input_enabled;
+    const char *app_id;
     int source, log_raw, focused;
     int repeat_key, repeat_rate, repeat_delay;
     long long repeat_at;
@@ -344,7 +345,7 @@ static int create_window(wayland *w) {
     w->toplevel = xdg_surface_get_toplevel(w->xdg_surface);
     if (!w->toplevel) return fail(w, "cannot create toplevel");
     xdg_toplevel_add_listener(w->toplevel, &toplevel_listener, w);
-    xdg_toplevel_set_app_id(w->toplevel, "micromidp");
+    xdg_toplevel_set_app_id(w->toplevel, w->app_id ? w->app_id : "micromidp");
     xdg_toplevel_set_title(w->toplevel, "microMIDP");
     if (w->fullscreen) xdg_toplevel_set_fullscreen(w->toplevel, NULL);
     wl_surface_commit(w->surface); /* Initial empty commit requests the first configure. */
@@ -580,7 +581,7 @@ static void wayland_close(ldev_display *d) {
     free(d);
 }
 
-ldev_display *ldev_wayland_open(const char *args, char *err, size_t errlen) {
+ldev_display *ldev_wayland_open(const char *args, const char *app_id, char *err, size_t errlen) {
     ldev_display *d = calloc(1, sizeof(*d));
     wayland *w = calloc(1, sizeof(*w));
     if (strcmp(args, "") != 0 && strcmp(args, "fullscreen") != 0) {
@@ -595,6 +596,7 @@ ldev_display *ldev_wayland_open(const char *args, char *err, size_t errlen) {
     }
     d->priv = w;
     w->d = d;
+    w->app_id = app_id;
     w->width = d->surf.width = 240;
     w->height = d->surf.height = 320;
     w->scale = 1;

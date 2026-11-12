@@ -587,7 +587,7 @@ static int surface_pixel(const ldev_surface *s, int x, int y, int r, int g, int 
 static void test_presenter_resize(void) {
     char err[200];
     uint16_t pixels[] = {0xf800, 0x07e0, 0x001f, 0xffff};
-    ldev_display *d = ldev_display_open("sim:8x10", err, sizeof(err));
+    ldev_display *d = ldev_display_open("sim:8x10", "micromidp", err, sizeof(err));
     ldev_surface next;
     unsigned char *old;
     int commits;
@@ -646,7 +646,7 @@ static void test_presenter_resize(void) {
     free(d->surf.mem);
     d->priv = NULL;
     d->close(d);
-    CHECK(ldev_display_open("wayland", err, sizeof(err)) == NULL);
+    CHECK(ldev_display_open("wayland", "micromidp", err, sizeof(err)) == NULL);
     CHECK(strstr(err, "disabled at build time") != NULL);
 }
 

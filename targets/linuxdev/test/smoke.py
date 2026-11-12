@@ -33,6 +33,7 @@ import subprocess
 import sys
 import threading
 import time
+import zipfile
 
 
 class Frontend:
@@ -144,6 +145,26 @@ def wait_frames(fe, minimum=1, timeout=20):
 def input_event(etype, code, value):
     # The frontend is always a 32-bit build: struct timeval is two 32-bit fields.
     return struct.pack("<iiHHi", 0, 0, etype, code, value)
+
+
+def copy_with_midlet_name(source, destination, name):
+    """Give a copy of a smoke MIDlet a different suite identity."""
+    with zipfile.ZipFile(source, "r") as original, zipfile.ZipFile(destination, "w") as changed:
+        found = False
+        for entry in original.infolist():
+            contents = original.read(entry.filename)
+            if entry.filename.upper() == "META-INF/MANIFEST.MF":
+                lines = contents.splitlines(keepends=True)
+                for i, line in enumerate(lines):
+                    if line.lower().startswith(b"midlet-name:"):
+                        ending = b"\r\n" if line.endswith(b"\r\n") else b"\n" if line.endswith(b"\n") else b""
+                        lines[i] = b"MIDlet-Name: " + name.encode("ascii") + ending
+                        found = True
+                        break
+                contents = b"".join(lines)
+            changed.writestr(entry, contents)
+    if not found:
+        raise AssertionError("the smoke MIDlet manifest has no MIDlet-Name")
 
 
 EV_SYN, EV_KEY = 0, 1
@@ -302,8 +323,95 @@ def main():
     check(fe.finish() == 0, "--install-only installs and exits 0")
     fe = Frontend(runtime, work, "run8", ["--list-suites"], data="data-launcher")
     fe.expect("suite 2\tSize\tmicromidp\t")
+    fe.expect("midlet 2\t1\t")
+    fe.expect("midlets 2 1")
     fe.expect("suites 1")
-    check(fe.finish() == 0, "--list-suites prints the installed suite")
+    check(fe.finish() == 0, "--list-suites prints suites and their MIDlets")
+
+    fe = Frontend(runtime, work, "run8-midlet", ["--input", "cmd:-", "--suite", "2", "--midlet", "1"],
+                  data="data-launcher")
+    fe.expect("midlet started")
+    fe.expect("state running")
+    fe.send("quit")
+    fe.expect("bye status=0")
+    check(fe.finish() == 0, "--suite and --midlet launch the selected MIDlet")
+
+    # A corrupt suite must not hide valid entries or turn a partial list into success
+    # without an explicit diagnostic and the count of the entries that were emitted.
+    data_corrupt = "data-corrupt-suite"
+    broken_jar = os.path.join(work, "broken-suite.jar")
+    copy_with_midlet_name(jar, broken_jar, "BrokenSize")
+    fe = Frontend(runtime, work, "run8-corrupt-valid", ["--install-only", jar], data=data_corrupt)
+    installed = fe.expect("installed suite")
+    valid_id = installed.rsplit(" ", 1)[1]
+    fe.expect("bye status=0")
+    check(fe.finish() == 0, "a valid suite installs before the corruption check")
+    fe = Frontend(runtime, work, "run8-corrupt-broken", ["--install-only", broken_jar], data=data_corrupt)
+    installed = fe.expect("installed suite")
+    broken_id = installed.rsplit(" ", 1)[1]
+    fe.expect("bye status=0")
+    check(fe.finish() == 0 and broken_id != valid_id,
+          "a second suite with a distinct MIDlet name installs under a different ID")
+    property_file = os.path.join(os.path.join(work, data_corrupt), "%08X.ap" % int(broken_id))
+    if not os.path.isfile(property_file):
+        raise AssertionError("could not find suite %s application properties at %s" % (broken_id, property_file))
+    with open(property_file, "wb") as f:
+        f.write(b"\x00")
+    fe = Frontend(runtime, work, "run8-corrupt-list", ["--list-suites"], data=data_corrupt)
+    fe.expect("bye status=0")
+    check(fe.finish() == 0, "listing with a corrupt suite still exits successfully")
+    check(any("error suite " + broken_id + ": invalid MIDlet list" in line for line in fe.seen),
+          "a corrupt suite produces an error diagnostic")
+    check(any("suite " + valid_id + "\tSize\t" in line for line in fe.seen),
+          "the valid suite is emitted alongside the corruption diagnostic")
+    check(any(line.strip() == "[ldev] suites 1" for line in fe.seen),
+          "the suite count reflects only the valid row")
+    check(not any("suite " + broken_id + "\t" in line for line in fe.seen),
+          "a corrupt suite does not produce a partial suite row")
+    fe = Frontend(runtime, work, "run8-corrupt-remove", ["--remove-suite", broken_id], data=data_corrupt)
+    fe.expect("removed suite " + broken_id)
+    fe.expect("bye status=0")
+    check(fe.finish() == 0, "a suite with corrupt properties can still be removed by ID")
+    fe = Frontend(runtime, work, "run8-corrupt-list-after-remove", ["--list-suites"], data=data_corrupt)
+    fe.expect("suite " + valid_id + "\tSize\t")
+    fe.expect("suites 1")
+    fe.expect("bye status=0")
+    check(fe.finish() == 0, "removing the corrupt suite leaves the valid suite listed")
+
+    # A filename index is only a hint. Different JAR bytes with the same basename must not
+    # silently launch the old suite: they go to the installer, which updates the same
+    # suite (same MIDlet-Name and -Vendor) in place under its ID.
+    collision_dir = os.path.join(work, "collision")
+    first_dir = os.path.join(collision_dir, "first")
+    second_dir = os.path.join(collision_dir, "second")
+    os.makedirs(first_dir, exist_ok=True)
+    os.makedirs(second_dir, exist_ok=True)
+    first_jar = os.path.join(first_dir, "duplicate.jar")
+    second_jar = os.path.join(second_dir, "duplicate.jar")
+    shutil.copyfile(jar, first_jar)
+    shutil.copyfile(jar, second_jar)
+    with zipfile.ZipFile(second_jar, "a") as archive:
+        archive.writestr("collision-marker.txt", "different content")
+    fe = Frontend(runtime, work, "run8-collision-first", ["--install-only", first_jar],
+                  data="data-collision")
+    installed = fe.expect("installed suite")
+    collision_id = installed.rsplit(" ", 1)[1]
+    fe.expect("bye status=0")
+    check(fe.finish() == 0, "the first JAR with a basename installs")
+    fe = Frontend(runtime, work, "run8-collision-second", ["--install-only", second_jar],
+                  data="data-collision")
+    fe.expect("installed suite " + collision_id)
+    fe.expect("bye status=0")
+    check(fe.finish() == 0, "a new JAR of the same suite replaces it under the same ID")
+    fe = Frontend(runtime, work, "run8-collision-list", ["--list-suites"], data="data-collision")
+    fe.expect("suite " + collision_id + "\tSize\t")
+    fe.expect("suites 1")
+    check(fe.finish() == 0, "the replaced suite is listed once")
+    fe = Frontend(runtime, work, "run8-collision-remove", ["--remove-suite", collision_id],
+                  data="data-collision")
+    fe.expect("removed suite " + collision_id)
+    fe.expect("bye status=0")
+    check(fe.finish() == 0, "--remove-suite removes by stable ID")
 
     bad = os.path.join(work, "bad.jar")
     with open(bad, "w") as f:
@@ -379,6 +487,15 @@ def main():
     check(fe.finish() == -signal.SIGSEGV, "a crash notifies and ends by the same signal")
     with open(os.path.join(work, "run12.log")) as f:
         check(" pc=" in f.read(), "the log has the faulting address")
+
+    fe = Frontend(runtime, work, "run13-remove", ["--remove-suite", "2"], data="data-launcher")
+    fe.expect("removed suite 2")
+    fe.expect("bye status=0")
+    check(fe.finish() == 0, "--remove-suite removes the selected test suite")
+    fe = Frontend(runtime, work, "run14-empty", ["--list-suites"], data="data-launcher")
+    fe.expect("suites 0")
+    fe.expect("bye status=0")
+    check(fe.finish() == 0, "suite removal leaves an empty, valid list")
 
     print("smoke: all checks passed")
 

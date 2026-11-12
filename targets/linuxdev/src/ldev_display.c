@@ -4,7 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
-ldev_display *ldev_display_open(const char *spec, char *err, size_t errlen) {
+ldev_display *ldev_display_open(const char *spec, const char *app_id, char *err, size_t errlen) {
     const char *colon = strchr(spec, ':');
     size_t kind_len = colon ? (size_t) (colon - spec) : strlen(spec);
     const char *args = colon ? colon + 1 : "";
@@ -17,7 +17,7 @@ ldev_display *ldev_display_open(const char *spec, char *err, size_t errlen) {
     }
     if (kind_len == 7 && strncmp(spec, "wayland", 7) == 0) {
 #ifdef LDEV_WAYLAND
-        return ldev_wayland_open(args, err, errlen);
+        return ldev_wayland_open(args, app_id, err, errlen);
 #else
         snprintf(err, errlen, "Wayland support was disabled at build time (see WAYLAND=1)");
         return NULL;
