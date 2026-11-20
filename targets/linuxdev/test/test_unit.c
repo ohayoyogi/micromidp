@@ -9,6 +9,7 @@
 #include "ldev_audio.h"
 #include "ldev_cmd.h"
 #include "ldev_display.h"
+#include "ldev_dialog_protocol.h"
 #include "ldev_evdev.h"
 #include "ldev_input.h"
 #include "ldev_keymap.h"
@@ -35,6 +36,21 @@ static int checks;
         fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); \
     } \
 } while (0)
+
+static void test_dialog_protocol(void) {
+    char line[8194];
+    CHECK(ldev_dialog_edit_line(line, sizeof(line), 42, 0x10000 | 0x40000,
+                                100, "A\tB", "kana\n\\") > 0);
+    CHECK(strcmp(line, "edit 42 any password,sensitive 100\tA\\tB\tkana\\n\\\\\n") == 0);
+    CHECK(ldev_dialog_edit_line(line, sizeof(line), 1, 2, 9, "", "123") > 0);
+    CHECK(strcmp(line, "edit 1 number - 9\t\t123\n") == 0);
+    CHECK(ldev_dialog_edit_line(line, sizeof(line), 1, 0x20000, 9, "", "") < 0);
+    CHECK(ldev_dialog_edit_line(line, 10, 1, 0, 9, "", "") < 0);
+    CHECK(ldev_dialog_edit_line(line, sizeof(line), 1, 5 | 0x80000 | 0x100000 | 0x200000, 1, "", "") > 0);
+    CHECK(strcmp(line, "edit 1 decimal no-predict,caps-word,caps-sentence 1\t\t\n") == 0);
+    CHECK(ldev_dialog_edit_line(line, sizeof(line), 0, 0, 1, "", "") < 0);
+    CHECK(ldev_dialog_edit_line(line, sizeof(line), 1, 6, 1, "", "") < 0);
+}
 
 /* ------------------------------------------------------------------ keys */
 
@@ -651,6 +667,7 @@ static void test_presenter_resize(void) {
 }
 
 int main(int argc, char **argv) {
+    test_dialog_protocol();
     test_keys();
     test_keymap(argc > 1 ? argv[1] : "keymaps");
     test_surface_formats();
