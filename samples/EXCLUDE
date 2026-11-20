@@ -16,3 +16,5 @@ rms.jar     explicit RecordStore persistence check; run only during storage diag
 audiotest.jar MMAPI API/event check; audible output still needs a target with audio
 hang.jar    HANGS THE MACHINE ON PURPOSE. The acceptance test for A-02 (the heartbeat must
             outlive the VM). Build with VKVM_CONTENT_INCLUDE=hang.jar when you want it.
+
+imeprobe.jar text-entry dialog diagnostic

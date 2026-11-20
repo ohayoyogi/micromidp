@@ -12,6 +12,7 @@ microMIDPで試す・開発するゲームと診断アプリの入口です。1�
 | `rms` | `rms.jar` | `src/RMSMIDlet.java` | RecordStore 保存診断 | 同上（既定除外） |
 | `size` | `size.jar` | `src/SizeMIDlet.java` | Canvas 寸法・色・図形診断 | 同上（既定除外） |
 | `starraid` | `starraid.jar` | `src/StarRaidMIDlet.java` | ゲーム | 同上 |
+| `imeprobe` | `imeprobe.jar` | `src/ImeProbeMIDlet.java` | 文字入力ダイアログ診断 | 同上（既定除外） |
 | `text` | `text.jar` | `src/TextMIDlet.java` | キー・Command・文字入力診断 | 同上（既定除外） |
 | `audiotest` | `audiotest.jar` | `AudioTest.java` | MIDI、playTone、Player イベント | 同上（既定除外） |
 | `manyballs` | `manyballs.jar` | `SOURCE_DIR` 参照先 | phoneME ManyBalls デモ | 同上 |
