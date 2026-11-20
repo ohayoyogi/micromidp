@@ -37,7 +37,7 @@ make -C targets/linuxdev test       # 単体試験（VM 不要）
 make -C targets/linuxdev smoke      # 仮想パネルで MIDlet を動かす結合試験
 ```
 
-`smoke` は `out/size.jar`、`out/rms.jar`、`out/audiotest.jar` を使います。
+`smoke` は `out/size.jar` と `out/imeprobe.jar` を使い、`out/rms.jar`、`out/audiotest.jar` があれば追加で使います。
 これらは `scripts/build-content.sh` で作ります（[サンプル一覧](../samples/README.md)）。
 
 ### 端末向けバイナリの ABI
@@ -96,6 +96,7 @@ JAR を指定しなければ、MIDP のアプリケーションマネージャ�
 | `--scale MODE` | `integer` | `integer`（整数倍）、`fit`（縦横比を保って最大）、`none`（等倍） |
 | `--audio SPEC` | `alsa:default` | 下記「音声」 |
 | `--input SPEC` | `evdev`（Wayland では seat） | 下記「入力」。複数指定できる |
+| `--ime MODE` | `auto` | `auto` は OS ダイアログへ必要時に接続、`off` は従来入力だけを使う |
 | `--keymap FILE` | なし | 下記「キー対応ファイル」 |
 | `--log-raw` | なし | 入力イベントをすべて、対応する論理キーとともにログへ出す |
 | `--grab` | なし | 開いた evdev デバイスを入力が有効な間 `EVIOCGRAB` で独占する。キーがカーネルのコンソール（VT）や他のプロセスにも届くのを防ぐ。`input off` の間は手放す |
@@ -345,3 +346,19 @@ CPU のサスペンド、バックライトの制御、`/sys/power/state` への
 | `targets/linuxdev/src/ldev_audio.c` | 音声の出力スレッド、ALSA、WAV |
 | `targets/linuxdev/src/ldev_keymap.c` / `ldev_keys.c` | キー対応ファイルと論理キー |
 | `targets/linuxdev/test/test_unit.c` / `smoke.py` | 単体試験と結合試験 |
+
+## OS の文字入力ダイアログ
+
+`--ime auto`（既定）では、編集可能な Form の TextField または TextBox で OK を押した時に、
+`$XDG_RUNTIME_DIR/bananui-input-dialog` へ接続を試みます。表示時には自動で開きません。
+TextBox を見るだけの場合や従来の数字キー入力を続ける場合に、画面を遮らないためです。
+`--ime off`、ソケットがない場合、接続が切れた場合は従来の phoneME 入力モードを使います。
+UNEDITABLE は開きません。ダイアログ表示中も MIDlet は動きます。
+
+クライアントは Wayland の app ID（`--app-id`）と、ラベル、現在値、最大文字数、MIDP の制約を
+version 1 の Unix socket プロトコルで渡します。完了値は MIDP の通常の文字列検証を通し、
+制約違反または長すぎる値は変更しません。画面を離れると要求を取り消します。
+パスワード値はログに出しません。`cmd:` 試験入力では `ime dialog on`、`ime done TEXT`、
+`ime cancel`、`ime dialog off` で同じイベント経路を試せます。
+`out/imeprobe.jar` は ANY・NUMERIC・PASSWORD と TextBox の診断用です。
+この probe は診断のため PASSWORD を含む値を UTF-16 の hex でログへ出します。

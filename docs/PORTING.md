@@ -260,3 +260,16 @@ MIDP にフラグを渡さないと、リンク時に `conflicting CPU architect
 実機確認を、ログを見られない利用者に依頼することがあるためです。
 特に、静止している画面が正常なのかハングなのかを区別できる、動く要素を用意します。
 RP2350 では LED の明滅がこの役割を持ちます。
+
+## オプションの文字入力ダイアログ
+
+`targets/common/include/vkvm_dialog.h` は文字入力ダイアログの省略可能な port です。
+既定インスタンスはバックエンド未登録で、要求を受け付けません。既存プラットフォームは
+何も登録せず従来の入力モードを使えます。対応先は `vkvm_dialog_init()` で
+`request` / `cancel` / 任意の `available` を登録し、UTF-8 のラベル・現在値、MIDP 制約、
+UTF-16 単位の最大長、要求 ID を借用値として受けます。結果は `vkvm_dialog_complete()` に
+同じ ID と文字列（キャンセルは NULL）を渡します。sink は文字列をコピーし、MIDP イベント
+キューへ配送して VM を起こします。Linux の sink は `vkvm_dialog_queue.c` にあります。
+I/O コールバックから Java を呼ばず、画面離脱後の古い ID は受理しません。
+Linux の `ldev_dialog.c` は Wayland に依存しない非同期 Unix socket の実装例です。
+他 port が長い文字列を配送する場合は、その JavaCall キューと受信バッファの容量も確認します。

@@ -21,7 +21,7 @@ microMIDPで試す・開発するゲームと診断アプリの入口です。1�
 | `planet-jump` | `planetjump.jar` | `src/com/micromidp/planetjump/` | ゲーム | 同上 |
 | `hello-midlet` | `hello-midlet.jar`（Windows） | `src/HelloMIDlet.java` | Windows・開発用の最小起動確認 | `scripts/build-midlet-windows.sh` / `midletc` |
 
-**`hang.jar` は意図的にVMを停止させます。** 既定ではインストールせず、必要なビルドだけ `VKVM_CONTENT_INCLUDE=hang.jar` を指定します。[EXCLUDE](EXCLUDE) の `rms`、`size`、`text`、`audiotest` もコンパイルしますが、既定の `apps.txt` には入りません。
+**`hang.jar` は意図的にVMを停止させます。** 既定ではインストールせず、必要なビルドだけ `VKVM_CONTENT_INCLUDE=hang.jar` を指定します。[EXCLUDE](EXCLUDE) の `rms`、`size`、`text`、`audiotest`、`imeprobe` もコンパイルしますが、既定の `apps.txt` には入りません。
 
 一括ビルドの既定の順序は `bench.jar`、`heap.jar`、`starraid.jar`、`manyballs.jar`、`netsuite.jar`、`nettest.jar`、`planetjump.jar` です。配布パッケージはこれとは別に採用アプリを選びます。Helloはこのリストに追加しません。`midletc Hello ...` の出力名は `Hello.jar`、Windows用スクリプトでは `hello-midlet.jar` です。
 
