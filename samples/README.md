@@ -23,6 +23,8 @@ microMIDPで試す・開発するゲームと診断アプリの入口です。1�
 
 **`hang.jar` は意図的にVMを停止させます。** 既定ではインストールせず、必要なビルドだけ `VKVM_CONTENT_INCLUDE=hang.jar` を指定します。[EXCLUDE](EXCLUDE) の `rms`、`size`、`text`、`audiotest`、`imeprobe` もコンパイルしますが、既定の `apps.txt` には入りません。
 
+`imeprobe` は TextBox の各ユーザー編集を記録するため、microMIDP 固有の任意の変更通知を使います。標準 MIDP にこの通知はなく、他の実装でこのサンプルをビルドするには変更が必要です。PASSWORD を含むすべての値を UTF-16 hex で出力するため、実際の秘密を入力しないでください。
+
 一括ビルドの既定の順序は `bench.jar`、`heap.jar`、`starraid.jar`、`manyballs.jar`、`netsuite.jar`、`nettest.jar`、`planetjump.jar` です。配布パッケージはこれとは別に採用アプリを選びます。Helloはこのリストに追加しません。`midletc Hello ...` の出力名は `Hello.jar`、Windows用スクリプトでは `hello-midlet.jar` です。
 
 ## ManyBalls と phoneME の境界

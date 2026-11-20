@@ -10,19 +10,23 @@ import javax.microedition.lcdui.TextBox;
 import javax.microedition.lcdui.TextField;
 import javax.microedition.midlet.MIDlet;
 
-public final class ImeProbeMIDlet extends MIDlet implements CommandListener, ItemStateListener, Runnable {
+public final class ImeProbeMIDlet extends MIDlet implements CommandListener, ItemStateListener {
     private final Form form = new Form("Input probe");
     private final TextField any = new TextField("ANY", "", 32, TextField.ANY);
     private final TextField number = new TextField("NUMERIC", "12", 8, TextField.NUMERIC);
     private final TextField password = new TextField("PASSWORD", "", 32, TextField.ANY | TextField.PASSWORD);
-    private final TextBox box = new TextBox("TextBox", "", 32, TextField.ANY);
+    private final TextBox box = new ProbeTextBox();
     // microMIDP: BACK gets a direct soft key even when input modes add a menu.
     private final Command open = new Command("TextBox", Command.BACK, 1);
     private final Command back = new Command("Back", Command.BACK, 1);
     private final Command exit = new Command("Exit", Command.EXIT, 2);
-    private volatile boolean stopped;
     private boolean initialized;
-    private String lastBox = "";
+
+    private final class ProbeTextBox extends TextBox {
+        ProbeTextBox() { super("TextBox", "", 32, TextField.ANY); }
+        void observe(Display display) { microMIDPObserveChanges(display); }
+        protected void microMIDPTextChanged(String value) { printAll(value); }
+    }
 
     protected void startApp() {
         if (!initialized) {
@@ -33,7 +37,7 @@ public final class ImeProbeMIDlet extends MIDlet implements CommandListener, Ite
             form.setCommandListener(this); form.setItemStateListener(this);
             box.addCommand(back); box.setCommandListener(this);
             initialized = true;
-            new Thread(this).start();
+            ((ProbeTextBox)box).observe(Display.getDisplay(this));
         }
         Display.getDisplay(this).setCurrent(form);
         printAll();
@@ -49,8 +53,11 @@ public final class ImeProbeMIDlet extends MIDlet implements CommandListener, Ite
         System.out.println("[IME] " + name + "=" + out);
     }
     private synchronized void printAll() {
+        printAll(box.getString());
+    }
+    private synchronized void printAll(String boxValue) {
         print("ANY", any.getString()); print("NUMERIC", number.getString());
-        print("PASSWORD", password.getString()); print("TextBox", box.getString());
+        print("PASSWORD", password.getString()); print("TextBox", boxValue);
     }
     public void itemStateChanged(Item item) {
         printAll();
@@ -58,15 +65,8 @@ public final class ImeProbeMIDlet extends MIDlet implements CommandListener, Ite
     public void commandAction(Command command, Displayable displayable) {
         if (command == open) Display.getDisplay(this).setCurrent(box);
         else if (command == back) Display.getDisplay(this).setCurrent(form);
-        else if (command == exit) { stopped = true; notifyDestroyed(); }
-    }
-    public void run() {
-        while (!stopped) {
-            String value = box.getString();
-            if (!value.equals(lastBox)) { lastBox = value; printAll(); }
-            try { Thread.sleep(100); } catch (InterruptedException ignored) { }
-        }
+        else if (command == exit) { notifyDestroyed(); }
     }
     protected void pauseApp() { }
-    protected void destroyApp(boolean unconditional) { stopped = true; }
+    protected void destroyApp(boolean unconditional) { }
 }

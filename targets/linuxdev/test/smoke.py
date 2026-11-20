@@ -241,9 +241,16 @@ def dialog_smoke(runtime, work, jar):
         conn.sendall("done 7\tか\n".encode("utf-8"))
         fe.expect("ime result id=7")
         fe.expect("[IME] TextBox=304b")
+        # Consecutive user edits must each be reported with their own snapshot.
+        for key in ("DIGIT_2", "DIGIT_3", "DIGIT_4"):
+            fe.send("key %s down" % key)
+            fe.send("key %s up" % key)
+        fe.expect("[IME] TextBox=304b,0061")
+        fe.expect("[IME] TextBox=304b,0061,0064")
+        fe.expect("[IME] TextBox=304b,0061,0064,0067")
         time.sleep(.25)
         fe.send("tap OK")
-        edit("edit 8 any - 32\tTextBox\tか\n".encode("utf-8"))
+        edit("edit 8 any - 32\tTextBox\tかadg\n".encode("utf-8"))
         fe.send("pause")
         check(inp.readline() == b"cancel 8\n", "pause cancels its dialog request")
         conn.sendall(b"cancelled 8\n")
