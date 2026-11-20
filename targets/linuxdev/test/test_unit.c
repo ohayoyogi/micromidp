@@ -177,6 +177,17 @@ static void test_dialog_protocol(void) {
     CHECK(!ldev_dialog_valid_utf8("\xed\xa0\x80"));
     CHECK(!ldev_dialog_valid_utf8("\xf4\x90\x80\x80"));
     CHECK(!ldev_dialog_valid_utf8("\xe3\x81"));
+    {
+        char text[8193];
+        int prefix = ldev_dialog_edit_line(line, sizeof(line), 1, 0, 1, "", "");
+        CHECK(prefix > 0);
+        memset(text, 'x', sizeof(text));
+        text[8192 - prefix] = 0;
+        CHECK(ldev_dialog_edit_line(line, sizeof(line), 1, 0, 1, "", text) == 8192);
+        text[8192 - prefix] = 'x';
+        text[8193 - prefix] = 0;
+        CHECK(ldev_dialog_edit_line(line, sizeof(line), 1, 0, 1, "", text) < 0);
+    }
 }
 
 /* ------------------------------------------------------------------ keys */
