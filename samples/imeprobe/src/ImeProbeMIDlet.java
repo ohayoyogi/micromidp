@@ -16,7 +16,8 @@ public final class ImeProbeMIDlet extends MIDlet implements CommandListener, Ite
     private final TextField number = new TextField("NUMERIC", "12", 8, TextField.NUMERIC);
     private final TextField password = new TextField("PASSWORD", "", 32, TextField.ANY | TextField.PASSWORD);
     private final TextBox box = new TextBox("TextBox", "", 32, TextField.ANY);
-    private final Command open = new Command("TextBox", Command.SCREEN, 1);
+    // microMIDP: BACK gets a direct soft key even when input modes add a menu.
+    private final Command open = new Command("TextBox", Command.BACK, 1);
     private final Command back = new Command("Back", Command.BACK, 1);
     private final Command exit = new Command("Exit", Command.EXIT, 2);
     private volatile boolean stopped;
@@ -25,6 +26,8 @@ public final class ImeProbeMIDlet extends MIDlet implements CommandListener, Ite
 
     protected void startApp() {
         if (!initialized) {
+            any.setInitialInputMode("MIDP_LOWERCASE_LATIN");
+            box.setInitialInputMode("MIDP_LOWERCASE_LATIN");
             form.append(any); form.append(number); form.append(password);
             form.addCommand(open); form.addCommand(exit);
             form.setCommandListener(this); form.setItemStateListener(this);
@@ -33,8 +36,7 @@ public final class ImeProbeMIDlet extends MIDlet implements CommandListener, Ite
             new Thread(this).start();
         }
         Display.getDisplay(this).setCurrent(form);
-        print("ANY", any.getString()); print("NUMERIC", number.getString());
-        print("PASSWORD", password.getString()); print("TextBox", box.getString());
+        printAll();
     }
     private synchronized void print(String name, String text) {
         StringBuffer out = new StringBuffer();
@@ -46,10 +48,12 @@ public final class ImeProbeMIDlet extends MIDlet implements CommandListener, Ite
         }
         System.out.println("[IME] " + name + "=" + out);
     }
+    private synchronized void printAll() {
+        print("ANY", any.getString()); print("NUMERIC", number.getString());
+        print("PASSWORD", password.getString()); print("TextBox", box.getString());
+    }
     public void itemStateChanged(Item item) {
-        if (item == any) print("ANY", any.getString());
-        else if (item == number) print("NUMERIC", number.getString());
-        else if (item == password) print("PASSWORD", password.getString());
+        printAll();
     }
     public void commandAction(Command command, Displayable displayable) {
         if (command == open) Display.getDisplay(this).setCurrent(box);
@@ -59,7 +63,7 @@ public final class ImeProbeMIDlet extends MIDlet implements CommandListener, Ite
     public void run() {
         while (!stopped) {
             String value = box.getString();
-            if (!value.equals(lastBox)) { lastBox = value; print("TextBox", value); }
+            if (!value.equals(lastBox)) { lastBox = value; printAll(); }
             try { Thread.sleep(100); } catch (InterruptedException ignored) { }
         }
     }

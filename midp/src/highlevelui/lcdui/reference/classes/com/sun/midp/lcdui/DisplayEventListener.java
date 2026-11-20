@@ -80,6 +80,7 @@ public class DisplayEventListener implements EventListener {
          * to call methods of found consumer.
          */
         eventQueue.registerEventListener(EventTypes.KEY_EVENT, this);
+        eventQueue.registerEventListener(EventTypes.EXTERNAL_IME_EVENT, this);
         eventQueue.registerEventListener(EventTypes.PEN_EVENT, this);
         eventQueue.registerEventListener(EventTypes.COMMAND_EVENT, this);
         eventQueue.registerEventListener(EventTypes.PEER_CHANGED_EVENT, this);
@@ -142,6 +143,10 @@ public class DisplayEventListener implements EventListener {
 
         if (dc != null) {
             switch (event.getType()) {
+                case EventTypes.EXTERNAL_IME_EVENT:
+                    dc.handleExternalInputEvent(nativeEvent.intParam1, nativeEvent.intParam2,
+                                                nativeEvent.stringParam1);
+                    return;
                 case EventTypes.KEY_EVENT:
                     if (nativeEvent.intParam1 == EventConstants.IME) {
                         dc.handleInputMethodEvent(nativeEvent.stringParam1);

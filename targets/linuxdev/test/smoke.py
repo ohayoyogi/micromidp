@@ -28,6 +28,8 @@ import os
 import queue
 import shutil
 import signal
+import socket
+import tempfile
 import struct
 import subprocess
 import sys
@@ -170,12 +172,205 @@ def copy_with_midlet_name(source, destination, name):
 EV_SYN, EV_KEY = 0, 1
 
 
+def dialog_smoke(runtime, work, jar):
+    """Exercise the actual socket protocol through the MIDP event queue."""
+    run_dir = tempfile.mkdtemp(prefix="mmdlg-")
+    path = os.path.join(run_dir, "bananui-input-dialog")
+    server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    server.bind(path)
+    server.listen(1)
+    server.settimeout(60)
+    previous = os.environ.get("XDG_RUNTIME_DIR")
+    os.environ["XDG_RUNTIME_DIR"] = run_dir
+    fe = Frontend(runtime, work, "dialog-socket", ["--input", "cmd:-", "--app-id", "ime.probe", jar], data="data-dialog")
+    conn = None
+    try:
+        fe.expect("state running", timeout=90)
+        fe.expect("[IME] ANY=", timeout=60)
+        wait_frames(fe)
+        # Open while a multi-tap character is still pending.
+        fe.send("tap DIGIT_2")
+        fe.send("wait 150")
+        fe.send("tap OK")
+        conn, _ = server.accept()
+        conn.settimeout(30)
+        inp = conn.makefile("rb")
+        check(inp.readline() == b"hello 1 ime.probe\n", "dialog hello uses app_id")
+        conn.sendall(b"hello 1\n")
+        def edit(expected):
+            line = inp.readline()
+            check(line == expected, "dialog request expected %r, received %r" % (expected, line))
+            return line.split(b" ", 2)[1]
+        edit(b"edit 1 any - 32\tANY\ta\n")
+        conn.sendall("open 1\ndone 1\tあ\n".encode("utf-8"))
+        fe.expect("ime result id=1")
+        fe.expect("[IME] ANY=3042")
+        time.sleep(.25)  # allow the previous tap's key release
+        fe.send("tap OK")
+        edit("edit 2 any - 32\tANY\tあ\n".encode("utf-8"))
+        fe.send("tap DOWN")
+        check(inp.readline() == b"cancel 2\n", "leaving a field cancels its request")
+        conn.sendall(b"cancelled 2\n")
+        time.sleep(.5)
+        fe.send("tap OK")
+        edit(b"edit 3 number - 8\tNUMERIC\t12\n")
+        conn.sendall("done 3\tあ\n".encode("utf-8"))
+        fe.expect("ime result id=3")
+        time.sleep(.3)
+        fe.send("tap OK")
+        edit(b"edit 4 number - 8\tNUMERIC\t12\n")
+        conn.sendall(b"cancelled 4\n")
+        fe.expect("ime result id=4")
+        time.sleep(.3)
+        fe.send("tap OK")
+        edit(b"edit 5 number - 8\tNUMERIC\t12\n")
+        conn.sendall(b"cancelled 5\n")
+        fe.expect("ime result id=5")
+        time.sleep(.3)
+        fe.send("tap DOWN")
+        time.sleep(.5)
+        fe.send("tap OK")
+        edit(b"edit 6 any password 32\tPASSWORD\t\n")
+        conn.sendall(b"cancelled 6\n")
+        fe.expect("ime result id=6")
+        time.sleep(.3)
+        fe.send("tap SOFT1")
+        time.sleep(.5)
+        fe.send("tap OK")
+        edit(b"edit 7 any - 32\tTextBox\t\n")
+        conn.sendall("done 7\tか\n".encode("utf-8"))
+        fe.expect("ime result id=7")
+        fe.expect("[IME] TextBox=304b")
+        time.sleep(.25)
+        fe.send("tap OK")
+        edit("edit 8 any - 32\tTextBox\tか\n".encode("utf-8"))
+        fe.send("pause")
+        check(inp.readline() == b"cancel 8\n", "pause cancels its dialog request")
+        conn.sendall(b"cancelled 8\n")
+        fe.expect("pause done")
+        fe.send("resume")
+        fe.expect("resume done")
+        time.sleep(.25)
+        fe.send("tap OK")
+        edit(b"edit 9 any password 32\tPASSWORD\t\n")
+        inp.close()
+        conn.close()
+        conn = None
+        server.close()
+        os.unlink(path)
+        time.sleep(.5)
+        fe.send("tap OK")  # no socket: the existing Java input mode handles SELECT
+        time.sleep(.25)
+        fe.send("tap DIGIT_2")
+        # The probe returns to its Form on resume, retaining the PASSWORD focus.
+        fe.expect("[IME] PASSWORD=0061")
+        check(True, "disconnect falls back to ordinary multi-tap input")
+        fe.send("quit")
+        fe.expect("bye status=0")
+        check(fe.finish() == 0, "dialog probe exits cleanly")
+    finally:
+        if fe.proc.poll() is None:
+            fe.proc.kill()
+            fe.proc.wait()
+        if conn is not None:
+            conn.close()
+        server.close()
+        if previous is None:
+            os.environ.pop("XDG_RUNTIME_DIR", None)
+        else:
+            os.environ["XDG_RUNTIME_DIR"] = previous
+        shutil.rmtree(run_dir)
+
+
+def dialog_fake_smoke(runtime, work, jar):
+    fe = Frontend(runtime, work, "dialog-fake", ["--input", "cmd:-", jar], data="data-dialog-fake")
+    try:
+        fe.expect("state running", timeout=90)
+        fe.expect("[IME] ANY=", timeout=60)
+        wait_frames(fe)
+        fe.send("ime dialog on")
+        fe.expect("ime dialog on")
+        fe.send("tap OK")
+        fe.expect("ime edit 1 any - 32")
+        fe.send("ime done あ")
+        fe.expect("[IME] ANY=3042")
+        time.sleep(.25)  # allow the previous tap's key release
+        fe.send("tap OK")
+        fe.expect("ime edit 2 any - 32")
+        fe.send("ime cancel")
+        fe.expect("ime completion queued")
+        time.sleep(.25)
+        fe.send("tap OK")
+        fe.expect("ime edit 3 any - 32")
+        fe.send("ime done")
+        line = fe.expect("[IME] ANY=")
+        check(line.endswith("[IME] ANY="), "an empty dialog result clears the field")
+        fe.send("ime dialog off")
+        fe.expect("ime dialog off")
+        fe.send("quit")
+        fe.expect("bye status=0")
+        check(fe.finish() == 0, "cmd dialog completion and cancellation use the event queue")
+    finally:
+        if fe.proc.poll() is None:
+            fe.proc.kill()
+            fe.proc.wait()
+
+
+def dialog_off_smoke(runtime, work, jar):
+    run_dir = tempfile.mkdtemp(prefix="mmdlg-off-")
+    path = os.path.join(run_dir, "bananui-input-dialog")
+    server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    server.bind(path)
+    server.listen(1)
+    server.settimeout(.5)
+    previous = os.environ.get("XDG_RUNTIME_DIR")
+    os.environ["XDG_RUNTIME_DIR"] = run_dir
+    fe = Frontend(runtime, work, "dialog-off", ["--ime", "off", "--input", "cmd:-", jar], data="data-dialog-off")
+    try:
+        fe.expect("state running", timeout=90)
+        fe.expect("[IME] ANY=", timeout=60)
+        wait_frames(fe)
+        fe.send("tap OK")
+        fe.send("tap DIGIT_2")
+        fe.expect("[IME] ANY=0061")
+        try:
+            conn, _ = server.accept()
+        except socket.timeout:
+            conn = None
+        if conn is not None:
+            conn.close()
+            raise AssertionError("--ime off connected to the dialog socket")
+        check(True, "--ime off retains ordinary input and does not connect")
+        fe.send("quit")
+        fe.expect("bye status=0")
+        check(fe.finish() == 0, "--ime off probe exits cleanly")
+    finally:
+        if fe.proc.poll() is None:
+            fe.proc.kill()
+            fe.proc.wait()
+        server.close()
+        if previous is None:
+            os.environ.pop("XDG_RUNTIME_DIR", None)
+        else:
+            os.environ["XDG_RUNTIME_DIR"] = previous
+        shutil.rmtree(run_dir)
+
+
+def all_dialog_smoke(runtime, work, jar):
+    dialog_socket = os.path.abspath(jar)
+    dialog_fake_smoke(runtime, work, dialog_socket)
+    dialog_smoke(runtime, work, dialog_socket)
+    dialog_off_smoke(runtime, work, dialog_socket)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--runtime", required=True)
     ap.add_argument("--jar", required=True)
     ap.add_argument("--rms-jar")
     ap.add_argument("--audio-jar")
+    ap.add_argument("--ime-jar")
+    ap.add_argument("--ime-only", action="store_true")
     ap.add_argument("--work", required=True)
     a = ap.parse_args()
 
@@ -184,6 +379,11 @@ def main():
     shutil.rmtree(work, ignore_errors=True)
     os.makedirs(work)
     jar = os.path.abspath(a.jar)
+    if a.ime_only:
+        if not a.ime_jar:
+            raise AssertionError("--ime-only requires --ime-jar")
+        all_dialog_smoke(runtime, work, a.ime_jar)
+        return
 
     # 1-4: install, draw, key, lid, END.
     fe = Frontend(runtime, work, "run1", ["--input", "cmd:-", jar])
@@ -497,6 +697,8 @@ def main():
     fe.expect("bye status=0")
     check(fe.finish() == 0, "suite removal leaves an empty, valid list")
 
+    if a.ime_jar:
+        all_dialog_smoke(runtime, work, a.ime_jar)
     print("smoke: all checks passed")
 
 

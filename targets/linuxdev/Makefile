@@ -90,7 +90,7 @@ ifeq ($(WAYLAND_ENABLED),1)
   WAYLAND_OBJS := $(OBJ_DIR)/xdg-shell-protocol.o
 endif
 OBJS := $(addprefix $(OBJ_DIR)/,$(SRCS:.c=.o)) $(OBJ_DIR)/common/vkvm_ams.o \
-    $(OBJ_DIR)/common/audio_synth.o $(OBJ_DIR)/common/vkvm_dialog.o $(WAYLAND_OBJS)
+    $(OBJ_DIR)/common/audio_synth.o $(OBJ_DIR)/common/vkvm_dialog.o $(OBJ_DIR)/common/vkvm_dialog_queue.o $(WAYLAND_OBJS)
 HEADERS := $(wildcard src/*.h $(ROOT)/targets/common/include/*.h $(JAVACALL)/*.h)
 FLAGS_STAMP := $(OBJ_DIR)/.flags
 
@@ -163,13 +163,18 @@ test:
 	$(OUT)/test/unit-host keymaps
 	$(CC) $(TEST_FLAGS) $(RUNNER_CFLAGS) -o $(OUT)/test/unit-target $(TEST_SRCS) $(TEST_LIBS)
 	$(OUT)/test/unit-target keymaps
+	cc $(TEST_FLAGS) -I$(ROOT)/javacall/implementation/linux_x86 -I$(ROOT)/javacall/interface -I$(ROOT)/javacall/interface/common -I$(ROOT)/midp/src/events/eventqueue/include -I$(ROOT)/midp/src/events/eventqueue_port/include -I$(ROOT)/cldc/src/vm/share/natives -I$(ROOT)/cldc/src/vm/cpu/c -I$(ROOT)/pcsl/types -I$(ROOT)/pcsl/string -I$(ROOT)/pcsl/string/utf16 -o $(OUT)/test/dialog-queue-host test/test_dialog_queue.c $(ROOT)/targets/common/vkvm_dialog_queue.c
+	$(OUT)/test/dialog-queue-host
+	$(CC) $(TEST_FLAGS) $(RUNNER_CFLAGS) -I$(ROOT)/javacall/implementation/linux_x86 -I$(ROOT)/javacall/interface -I$(ROOT)/javacall/interface/common -I$(ROOT)/midp/src/events/eventqueue/include -I$(ROOT)/midp/src/events/eventqueue_port/include -I$(ROOT)/cldc/src/vm/share/natives -I$(ROOT)/cldc/src/vm/cpu/c -I$(ROOT)/pcsl/types -I$(ROOT)/pcsl/string -I$(ROOT)/pcsl/string/utf16 -o $(OUT)/test/dialog-queue-target test/test_dialog_queue.c $(ROOT)/targets/common/vkvm_dialog_queue.c
+	$(OUT)/test/dialog-queue-target
 
 SMOKE_JAR ?= $(ROOT)/out/size.jar
 SMOKE_RMS_JAR ?= $(ROOT)/out/rms.jar
 SMOKE_AUDIO_JAR ?= $(ROOT)/out/audiotest.jar
+SMOKE_IME_JAR ?= $(ROOT)/out/imeprobe.jar
 smoke: runtime
 	python3 test/smoke.py --runtime $(RUNTIME) --jar $(SMOKE_JAR) $(if $(wildcard $(SMOKE_RMS_JAR)),--rms-jar $(SMOKE_RMS_JAR)) \
-	    $(if $(wildcard $(SMOKE_AUDIO_JAR)),--audio-jar $(SMOKE_AUDIO_JAR)) --work $(OUT)/smoke
+	    $(if $(wildcard $(SMOKE_AUDIO_JAR)),--audio-jar $(SMOKE_AUDIO_JAR)) --ime-jar $(SMOKE_IME_JAR) --work $(OUT)/smoke
 
 clean:
 	rm -rf $(OUT)

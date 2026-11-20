@@ -80,7 +80,17 @@ static void cancel(void *user, uint32_t id) {
     int n = snprintf(line, sizeof(line), "cancel %u\n", (unsigned)id);
     if (c->fd >= 0 && (n < 0 || enqueue(c, line, (size_t)n))) disconnect_client(c);
 }
-const vkvm_dialog_backend ldev_dialog_backend = { request, cancel };
+static int available(void *user) {
+    ldev_dialog *c = user;
+    const char *dir = getenv("XDG_RUNTIME_DIR");
+    char path[sizeof(((struct sockaddr_un *)0)->sun_path)];
+    int n;
+    if (c->fd >= 0) return 1;
+    if (!dir || !*dir) return 0;
+    n = snprintf(path, sizeof(path), "%s/bananui-input-dialog", dir);
+    return n > 0 && (size_t)n < sizeof(path) && access(path, F_OK) == 0;
+}
+const vkvm_dialog_backend ldev_dialog_backend = { request, cancel, available };
 
 /* Decode only the three escapes defined by the protocol. */
 static int unescape(char *s) {

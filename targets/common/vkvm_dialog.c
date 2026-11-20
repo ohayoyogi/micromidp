@@ -13,7 +13,8 @@ void vkvm_dialog_init(vkvm_dialog *d, const vkvm_dialog_backend *backend,
     d->sink_user = sink_user;
 }
 int vkvm_dialog_available(const vkvm_dialog *d) {
-    return d->backend && d->backend->request && d->sink;
+    return d->backend && d->backend->request && d->sink &&
+        (!d->backend->available || d->backend->available(d->backend_user));
 }
 uint32_t vkvm_dialog_request(vkvm_dialog *d, int constraints, unsigned max_size,
                              const char *label, const char *text) {

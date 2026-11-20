@@ -32,6 +32,8 @@ import javax.microedition.lcdui.Display;
  * to enable text input from the system's input modes.
  */
 public interface TextInputComponent {
+    /** microMIDP: replace a dialog result after normal constraint validation. */
+    public void dialogResult(String text);
 
     /**
      * Retrieve the initial input mode of this text component as

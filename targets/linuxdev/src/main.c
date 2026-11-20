@@ -24,6 +24,9 @@
 #include "ldev_audio.h"
 #include "ldev_cmd.h"
 #include "ldev_display.h"
+#include "ldev_dialog.h"
+#include "ldev_dialog_protocol.h"
+#include "vkvm_dialog_queue.h"
 #include "ldev_evdev.h"
 #include "ldev_input.h"
 #include "ldev_keymap.h"
@@ -131,7 +134,40 @@ static struct {
     int  grab;
     int  list_suites;
     int  install_only;
+    int  ime_off;
 } cfg;
+
+static ldev_dialog dialog_client;
+static int dialog_enabled, dialog_fake;
+static uint32_t fake_cancel_id;
+static int dialog_request(void *user, uint32_t id, int constraints, unsigned max_size,
+                          const char *label, const char *text) {
+    if (dialog_fake) {
+        char line[8193], *tab;
+        if (ldev_dialog_edit_line(line, sizeof(line), id, constraints, max_size, label, text) < 0)
+            return -1;
+        tab = strchr(line, '\t');
+        if (tab) *tab = 0;
+        ldev_notify("ime %s", line);
+        return 0;
+    }
+    return ldev_dialog_backend.request(user, id, constraints, max_size, label, text);
+}
+static void dialog_cancel(void *user, uint32_t id) {
+    if (dialog_fake) ldev_notify("ime cancelled %u", (unsigned)id);
+    else ldev_dialog_backend.cancel(user, id);
+}
+static int dialog_available(void *user) {
+    return dialog_fake || ldev_dialog_backend.available(user);
+}
+static const vkvm_dialog_backend dialog_backend = { dialog_request, dialog_cancel, dialog_available };
+static void dialog_pause(void) {
+    if (dialog_enabled && vkvm_dialog_default()->active) {
+        uint32_t id = vkvm_dialog_default()->active;
+        dialog_cancel(&dialog_client, id);
+        if (vkvm_dialog_complete(vkvm_dialog_default(), id, NULL)) fake_cancel_id = id;
+    }
+}
 
 /* ------------------------------------------------------------------ state */
 
@@ -447,6 +483,7 @@ static void on_lifecycle(int st, int status, void *user) {
 
     switch ((javacall_lifecycle_state) st) {
     case JAVACALL_LIFECYCLE_MIDLET_PAUSED:
+        dialog_pause();
         midlet_paused = 1;
         if (pause_requested_at != 0) {
             ldev_notify("pause done (status %d)", status);
@@ -727,6 +764,7 @@ static void request_pause(void) {
         ldev_notify("pause rejected: no MIDlet is running");
         return;
     }
+    dialog_pause();
     pause_requested_at = ldev_now_ms();
     ldev_tracker_release_all(&tracker);
     javanotify_pause();
@@ -924,6 +962,26 @@ static void on_command(const ldev_cmd *c, void *user) {
                     input_enabled ? "on" : "off", ldev_presenter_frames(),
                     manager_mode ? "manager" : (suite_id[0] ? suite_id : "-"));
         break;
+    case LDEV_CMD_IME:
+        if (!dialog_enabled) {
+            ldev_notify("ime disabled");
+        } else if (!strcmp(c->arg, "dialog on") || !strcmp(c->arg, "dialog off")) {
+            if (vkvm_dialog_default()->active) {
+                ldev_notify("ime busy");
+            } else {
+                ldev_dialog_close(&dialog_client);
+                dialog_fake = !strcmp(c->arg, "dialog on");
+                ldev_notify("ime dialog %s", dialog_fake ? "on" : "off");
+            }
+        } else if (dialog_fake && (!strcmp(c->arg, "cancel") || !strcmp(c->arg, "done") ||
+                                   !strncmp(c->arg, "done ", 5))) {
+            const char *text = !strcmp(c->arg, "cancel") ? NULL :
+                               (!strcmp(c->arg, "done") ? "" : c->arg + 5);
+            if (vkvm_dialog_complete(vkvm_dialog_default(), vkvm_dialog_default()->active, text))
+                ldev_notify("ime completion rejected");
+            else ldev_notify("ime completion queued");
+        } else ldev_notify("ime invalid command");
+        break;
     case LDEV_CMD_ECHO:
         ldev_notify("echo %s", c->arg);
         break;
@@ -1032,6 +1090,7 @@ static void usage(FILE *f) {
         "                      sim[:WxH][,format=rgb565|xrgb8888|argb8888|abgr8888|rgb888][,stride=N]\n"
         "                      wayland[:fullscreen] (optional at build time; includes keyboard)\n"
         "  --app-id ID          Wayland toplevel app ID (default micromidp)\n"
+        "  --ime MODE          auto | off (default auto)\n"
         "  --screen WxH        the screen size MIDlets see (default 240x320)\n"
         "  --scale MODE        integer | fit | none (default integer)\n"
         "  --audio SPEC        alsa[,channels=1|2][,buffer_ms=N][:DEVICE] | wav:FILE | none\n"
@@ -1053,7 +1112,7 @@ static void usage(FILE *f) {
 static int parse_args(int argc, char **argv) {
     enum { O_LIB = 256, O_APPDB, O_DATA, O_CACHE, O_FONT, O_DISPLAY, O_SCREEN, O_SCALE,
            O_INPUT, O_KEYMAP, O_LOGRAW, O_END, O_LID, O_ONEXIT, O_HEAP, O_POOL, O_LOG,
-           O_SUITE, O_AUDIO, O_LIST, O_INSTALL_ONLY, O_REMOVE, O_MIDLET, O_GRAB, O_HELP, O_APP_ID };
+           O_SUITE, O_AUDIO, O_LIST, O_INSTALL_ONLY, O_REMOVE, O_MIDLET, O_GRAB, O_HELP, O_APP_ID, O_IME };
     static const struct option opts[] = {
         { "lib", 1, 0, O_LIB },         { "appdb", 1, 0, O_APPDB },
         { "data", 1, 0, O_DATA },       { "cache", 1, 0, O_CACHE },
@@ -1067,7 +1126,7 @@ static int parse_args(int argc, char **argv) {
         { "audio", 1, 0, O_AUDIO },     { "grab", 0, 0, O_GRAB },
         { "list-suites", 0, 0, O_LIST }, { "install-only", 0, 0, O_INSTALL_ONLY },
         { "remove-suite", 1, 0, O_REMOVE }, { "midlet", 1, 0, O_MIDLET },
-        { "app-id", 1, 0, O_APP_ID },
+        { "app-id", 1, 0, O_APP_ID }, { "ime", 1, 0, O_IME },
         { "help", 0, 0, O_HELP },       { 0, 0, 0, 0 }
     };
     int c;
@@ -1116,6 +1175,11 @@ static int parse_args(int argc, char **argv) {
             snprintf(cfg.suite, sizeof(cfg.suite), "%ld", value);
             break;
         }
+        case O_IME:
+            if (!strcmp(optarg, "auto")) cfg.ime_off = 0;
+            else if (!strcmp(optarg, "off")) cfg.ime_off = 1;
+            else { fprintf(stderr, "--ime: expected auto or off\n"); return -1; }
+            break;
         case O_APP_ID:
             if (strlen(optarg) == 0 || strlen(optarg) >= sizeof(cfg.app_id)) { fprintf(stderr, "--app-id is empty or too long\n"); return -1; }
             COPY(app_id);
@@ -1688,6 +1752,12 @@ int main(int argc, char **argv) {
     vkvm_set_screen_size(cfg.screen_w, cfg.screen_h);
     vkvm_set_present((vkvm_present_fn) ldev_presenter_present, NULL);
     vkvm_set_lifecycle_listener(on_lifecycle, NULL);
+    if (!cfg.ime_off) {
+        ldev_dialog_init(&dialog_client, vkvm_dialog_default(), cfg.app_id);
+        vkvm_dialog_init(vkvm_dialog_default(), &dialog_backend, &dialog_client,
+                         vkvm_dialog_queue_sink, NULL);
+        dialog_enabled = 1;
+    }
 
     ldev_tracker_init(&tracker, on_key, NULL);
     ldev_policy_init(&policy, cfg.end_action, cfg.lid_action);
@@ -1707,9 +1777,9 @@ int main(int argc, char **argv) {
     plan_start();
 
     while (state != S_QUIT) {
-        struct pollfd fds[MAX_EVDEV + MAX_CMD + 1];
+        struct pollfd fds[MAX_EVDEV + MAX_CMD + 2];
         int owner[MAX_EVDEV + MAX_CMD];
-        int display_fd = -1;
+        int display_fd = -1, dialog_fd = -1;
         long long now = ldev_now_ms();
         long long deadline;
         long long next_vm = -1;
@@ -1722,6 +1792,9 @@ int main(int argc, char **argv) {
         }
 
         /* Commands and tap releases that are due. */
+        if (fake_cancel_id && (vkvm_dialog_default()->active != fake_cancel_id ||
+            vkvm_dialog_complete(vkvm_dialog_default(), fake_cancel_id, NULL) == 0))
+            fake_cancel_id = 0;
         deadline = now + 1000;
         for (i = 0; i < ncmd; i++) {
             long long t = ldev_cmd_run(&cmds[i], now, on_command, NULL);
@@ -1764,6 +1837,10 @@ int main(int argc, char **argv) {
             vkvm_clear_timeslice_request();
             next_vm = javanotify_vm_timeslice();
             if (next_vm == -2) {
+                if (dialog_enabled) {
+                    vkvm_dialog_cancel(vkvm_dialog_default(), vkvm_dialog_default()->active);
+                    ldev_dialog_close(&dialog_client);
+                }
                 session_ended();
                 continue;
             }
@@ -1796,6 +1873,8 @@ int main(int argc, char **argv) {
                 owner[nfds++] = MAX_EVDEV + i;
             }
         }
+        if (dialog_enabled && ldev_dialog_poll_prepare(&dialog_client, &fds[nfds]))
+            dialog_fd = nfds++;
         if (display->poll_prepare != NULL) {
             display_fd = nfds;
             if (display->poll_prepare(display, &fds[nfds]) != 0) {
@@ -1816,7 +1895,7 @@ int main(int argc, char **argv) {
             int r;
 
             if (vm_active && !frozen && vkvm_timeslice_requested()) {
-                if (display_fd < 0) {
+                if (display_fd < 0 && dialog_fd < 0) {
                     break;
                 }
                 /* microMIDP: drain ready compositor events even when the VM keeps
@@ -1827,7 +1906,7 @@ int main(int argc, char **argv) {
             if (r > 0) {
                 int k;
                 for (k = 0; k < nfds; k++) {
-                    if (k == display_fd || fds[k].revents == 0) {
+                    if (k == display_fd || k == dialog_fd || fds[k].revents == 0) {
                         continue;
                     }
                     if (owner[k] < MAX_EVDEV) {
@@ -1846,9 +1925,15 @@ int main(int argc, char **argv) {
                 ldev_log("poll: %s\n", strerror(errno));
                 break;
             }
-            if (left <= 0 || got_signal || display_fd >= 0) {
+            if (left <= 0 || got_signal || display_fd >= 0 || dialog_fd >= 0) {
                 break;
             }
+        }
+        if (dialog_fd >= 0) {
+            uint32_t active = vkvm_dialog_default()->active;
+            ldev_dialog_poll_dispatch(&dialog_client, fds[dialog_fd].revents);
+            if (active && !vkvm_dialog_default()->active)
+                ldev_notify("ime result id=%u", (unsigned)active);
         }
         if (display_fd >= 0 &&
             display->poll_dispatch(display, fds[display_fd].revents) != 0) {
@@ -1856,6 +1941,7 @@ int main(int argc, char **argv) {
         }
     }
 
+    if (dialog_enabled) ldev_dialog_close(&dialog_client);
     vkvm_audio_report();
     vkvm_audio_synth_stop();
     ldev_presenter_shutdown();

@@ -3408,6 +3408,18 @@ public class Display {
             }
         } // handleInputMethodEvent
 
+        public void handleExternalInputEvent(int kind, int generation, String text) {
+            // #ifdef ENABLE_CHAMELEON
+            BasicTextInputSession session = null;
+            synchronized (LCDUILock) {
+                if (inputSession instanceof BasicTextInputSession) {
+                    session = (BasicTextInputSession)inputSession;
+                    session.externalEvent(kind, generation, text);
+                }
+            }
+            // #endif ENABLE_CHAMELEON
+        }
+
         /**
          * Called from the event delivery loop when a pointer event is seen.
          * DisplayEventConsumer I/F method.

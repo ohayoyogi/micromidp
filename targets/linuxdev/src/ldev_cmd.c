@@ -57,6 +57,11 @@ int ldev_cmd_parse(const char *line, ldev_cmd *out, char *err, size_t errlen) {
         return 0;
     }
 
+    if (strcmp(tok[0], "ime") == 0) {
+        out->type = LDEV_CMD_IME;
+        rest_of_line(line, out->arg, sizeof(out->arg));
+        return 1;
+    }
     if (strcmp(tok[0], "echo") == 0) {
         out->type = LDEV_CMD_ECHO;
         rest_of_line(line, out->arg, sizeof(out->arg));

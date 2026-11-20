@@ -9,6 +9,8 @@ typedef struct {
     int (*request)(void *user, uint32_t id, int constraints, unsigned max_size,
                    const char *label, const char *text);
     void (*cancel)(void *user, uint32_t id);
+    /* Optional dynamic availability check; NULL means always available. */
+    int (*available)(void *user);
 } vkvm_dialog_backend;
 
 typedef int (*vkvm_dialog_sink)(void *user, uint32_t id, const char *text);

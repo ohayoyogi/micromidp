@@ -55,7 +55,7 @@ static int dialog_sink(void *user, uint32_t id, const char *text) {
     (void)user; (void)id; (void)text; dialog_events++; return dialog_sink_fail;
 }
 static void test_dialog_state(void) {
-    const vkvm_dialog_backend backend = { dialog_request, dialog_cancel };
+    const vkvm_dialog_backend backend = { dialog_request, dialog_cancel, NULL };
     vkvm_dialog d;
     uint32_t id;
     vkvm_dialog_init(&d, NULL, NULL, dialog_sink, NULL);
@@ -154,6 +154,23 @@ static void test_dialog_socket(void) {
     CHECK(strcmp(dialog_result, "<cancel>") == 0 && !port.active);
     ldev_dialog_close(&client); close(server); unlink(path);
     CHECK(vkvm_dialog_request(&port, 0, 12, "", "old") == 0);
+    server = socket(AF_UNIX, SOCK_STREAM, 0);
+    CHECK(server >= 0 && bind(server, (struct sockaddr *)&addr, sizeof(addr)) == 0);
+    CHECK(listen(server, 1) == 0);
+    id = vkvm_dialog_request(&port, 0, 12, "", "old");
+    CHECK(id == 4);
+    peer = accept(server, NULL, NULL);
+    CHECK(peer >= 0);
+    CHECK(ldev_dialog_poll_prepare(&client, &pfd) == 1 && poll(&pfd, 1, 1000) > 0);
+    ldev_dialog_poll_dispatch(&client, pfd.revents);
+    n = (int)read(peer, data, sizeof(data)-1);
+    CHECK(n > 0);
+    if (n > 0) {
+        data[n] = 0;
+        CHECK(strcmp(data, "hello 1 micromidp.test\nedit 4 any - 12\t\told\n") == 0);
+    }
+    vkvm_dialog_cancel(&port, id);
+    ldev_dialog_close(&client); close(peer); close(server); unlink(path);
     rmdir(dir);
     if (saved) { setenv("XDG_RUNTIME_DIR", saved, 1); free(saved); }
     else unsetenv("XDG_RUNTIME_DIR");
@@ -166,6 +183,12 @@ static void test_dialog_protocol(void) {
     CHECK(strcmp(line, "edit 42 any password,sensitive 100\tA\\tB\tkana\\n\\\\\n") == 0);
     CHECK(ldev_dialog_edit_line(line, sizeof(line), 1, 2, 9, "", "123") > 0);
     CHECK(strcmp(line, "edit 1 number - 9\t\t123\n") == 0);
+    CHECK(ldev_dialog_edit_line(line, sizeof(line), 1, 1, 9, "", "") > 0 &&
+          strcmp(line, "edit 1 email - 9\t\t\n") == 0);
+    CHECK(ldev_dialog_edit_line(line, sizeof(line), 1, 3, 9, "", "") > 0 &&
+          strcmp(line, "edit 1 phone - 9\t\t\n") == 0);
+    CHECK(ldev_dialog_edit_line(line, sizeof(line), 1, 4, 9, "", "") > 0 &&
+          strcmp(line, "edit 1 url - 9\t\t\n") == 0);
     CHECK(ldev_dialog_edit_line(line, sizeof(line), 1, 0x20000, 9, "", "") < 0);
     CHECK(ldev_dialog_edit_line(line, 10, 1, 0, 9, "", "") < 0);
     CHECK(ldev_dialog_edit_line(line, sizeof(line), 1, 5 | 0x80000 | 0x100000 | 0x200000, 1, "", "") > 0);
@@ -571,6 +594,10 @@ static void test_cmd(void) {
           strcmp(c.arg, "manager") == 0);
     CHECK(ldev_cmd_parse("echo  hello world ", &c, err, sizeof(err)) == 1 &&
           strcmp(c.arg, "hello world") == 0);
+    CHECK(ldev_cmd_parse("ime done \xe3\x81\x82", &c, err, sizeof(err)) == 1 &&
+          c.type == LDEV_CMD_IME && strcmp(c.arg, "done \xe3\x81\x82") == 0);
+    CHECK(ldev_cmd_parse("ime cancel", &c, err, sizeof(err)) == 1 &&
+          c.type == LDEV_CMD_IME && strcmp(c.arg, "cancel") == 0);
     CHECK(ldev_cmd_parse("input off", &c, err, sizeof(err)) == 1 &&
           c.type == LDEV_CMD_INPUT && c.on == 0);
     CHECK(ldev_cmd_parse("display on # back", &c, err, sizeof(err)) == 1 &&

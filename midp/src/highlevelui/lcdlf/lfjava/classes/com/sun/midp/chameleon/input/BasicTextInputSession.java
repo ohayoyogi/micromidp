@@ -63,6 +63,34 @@ public class BasicTextInputSession implements
     
     /** The text component receiving the input */
     protected TextInputComponent textComponent;
+    private int dialogId;
+    private static native int dialogRequest0(int constraints, int maxSize, String label, String text);
+    private static native void dialogCancel0(int id);
+
+    public boolean dialogRequest(TextInputComponent component, int constraints,
+                                 int maxSize, String label, String text) {
+        if (textComponent != component) return false;
+        if (dialogId != 0) return true;
+        char pending = currentMode == null ? 0 : currentMode.getPendingChar();
+        // microMIDP: other modes have no public operation to consume pending text.
+        if (pending != 0 && !(currentMode instanceof BasicInputMode)) return false;
+        dialogId = dialogRequest0(constraints, maxSize, label, text);
+        if (dialogId != 0 && pending != 0)
+            ((BasicInputMode)currentMode).completeInputMode(true);
+        return dialogId != 0;
+    }
+    public void externalEvent(int kind, int id, String text) {
+        if (dialogId == 0 || id != dialogId) return;
+        dialogId = 0;
+        if (kind == 1 && textComponent != null && text != null)
+            textComponent.dialogResult(text);
+    }
+    private void cancelDialog() {
+        if (dialogId != 0) {
+            dialogCancel0(dialogId);
+            dialogId = 0;
+        }
+    }
 
     
     /**
@@ -281,6 +309,7 @@ public class BasicTextInputSession implements
      * characters to the buffer.
      */
     public void endSession() {
+        cancelDialog();
         if (Logging.REPORT_LEVEL <= Logging.INFORMATION) {
             Logging.report(Logging.INFORMATION, LogChannels.LC_HIGHUI,
                 "[BTIS.endSession]");
