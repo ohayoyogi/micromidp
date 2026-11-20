@@ -72,12 +72,23 @@ public class BasicTextInputSession implements
         if (textComponent != component) return false;
         if (dialogId != 0) return true;
         char pending = currentMode == null ? 0 : currentMode.getPendingChar();
-        // microMIDP: other modes have no public operation to consume pending text.
-        if (pending != 0 && !(currentMode instanceof BasicInputMode)) return false;
         dialogId = dialogRequest0(constraints, maxSize, label, text);
-        if (dialogId != 0 && pending != 0)
-            ((BasicInputMode)currentMode).completeInputMode(true);
+        if (dialogId != 0 && pending != 0) finishDialogPending(component, pending);
         return dialogId != 0;
+    }
+    void finishDialogPending(TextInputComponent component, char pending) {
+        if (currentMode instanceof BasicInputMode) {
+            ((BasicInputMode)currentMode).completeInputMode(true);
+        } else {
+            // microMIDP: preserve a pending character on cancellation without
+            // duplicating a commit made by the mode during shutdown.
+            InputMode mode = currentMode;
+            String before = component.dialogCurrentText();
+            endInputMode(mode);
+            if (before.equals(component.dialogCurrentText()))
+                component.commit(String.valueOf(pending));
+            setInputMode(mode);
+        }
     }
     public void externalEvent(int kind, int id, String text) {
         if (dialogId == 0 || id != dialogId) return;

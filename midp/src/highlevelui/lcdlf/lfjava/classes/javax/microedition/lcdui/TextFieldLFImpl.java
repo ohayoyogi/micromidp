@@ -1019,6 +1019,10 @@ class TextFieldLFImpl extends ItemLFImpl implements
      * and should result in any listeners being notified.
      * @param input text to commit 
      */
+    public String dialogCurrentText() {
+        return tf.getString();
+    }
+
     public void dialogResult(String text) {
         try {
             String old = tf.getString();

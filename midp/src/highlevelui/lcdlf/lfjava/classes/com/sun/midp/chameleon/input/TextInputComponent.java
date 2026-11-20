@@ -34,6 +34,8 @@ import javax.microedition.lcdui.Display;
 public interface TextInputComponent {
     /** microMIDP: replace a dialog result after normal constraint validation. */
     public void dialogResult(String text);
+    /** microMIDP: compare the buffer around an input mode shutdown. */
+    public String dialogCurrentText();
 
     /**
      * Retrieve the initial input mode of this text component as

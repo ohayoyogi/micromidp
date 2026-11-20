@@ -168,6 +168,13 @@ test:
 	$(CC) $(TEST_FLAGS) $(RUNNER_CFLAGS) -I$(ROOT)/javacall/implementation/linux_x86 -I$(ROOT)/javacall/interface -I$(ROOT)/javacall/interface/common -I$(ROOT)/midp/src/events/eventqueue/include -I$(ROOT)/midp/src/events/eventqueue_port/include -I$(ROOT)/cldc/src/vm/share/natives -I$(ROOT)/cldc/src/vm/cpu/c -I$(ROOT)/pcsl/types -I$(ROOT)/pcsl/string -I$(ROOT)/pcsl/string/utf16 -o $(OUT)/test/dialog-queue-target test/test_dialog_queue.c $(ROOT)/targets/common/vkvm_dialog_queue.c
 	$(OUT)/test/dialog-queue-target
 
+# The Java handoff test uses the built MIDP classes, but runs on the host JVM.
+test-dialog-pending:
+	@test -n "$(JDK8)" || { echo 'set JDK8'; exit 1; }
+	@mkdir -p $(OUT)/test/dialog-pending
+	$(JDK8)/bin/javac -cp $(MIDP_OUT)/classes.zip -d $(OUT)/test/dialog-pending test/DialogPendingTest.java
+	$(JDK8)/bin/java -cp $(OUT)/test/dialog-pending:$(MIDP_OUT)/classes.zip com.sun.midp.chameleon.input.DialogPendingTest
+
 SMOKE_JAR ?= $(ROOT)/out/size.jar
 SMOKE_RMS_JAR ?= $(ROOT)/out/rms.jar
 SMOKE_AUDIO_JAR ?= $(ROOT)/out/audiotest.jar
@@ -185,4 +192,4 @@ print-config:
 	    'WAYLAND=$(WAYLAND)' 'WAYLAND_ENABLED=$(WAYLAND_ENABLED)' 'PKG_CONFIG=$(PKG_CONFIG)' \
 	    'XDG_SHELL_XML=$(XDG_SHELL_XML)'
 
-.PHONY: all runtime test smoke clean print-config FORCE
+.PHONY: all runtime test test-dialog-pending smoke clean print-config FORCE
