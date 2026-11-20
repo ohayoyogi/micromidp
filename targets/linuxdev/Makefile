@@ -82,7 +82,7 @@ override CPPFLAGS += -Isrc -I$(ROOT)/targets/common/include \
 
 # Device-independent modules: also built natively by `make test`.
 CORE_SRCS := ldev_keys.c ldev_keymap.c ldev_input.c ldev_policy.c ldev_surface.c \
-    ldev_cmd.c ldev_evdev.c ldev_log.c ldev_audio.c ldev_dialog_protocol.c
+    ldev_cmd.c ldev_evdev.c ldev_log.c ldev_audio.c ldev_dialog_protocol.c ldev_dialog.c
 SRCS := $(CORE_SRCS) ldev_display.c ldev_fbdev.c ldev_sim.c main.c
 ifeq ($(WAYLAND_ENABLED),1)
   SRCS += ldev_wayland.c
@@ -90,7 +90,7 @@ ifeq ($(WAYLAND_ENABLED),1)
   WAYLAND_OBJS := $(OBJ_DIR)/xdg-shell-protocol.o
 endif
 OBJS := $(addprefix $(OBJ_DIR)/,$(SRCS:.c=.o)) $(OBJ_DIR)/common/vkvm_ams.o \
-    $(OBJ_DIR)/common/audio_synth.o $(WAYLAND_OBJS)
+    $(OBJ_DIR)/common/audio_synth.o $(OBJ_DIR)/common/vkvm_dialog.o $(WAYLAND_OBJS)
 HEADERS := $(wildcard src/*.h $(ROOT)/targets/common/include/*.h $(JAVACALL)/*.h)
 FLAGS_STAMP := $(OBJ_DIR)/.flags
 
@@ -152,8 +152,9 @@ runtime: all
 # (32-bit time on armhf/i386). The second run needs the host to execute that ABI, which
 # the stack build already requires.
 TEST_SRCS := test/test_unit.c $(addprefix src/,$(CORE_SRCS)) \
-    src/ldev_display.c src/ldev_sim.c src/ldev_fbdev.c
-TEST_FLAGS := -std=gnu99 -Wall -Wextra -Wno-unused-parameter -Wno-format-truncation \
+    src/ldev_display.c src/ldev_sim.c src/ldev_fbdev.c $(ROOT)/targets/common/vkvm_dialog.c
+# The host filesystem may use inode numbers that do not fit 32-bit readdir.
+TEST_FLAGS := -D_FILE_OFFSET_BITS=64 -std=gnu99 -Wall -Wextra -Wno-unused-parameter -Wno-format-truncation \
     -Isrc -I$(ROOT)/javacall/interface/midp -I$(ROOT)/targets/common/include
 TEST_LIBS := -lpthread -ldl
 test:

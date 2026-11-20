@@ -10,12 +10,14 @@
 #include "ldev_cmd.h"
 #include "ldev_display.h"
 #include "ldev_dialog_protocol.h"
+#include "ldev_dialog.h"
 #include "ldev_evdev.h"
 #include "ldev_input.h"
 #include "ldev_keymap.h"
 #include "ldev_keys.h"
 #include "ldev_policy.h"
 #include "ldev_surface.h"
+#include "vkvm_dialog.h"
 
 #include <javacall_keypress.h>
 
@@ -25,6 +27,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <sys/socket.h>
+#include <sys/un.h>
 
 static int failures;
 static int checks;
@@ -36,6 +40,124 @@ static int checks;
         fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); \
     } \
 } while (0)
+
+static int dialog_requests, dialog_cancels, dialog_events, dialog_sink_fail;
+static int dialog_request(void *user, uint32_t id, int constraints, unsigned max_size,
+                          const char *label, const char *text) {
+    (void)user; (void)id; (void)constraints; (void)max_size; (void)label; (void)text;
+    dialog_requests++;
+    return 0;
+}
+static void dialog_cancel(void *user, uint32_t id) {
+    (void)user; (void)id; dialog_cancels++;
+}
+static int dialog_sink(void *user, uint32_t id, const char *text) {
+    (void)user; (void)id; (void)text; dialog_events++; return dialog_sink_fail;
+}
+static void test_dialog_state(void) {
+    const vkvm_dialog_backend backend = { dialog_request, dialog_cancel };
+    vkvm_dialog d;
+    uint32_t id;
+    vkvm_dialog_init(&d, NULL, NULL, dialog_sink, NULL);
+    CHECK(!vkvm_dialog_available(&d));
+    CHECK(vkvm_dialog_request(&d, 0, 10, "", "old") == 0);
+    vkvm_dialog_init(&d, &backend, NULL, dialog_sink, NULL);
+    CHECK(vkvm_dialog_available(&d));
+    CHECK(vkvm_dialog_request(&d, 0x20000, 10, "", "old") == 0);
+    id = vkvm_dialog_request(&d, 0, 10, "", "old");
+    CHECK(id != 0 && dialog_requests == 1);
+    CHECK(vkvm_dialog_request(&d, 0, 10, "", "") == 0);
+    CHECK(vkvm_dialog_complete(&d, id + 1, "bad") != 0);
+    dialog_sink_fail = 1;
+    CHECK(vkvm_dialog_complete(&d, id, "new") != 0 && d.active == id);
+    dialog_sink_fail = 0;
+    CHECK(vkvm_dialog_complete(&d, id, "new") == 0 && d.active == 0);
+    CHECK(dialog_events == 2);
+    CHECK(vkvm_dialog_complete(&d, id, "stale") != 0);
+    id = vkvm_dialog_request(&d, 0, 10, "", "old");
+    vkvm_dialog_cancel(&d, id + 1);
+    CHECK(d.active == id && dialog_cancels == 0);
+    vkvm_dialog_cancel(&d, id);
+    CHECK(d.active == 0 && dialog_cancels == 1);
+    CHECK(vkvm_dialog_complete(&d, id, "stale") != 0);
+    d.serial = UINT32_MAX;
+    CHECK(vkvm_dialog_request(&d, 0, 10, "", "") == 0);
+}
+
+static char dialog_result[100];
+static int socket_sink(void *user, uint32_t id, const char *text) {
+    (void)user; (void)id;
+    snprintf(dialog_result, sizeof(dialog_result), "%s", text ? text : "<cancel>");
+    return dialog_sink_fail;
+}
+static void test_dialog_socket(void) {
+    char dir[] = "/tmp/mmdlg-XXXXXX", path[108], data[512];
+    const char *old = getenv("XDG_RUNTIME_DIR");
+    char *saved = old ? strdup(old) : NULL;
+    struct sockaddr_un addr;
+    struct pollfd pfd;
+    vkvm_dialog port;
+    ldev_dialog client;
+    uint32_t id;
+    int server, peer, n;
+    CHECK(mkdtemp(dir) != NULL);
+    snprintf(path, sizeof(path), "%s/bananui-input-dialog", dir);
+    server = socket(AF_UNIX, SOCK_STREAM, 0);
+    memset(&addr, 0, sizeof(addr)); addr.sun_family = AF_UNIX;
+    snprintf(addr.sun_path, sizeof(addr.sun_path), "%s", path);
+    CHECK(server >= 0 && bind(server, (struct sockaddr *)&addr, sizeof(addr)) == 0);
+    CHECK(listen(server, 1) == 0);
+    CHECK(setenv("XDG_RUNTIME_DIR", dir, 1) == 0);
+    vkvm_dialog_init(&port, &ldev_dialog_backend, &client, socket_sink, NULL);
+    ldev_dialog_init(&client, &port, "micromidp.test");
+    id = vkvm_dialog_request(&port, 0x10000, 12, "label", "old\ntext");
+    CHECK(id != 0);
+    peer = accept(server, NULL, NULL);
+    CHECK(peer >= 0);
+    CHECK(ldev_dialog_poll_prepare(&client, &pfd) == 1);
+    CHECK(poll(&pfd, 1, 1000) > 0);
+    ldev_dialog_poll_dispatch(&client, pfd.revents);
+    n = (int)read(peer, data, sizeof(data)-1);
+    CHECK(n > 0);
+    if (n > 0) {
+        data[n] = 0;
+        CHECK(strcmp(data, "hello 1 micromidp.test\nedit 1 any password 12\tlabel\told\\ntext\n") == 0);
+    }
+    {
+        const char reply[] = "hello 1\nopen 1\ndone 1\tkana\\tOK\n";
+        CHECK(write(peer, reply, sizeof(reply)-1) == (ssize_t)(sizeof(reply)-1));
+    }
+    dialog_sink_fail = 1;
+    CHECK(ldev_dialog_poll_prepare(&client, &pfd) == 1 && poll(&pfd, 1, 1000) > 0);
+    ldev_dialog_poll_dispatch(&client, pfd.revents);
+    CHECK(strcmp(dialog_result, "kana\tOK") == 0 && port.active == id);
+    dialog_sink_fail = 0;
+    ldev_dialog_poll_prepare(&client, &pfd);
+    CHECK(!port.active);
+    id = vkvm_dialog_request(&port, 0, 12, "", "");
+    CHECK(id != 0);
+    vkvm_dialog_cancel(&port, id);
+    CHECK(ldev_dialog_poll_prepare(&client, &pfd) == 1 && poll(&pfd, 1, 1000) > 0);
+    ldev_dialog_poll_dispatch(&client, pfd.revents);
+    n = (int)read(peer, data, sizeof(data)-1);
+    CHECK(n > 0);
+    if (n > 0) {
+        data[n] = 0;
+        CHECK(strcmp(data, "edit 2 any - 12\t\t\ncancel 2\n") == 0);
+    }
+    id = vkvm_dialog_request(&port, 0, 12, "", "");
+    CHECK(id != 0);
+    close(peer);
+    CHECK(ldev_dialog_poll_prepare(&client, &pfd) == 1 && poll(&pfd, 1, 1000) > 0);
+    ldev_dialog_poll_dispatch(&client, pfd.revents);
+    ldev_dialog_poll_prepare(&client, &pfd);
+    CHECK(strcmp(dialog_result, "<cancel>") == 0 && !port.active);
+    ldev_dialog_close(&client); close(server); unlink(path);
+    CHECK(vkvm_dialog_request(&port, 0, 12, "", "old") == 0);
+    rmdir(dir);
+    if (saved) { setenv("XDG_RUNTIME_DIR", saved, 1); free(saved); }
+    else unsetenv("XDG_RUNTIME_DIR");
+}
 
 static void test_dialog_protocol(void) {
     char line[8194];
@@ -50,6 +172,11 @@ static void test_dialog_protocol(void) {
     CHECK(strcmp(line, "edit 1 decimal no-predict,caps-word,caps-sentence 1\t\t\n") == 0);
     CHECK(ldev_dialog_edit_line(line, sizeof(line), 0, 0, 1, "", "") < 0);
     CHECK(ldev_dialog_edit_line(line, sizeof(line), 1, 6, 1, "", "") < 0);
+    CHECK(ldev_dialog_valid_utf8("\xe3\x81\x8b\xf0\x9f\x98\x80"));
+    CHECK(!ldev_dialog_valid_utf8("\xc0\x80"));
+    CHECK(!ldev_dialog_valid_utf8("\xed\xa0\x80"));
+    CHECK(!ldev_dialog_valid_utf8("\xf4\x90\x80\x80"));
+    CHECK(!ldev_dialog_valid_utf8("\xe3\x81"));
 }
 
 /* ------------------------------------------------------------------ keys */
@@ -667,6 +794,8 @@ static void test_presenter_resize(void) {
 }
 
 int main(int argc, char **argv) {
+    test_dialog_state();
+    test_dialog_socket();
     test_dialog_protocol();
     test_keys();
     test_keymap(argc > 1 ? argv[1] : "keymaps");
