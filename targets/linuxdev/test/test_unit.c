@@ -10,6 +10,7 @@
 #include "ldev_cmd.h"
 #include "ldev_display.h"
 #include "ldev_dialog_protocol.h"
+#include "ldev_softkeys_protocol.h"
 #include "ldev_dialog.h"
 #include "ldev_evdev.h"
 #include "ldev_input.h"
@@ -211,6 +212,24 @@ static void test_dialog_protocol(void) {
         text[8193 - prefix] = 0;
         CHECK(ldev_dialog_edit_line(line, sizeof(line), 1, 0, 1, "", text) < 0);
     }
+}
+
+static void test_softkeys_protocol(void) {
+    char line[4098], long_label[4097];
+    const char *labels[4] = {"戻る", "A\tB\nC\r\\", "", ""};
+    CHECK(ldev_softkeys_labels_line(line, sizeof(line), labels) > 0);
+    CHECK(strcmp(line, "labels 戻る\tA\\tB\\nC\\r\\\\\t\t\n") == 0);
+    CHECK(ldev_softkeys_labels_line(line, 10, labels) < 0);
+    labels[0] = "\xc0\x80";
+    CHECK(ldev_softkeys_labels_line(line, sizeof(line), labels) < 0);
+    memset(long_label, 'x', sizeof(long_label));
+    long_label[4086] = 0; /* 7-byte prefix and three tabs make 4096. */
+    labels[0] = long_label; labels[1] = "";
+    CHECK(ldev_softkeys_labels_line(line, sizeof(line), labels) == 4097);
+    long_label[4086] = 'x'; long_label[4087] = 0;
+    CHECK(ldev_softkeys_labels_line(line, sizeof(line), labels) < 0);
+    labels[0] = NULL;
+    CHECK(ldev_softkeys_labels_line(line, sizeof(line), labels) < 0);
 }
 
 /* ------------------------------------------------------------------ keys */
@@ -835,6 +854,7 @@ int main(int argc, char **argv) {
     test_dialog_state();
     test_dialog_socket();
     test_dialog_protocol();
+    test_softkeys_protocol();
     test_keys();
     test_keymap(argc > 1 ? argv[1] : "keymaps");
     test_surface_formats();

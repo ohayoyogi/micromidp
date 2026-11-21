@@ -82,7 +82,7 @@ override CPPFLAGS += -Isrc -I$(ROOT)/targets/common/include \
 
 # Device-independent modules: also built natively by `make test`.
 CORE_SRCS := ldev_keys.c ldev_keymap.c ldev_input.c ldev_policy.c ldev_surface.c \
-    ldev_cmd.c ldev_evdev.c ldev_log.c ldev_audio.c ldev_dialog_protocol.c ldev_dialog.c
+    ldev_cmd.c ldev_evdev.c ldev_log.c ldev_audio.c ldev_dialog_protocol.c ldev_dialog.c ldev_softkeys_protocol.c
 SRCS := $(CORE_SRCS) ldev_display.c ldev_fbdev.c ldev_sim.c main.c
 ifeq ($(WAYLAND_ENABLED),1)
   SRCS += ldev_wayland.c
