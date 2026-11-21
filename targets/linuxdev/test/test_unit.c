@@ -228,6 +228,8 @@ static void test_softkeys_protocol(void) {
     CHECK(ldev_softkeys_labels_line(line, sizeof(line), labels) == 4097);
     long_label[4086] = 'x'; long_label[4087] = 0;
     CHECK(ldev_softkeys_labels_line(line, sizeof(line), labels) < 0);
+    labels[0] = "bad\001";
+    CHECK(ldev_softkeys_labels_line(line, sizeof(line), labels) < 0);
     labels[0] = NULL;
     CHECK(ldev_softkeys_labels_line(line, sizeof(line), labels) < 0);
 }
@@ -252,6 +254,7 @@ static void test_keys(void) {
     CHECK(ldev_key_to_javacall(LDEV_KEY_CALL, &k) && k == JAVACALL_KEY_SEND);
     CHECK(!ldev_key_to_javacall(LDEV_KEY_END, &k));
     CHECK(!ldev_key_to_javacall(LDEV_KEY_SOFT3, &k));
+    CHECK(!ldev_key_to_javacall(LDEV_KEY_SOFT4, &k));
 }
 
 /* ------------------------------------------------------------------ keymap */

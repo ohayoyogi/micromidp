@@ -12,3 +12,5 @@ nettest
 planet-jump
 
 imeprobe
+
+softkeyprobe

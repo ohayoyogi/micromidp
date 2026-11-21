@@ -56,6 +56,7 @@ SUBSYSTEM_LCDLF_NATIVE_FILES += \
     lfj_native_input_mode.c \
     lfj_dialog.c \
     vkvm_dialog.c \
+    vkvm_softkeys.c \
     lfj_SoftButtonLayer_kni.c
 
 

@@ -25,6 +25,7 @@
 #include "ldev_cmd.h"
 #include "ldev_display.h"
 #include "ldev_dialog.h"
+#include "ldev_softkeys.h"
 #include "ldev_dialog_protocol.h"
 #include "vkvm_dialog_queue.h"
 #include "ldev_evdev.h"
@@ -135,8 +136,11 @@ static struct {
     int  list_suites;
     int  install_only;
     int  ime_off;
+    int  softkeys_off;
 } cfg;
 
+static ldev_softkeys softkeys_client;
+static int softkeys_enabled;
 static ldev_dialog dialog_client;
 static int dialog_enabled, dialog_fake;
 static uint32_t fake_cancel_id;
@@ -484,6 +488,7 @@ static void on_lifecycle(int st, int status, void *user) {
     switch ((javacall_lifecycle_state) st) {
     case JAVACALL_LIFECYCLE_MIDLET_PAUSED:
         dialog_pause();
+        if (softkeys_enabled) ldev_softkeys_foreground(&softkeys_client, 0);
         midlet_paused = 1;
         if (pause_requested_at != 0) {
             ldev_notify("pause done (status %d)", status);
@@ -493,6 +498,7 @@ static void on_lifecycle(int st, int status, void *user) {
         }
         break;
     case JAVACALL_LIFECYCLE_MIDLET_RESUMED:
+        if (softkeys_enabled) ldev_softkeys_foreground(&softkeys_client, 1);
         midlet_paused = 0;
         if (resume_requested_at != 0) {
             ldev_notify("resume done (status %d)", status);
@@ -1091,6 +1097,7 @@ static void usage(FILE *f) {
         "                      wayland[:fullscreen] (optional at build time; includes keyboard)\n"
         "  --app-id ID          Wayland toplevel app ID (default micromidp)\n"
         "  --ime MODE          auto | off (default auto)\n"
+        "  --softkeys MODE     auto | off (default auto)\n"
         "  --screen WxH        the screen size MIDlets see (default 240x320)\n"
         "  --scale MODE        integer | fit | none (default integer)\n"
         "  --audio SPEC        alsa[,channels=1|2][,buffer_ms=N][:DEVICE] | wav:FILE | none\n"
@@ -1112,7 +1119,7 @@ static void usage(FILE *f) {
 static int parse_args(int argc, char **argv) {
     enum { O_LIB = 256, O_APPDB, O_DATA, O_CACHE, O_FONT, O_DISPLAY, O_SCREEN, O_SCALE,
            O_INPUT, O_KEYMAP, O_LOGRAW, O_END, O_LID, O_ONEXIT, O_HEAP, O_POOL, O_LOG,
-           O_SUITE, O_AUDIO, O_LIST, O_INSTALL_ONLY, O_REMOVE, O_MIDLET, O_GRAB, O_HELP, O_APP_ID, O_IME };
+           O_SUITE, O_AUDIO, O_LIST, O_INSTALL_ONLY, O_REMOVE, O_MIDLET, O_GRAB, O_HELP, O_APP_ID, O_IME, O_SOFTKEYS };
     static const struct option opts[] = {
         { "lib", 1, 0, O_LIB },         { "appdb", 1, 0, O_APPDB },
         { "data", 1, 0, O_DATA },       { "cache", 1, 0, O_CACHE },
@@ -1127,6 +1134,7 @@ static int parse_args(int argc, char **argv) {
         { "list-suites", 0, 0, O_LIST }, { "install-only", 0, 0, O_INSTALL_ONLY },
         { "remove-suite", 1, 0, O_REMOVE }, { "midlet", 1, 0, O_MIDLET },
         { "app-id", 1, 0, O_APP_ID }, { "ime", 1, 0, O_IME },
+        { "softkeys", 1, 0, O_SOFTKEYS },
         { "help", 0, 0, O_HELP },       { 0, 0, 0, 0 }
     };
     int c;
@@ -1175,6 +1183,11 @@ static int parse_args(int argc, char **argv) {
             snprintf(cfg.suite, sizeof(cfg.suite), "%ld", value);
             break;
         }
+        case O_SOFTKEYS:
+            if (!strcmp(optarg, "auto")) cfg.softkeys_off = 0;
+            else if (!strcmp(optarg, "off")) cfg.softkeys_off = 1;
+            else { fprintf(stderr, "--softkeys: expected auto or off\n"); return -1; }
+            break;
         case O_IME:
             if (!strcmp(optarg, "auto")) cfg.ime_off = 0;
             else if (!strcmp(optarg, "off")) cfg.ime_off = 1;
@@ -1759,6 +1772,11 @@ int main(int argc, char **argv) {
         dialog_enabled = 1;
     }
 
+    if (!cfg.softkeys_off && (!strncmp(cfg.display, "wayland", 7) || !strncmp(cfg.display, "sim", 3))) {
+        ldev_softkeys_init(&softkeys_client, cfg.app_id);
+        vkvm_softkeys_register(&ldev_softkeys_backend, &softkeys_client);
+        softkeys_enabled = 1;
+    }
     ldev_tracker_init(&tracker, on_key, NULL);
     ldev_policy_init(&policy, cfg.end_action, cfg.lid_action);
     if (open_inputs() != 0) {
@@ -1777,9 +1795,9 @@ int main(int argc, char **argv) {
     plan_start();
 
     while (state != S_QUIT) {
-        struct pollfd fds[MAX_EVDEV + MAX_CMD + 2];
+        struct pollfd fds[MAX_EVDEV + MAX_CMD + 3];
         int owner[MAX_EVDEV + MAX_CMD];
-        int display_fd = -1, dialog_fd = -1;
+        int display_fd = -1, dialog_fd = -1, softkeys_fd = -1;
         long long now = ldev_now_ms();
         long long deadline;
         long long next_vm = -1;
@@ -1841,6 +1859,11 @@ int main(int argc, char **argv) {
                     vkvm_dialog_cancel(vkvm_dialog_default(), vkvm_dialog_default()->active);
                     ldev_dialog_close(&dialog_client);
                 }
+                if (softkeys_enabled) {
+                    ldev_softkeys_close(&softkeys_client);
+                    vkvm_softkeys_labels("", "");
+                    ldev_softkeys_foreground(&softkeys_client, 1);
+                }
                 session_ended();
                 continue;
             }
@@ -1873,6 +1896,8 @@ int main(int argc, char **argv) {
                 owner[nfds++] = MAX_EVDEV + i;
             }
         }
+        if (softkeys_enabled && vm_active && ldev_softkeys_prepare(&softkeys_client, &fds[nfds], now))
+            softkeys_fd = nfds++;
         if (dialog_enabled && ldev_dialog_poll_prepare(&dialog_client, &fds[nfds]))
             dialog_fd = nfds++;
         if (display->poll_prepare != NULL) {
@@ -1895,7 +1920,7 @@ int main(int argc, char **argv) {
             int r;
 
             if (vm_active && !frozen && vkvm_timeslice_requested()) {
-                if (display_fd < 0 && dialog_fd < 0) {
+                if (display_fd < 0 && dialog_fd < 0 && softkeys_fd < 0) {
                     break;
                 }
                 /* microMIDP: drain ready compositor events even when the VM keeps
@@ -1906,7 +1931,7 @@ int main(int argc, char **argv) {
             if (r > 0) {
                 int k;
                 for (k = 0; k < nfds; k++) {
-                    if (k == display_fd || k == dialog_fd || fds[k].revents == 0) {
+                    if (k == display_fd || k == dialog_fd || k == softkeys_fd || fds[k].revents == 0) {
                         continue;
                     }
                     if (owner[k] < MAX_EVDEV) {
@@ -1925,10 +1950,12 @@ int main(int argc, char **argv) {
                 ldev_log("poll: %s\n", strerror(errno));
                 break;
             }
-            if (left <= 0 || got_signal || display_fd >= 0 || dialog_fd >= 0) {
+            if (left <= 0 || got_signal || display_fd >= 0 || dialog_fd >= 0 || softkeys_fd >= 0) {
                 break;
             }
         }
+        if (softkeys_fd >= 0)
+            ldev_softkeys_dispatch(&softkeys_client, fds[softkeys_fd].revents, ldev_now_ms());
         if (dialog_fd >= 0) {
             uint32_t active = vkvm_dialog_default()->active;
             ldev_dialog_poll_dispatch(&dialog_client, fds[dialog_fd].revents);
@@ -1942,6 +1969,7 @@ int main(int argc, char **argv) {
     }
 
     if (dialog_enabled) ldev_dialog_close(&dialog_client);
+    if (softkeys_enabled) { ldev_softkeys_close(&softkeys_client); vkvm_softkeys_register(NULL, NULL); }
     vkvm_audio_report();
     vkvm_audio_synth_stop();
     ldev_presenter_shutdown();

@@ -37,7 +37,7 @@ make -C targets/linuxdev test       # 単体試験（VM 不要）
 make -C targets/linuxdev smoke      # 仮想パネルで MIDlet を動かす結合試験
 ```
 
-`smoke` は `out/size.jar` と `out/imeprobe.jar` を使い、`out/rms.jar`、`out/audiotest.jar` があれば追加で使います。
+`smoke` は `out/size.jar`、`out/imeprobe.jar`、`out/softkeyprobe.jar` を使い、`out/rms.jar`、`out/audiotest.jar` があれば追加で使います。
 これらは `scripts/build-content.sh` で作ります（[サンプル一覧](../samples/README.md)）。
 
 ### 端末向けバイナリの ABI
@@ -97,6 +97,7 @@ JAR を指定しなければ、MIDP のアプリケーションマネージャ�
 | `--audio SPEC` | `alsa:default` | 下記「音声」 |
 | `--input SPEC` | `evdev`（Wayland では seat） | 下記「入力」。複数指定できる |
 | `--ime MODE` | `auto` | `auto` は OS ダイアログへ必要時に接続、`off` は従来入力だけを使う |
+| `--softkeys MODE` | `auto` | Wayland と sim で OS ソフトキーへ接続を試みる。`off` は従来の行を使う |
 | `--keymap FILE` | なし | 下記「キー対応ファイル」 |
 | `--log-raw` | なし | 入力イベントをすべて、対応する論理キーとともにログへ出す |
 | `--grab` | なし | 開いた evdev デバイスを入力が有効な間 `EVIOCGRAB` で独占する。キーがカーネルのコンソール（VT）や他のプロセスにも届くのを防ぐ。`input off` の間は手放す |
@@ -104,6 +105,21 @@ JAR を指定しなければ、MIDP のアプリケーションマネージャ�
 | `--lid ACTION` | `pause` | 閉じたときの動作。`pause`、`blank`、`none` |
 | `--on-exit ACTION` | `manager` | MIDlet 終了後の動作。`manager`、`quit`、`stay` |
 | `--heap KB` / `--pool KB` | `2048` / `4096` | Java ヒープと VM のメモリプール |
+
+## OS ソフトキーバー
+
+Wayland と sim の `--softkeys auto` は `$XDG_RUNTIME_DIR/bananui-softkeys` に
+非ブロッキングで接続し、Wayland の `--app-id` と同じ ID で現在の左右コマンドを送ります。
+シェルが再起動した場合も再接続します。接続できないときや切断時は従来の行へ戻ります。
+fbdev と `--softkeys off` は従来どおりです。KYF31 の F3/F4 は MIDP コマンドへ対応していないため、
+下段は空欄です。中断・バックグラウンドではラベルを消します。AMS も MIDP の画面なので
+その時点のコマンドを表示します（英語スキンのアプリ一覧では `Exit` / `Launch`）。
+MIDlet の無いランチャー待機中は micromidp のラベルを消し、
+ランチャー自身のラベルがあればシェルがそれを表示します。
+
+互換性のため MIDP の論理画面寸法と従来のソフトキー行の高さは維持します。
+接続中は行を黒く塗り、コマンドだけを OS 側へ表示します。Canvas の高さ、
+`sizeChanged`、全画面の寸法、`--scale fit` の計算は変えません。
 
 ## 画面
 

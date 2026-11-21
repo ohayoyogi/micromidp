@@ -83,7 +83,7 @@ override CPPFLAGS += -Isrc -I$(ROOT)/targets/common/include \
 # Device-independent modules: also built natively by `make test`.
 CORE_SRCS := ldev_keys.c ldev_keymap.c ldev_input.c ldev_policy.c ldev_surface.c \
     ldev_cmd.c ldev_evdev.c ldev_log.c ldev_audio.c ldev_dialog_protocol.c ldev_dialog.c ldev_softkeys_protocol.c
-SRCS := $(CORE_SRCS) ldev_display.c ldev_fbdev.c ldev_sim.c main.c
+SRCS := $(CORE_SRCS) ldev_softkeys.c ldev_display.c ldev_fbdev.c ldev_sim.c main.c
 ifeq ($(WAYLAND_ENABLED),1)
   SRCS += ldev_wayland.c
   override CPPFLAGS += -DLDEV_WAYLAND $(WAYLAND_CFLAGS) -I$(OBJ_DIR)
@@ -167,6 +167,10 @@ test:
 	$(OUT)/test/dialog-queue-host
 	$(CC) $(TEST_FLAGS) $(RUNNER_CFLAGS) -I$(ROOT)/javacall/implementation/linux_x86 -I$(ROOT)/javacall/interface -I$(ROOT)/javacall/interface/common -I$(ROOT)/midp/src/events/eventqueue/include -I$(ROOT)/midp/src/events/eventqueue_port/include -I$(ROOT)/cldc/src/vm/share/natives -I$(ROOT)/cldc/src/vm/cpu/c -I$(ROOT)/pcsl/types -I$(ROOT)/pcsl/string -I$(ROOT)/pcsl/string/utf16 -o $(OUT)/test/dialog-queue-target test/test_dialog_queue.c $(ROOT)/targets/common/vkvm_dialog_queue.c
 	$(OUT)/test/dialog-queue-target
+	cc $(TEST_FLAGS) -I$(ROOT)/javacall/implementation/linux_x86 -I$(ROOT)/javacall/interface -I$(ROOT)/javacall/interface/common -o $(OUT)/test/softkeys-host test/test_softkeys.c src/ldev_softkeys.c src/ldev_softkeys_protocol.c src/ldev_dialog_protocol.c $(ROOT)/targets/common/vkvm_softkeys.c
+	$(OUT)/test/softkeys-host
+	$(CC) $(TEST_FLAGS) $(RUNNER_CFLAGS) -I$(ROOT)/javacall/implementation/linux_x86 -I$(ROOT)/javacall/interface -I$(ROOT)/javacall/interface/common -o $(OUT)/test/softkeys-target test/test_softkeys.c src/ldev_softkeys.c src/ldev_softkeys_protocol.c src/ldev_dialog_protocol.c $(ROOT)/targets/common/vkvm_softkeys.c
+	$(OUT)/test/softkeys-target
 
 # The Java handoff test uses the built MIDP classes, but runs on the host JVM.
 test-dialog-pending:
@@ -179,9 +183,11 @@ SMOKE_JAR ?= $(ROOT)/out/size.jar
 SMOKE_RMS_JAR ?= $(ROOT)/out/rms.jar
 SMOKE_AUDIO_JAR ?= $(ROOT)/out/audiotest.jar
 SMOKE_IME_JAR ?= $(ROOT)/out/imeprobe.jar
+SMOKE_SOFTKEY_JAR ?= $(ROOT)/out/softkeyprobe.jar
 smoke: runtime
 	python3 test/smoke.py --runtime $(RUNTIME) --jar $(SMOKE_JAR) $(if $(wildcard $(SMOKE_RMS_JAR)),--rms-jar $(SMOKE_RMS_JAR)) \
 	    $(if $(wildcard $(SMOKE_AUDIO_JAR)),--audio-jar $(SMOKE_AUDIO_JAR)) --ime-jar $(SMOKE_IME_JAR) --work $(OUT)/smoke
+	python3 test/softkeys_smoke.py $(RUNTIME) $(OUT)/softkeys-smoke $(SMOKE_SOFTKEY_JAR) $(SMOKE_JAR)
 
 clean:
 	rm -rf $(OUT)

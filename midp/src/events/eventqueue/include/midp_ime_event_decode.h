@@ -20,7 +20,8 @@ static int midp_decode_ime_event(const unsigned char *buffer, int length,
     if (header.event_type != JAVACALL_IME_EVENT_ID ||
         header.text_length > JAVACALL_IME_TEXT_MAX ||
         (size_t)length != JAVACALL_IME_HEADER_SIZE + header.text_length ||
-        (header.kind != JAVACALL_IME_CANCELLED && header.kind != JAVACALL_IME_DONE)) return 0;
+        (header.kind != JAVACALL_IME_CANCELLED && header.kind != JAVACALL_IME_DONE &&
+         header.kind != JAVACALL_SOFTKEYS_CHANGED)) return 0;
     if (header.kind == JAVACALL_IME_DONE) {
         if (memchr(text, 0, header.text_length) ||
             pcsl_string_convert_from_utf8((const jbyte *)text, (jsize)header.text_length,

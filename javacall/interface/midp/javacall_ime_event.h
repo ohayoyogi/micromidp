@@ -7,6 +7,8 @@
 #define JAVACALL_IME_TEXT_MAX 8192
 #define JAVACALL_IME_CANCELLED 0
 #define JAVACALL_IME_DONE 1
+/* microMIDP: transport availability notification shares the UI event route. */
+#define JAVACALL_SOFTKEYS_CHANGED 2
 typedef struct {
     int event_type, kind;
     uint32_t generation, text_length;

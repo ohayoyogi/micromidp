@@ -50,6 +50,11 @@ int main(void) {
         length != (int)JAVACALL_IME_HEADER_SIZE ||
         !midp_decode_ime_event((const unsigned char *)&received, length, &decoded) ||
         decoded.intParam1 != JAVACALL_IME_CANCELLED) return 1;
+    received.kind = JAVACALL_SOFTKEYS_CHANGED;
+    if (!midp_decode_ime_event((const unsigned char *)&received, length, &decoded) ||
+        decoded.intParam1 != JAVACALL_SOFTKEYS_CHANGED) return 1;
+    received.text_length = 1;
+    if (midp_decode_ime_event((const unsigned char *)&received, length + 1, &decoded)) return 1;
     memset(large, 'a', sizeof(large));
     large[JAVACALL_IME_TEXT_MAX] = 0;
     if (vkvm_dialog_queue_sink(NULL, 8, large) || received.text_length != JAVACALL_IME_TEXT_MAX)

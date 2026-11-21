@@ -19,6 +19,8 @@ int ldev_softkeys_labels_line(char *out, size_t capacity, const char *labels[4])
             unsigned char c = *p++;
             char esc = c == '\\' ? '\\' : c == '\t' ? 't' :
                        c == '\n' ? 'n' : c == '\r' ? 'r' : 0;
+            /* The server rejects other unescaped ASCII control bytes. */
+            if (!esc && (c < 32 || c == 127)) return -1;
             if (pos + (esc ? 2 : 1) > 4096 || pos + (esc ? 2 : 1) >= capacity)
                 return -1;
             if (esc) { out[pos++] = '\\'; out[pos++] = esc; }

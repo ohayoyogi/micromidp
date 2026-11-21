@@ -18,3 +18,4 @@ hang.jar    HANGS THE MACHINE ON PURPOSE. The acceptance test for A-02 (the hear
             outlive the VM). Build with VKVM_CONTENT_INCLUDE=hang.jar when you want it.
 
 imeprobe.jar text-entry dialog diagnostic
+softkeyprobe.jar system soft key diagnostic
