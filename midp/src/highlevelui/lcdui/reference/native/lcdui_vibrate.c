@@ -60,11 +60,13 @@ KNIDECL(com_sun_midp_lcdui_DisplayDeviceAccess_vibrate0) {
     jboolean onoff = KNI_GetParameterAsBoolean(2);
     int displayId = KNI_GetParameterAsInt(1);
 
-    if(!midpHasForeground(displayId) || anc_stop_vibrate() == KNI_FALSE){
+    if (!midpHasForeground(displayId)) {
         KNI_ReturnBoolean(KNI_FALSE);
     } else if (KNI_FALSE == onoff) {
         KNI_ReturnBoolean(anc_stop_vibrate());
     } else {
+        /* microMIDP: stopping an idle vibrator must not prevent a new request. */
+        anc_stop_vibrate();
         KNI_ReturnBoolean(anc_start_vibrate());
     }
 }
