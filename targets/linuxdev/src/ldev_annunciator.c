@@ -73,6 +73,10 @@ static int ensure_open(void) {
     return backend != 0;
 }
 
+long long ldev_annunciator_deadline(void) {
+    return backend && sched.active ? (long long) sched.deadline_ms : -1;
+}
+
 void ldev_annunciator_tick(void) {
     if (backend) ldev_feedback_tick(&sched, now_ms());
 }

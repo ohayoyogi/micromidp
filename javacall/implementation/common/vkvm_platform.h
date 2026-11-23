@@ -41,6 +41,9 @@ void vkvm_sleep_ms(int ms);
  */
 void vkvm_timers_poll(void);
 
+/** Milliseconds until the earliest running timer is due (0 = due now), or -1 for none. */
+javacall_int64 vkvm_timers_next_due(void);
+
 #if defined(VKVM_NO_THREADS)
 
 /**

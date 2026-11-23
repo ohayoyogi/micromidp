@@ -115,4 +115,9 @@ void vkvm_platform_sleep_ms(int ms) {
 /* Where there are threads, the timers run on one and there is nothing to poll. */
 void vkvm_timers_poll(void) {
 }
+
+/* Their callbacks post events, and posting an event asks for a slice (and wakes the loop). */
+javacall_int64 vkvm_timers_next_due(void) {
+    return -1;
+}
 #endif

@@ -48,8 +48,20 @@ void vkvm_set_lifecycle_listener(vkvm_lifecycle_listener_fn fn, void *user) {
     lifecycle_listener_user = user;
 }
 
+static void (*timeslice_notify)(void);
+
+void vkvm_set_timeslice_notify(void (*fn)(void)) {
+    timeslice_notify = fn;
+}
+
 void javacall_schedule_vm_timeslice(void) {
+    void (*notify)(void) = timeslice_notify;
+
     timeslice_requested = 1;
+    /* The hook must be as harmless as the flag: a non-blocking write to a wake-up fd. */
+    if (notify != NULL) {
+        notify();
+    }
 }
 
 int vkvm_timeslice_requested(void) {

@@ -244,6 +244,18 @@ int vkvm_socket_available(int fd) {
 
 /* ---------------------------------------------------------------- the pump */
 
+/* Any operation waiting for readiness or a name lookup: the pump must keep running. */
+static int vkvm_net_any_pending(void) {
+    Socket *s;
+
+    for (s = sockets; s != NULL; s = s->next) {
+        if (s->pending != VKVM_OP_NONE) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 void vkvm_net_pump(void) {
     vkvm_pollfd fds[16];
     Socket *watched[16];
@@ -376,6 +388,7 @@ javacall_result javacall_network_init_start(void) {
         return JAVACALL_FAIL;
     }
     vkvm_net_set_pump(vkvm_net_pump);
+    vkvm_net_set_busy(vkvm_net_any_pending);
     return JAVACALL_OK;
 }
 
@@ -396,6 +409,7 @@ javacall_result javacall_network_finalize_start(void) {
         vkvm_socket_free(s);         /* and only here does the struct go */
     }
     vkvm_net_set_pump(NULL);
+    vkvm_net_set_busy(NULL);
     return JAVACALL_OK;
 }
 

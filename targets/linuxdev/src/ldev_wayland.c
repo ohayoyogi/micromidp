@@ -551,6 +551,11 @@ static void repeat_tick(wayland *w) {
     }
 }
 
+static long long wayland_next_deadline(ldev_display *d) {
+    wayland *w = d->priv;
+    return w->repeat_key >= 0 && w->repeat_rate ? w->repeat_at : -1;
+}
+
 static int wayland_prepare(ldev_display *d, struct pollfd *fd) {
     wayland *w = d->priv;
     if (wl_display_dispatch_pending(w->connection) < 0) return fail(w, "compositor disconnected");
@@ -704,6 +709,7 @@ ldev_display *ldev_wayland_open(const char *args, const char *app_id, char *err,
     d->set_input = wayland_input;
     d->poll_prepare = wayland_prepare;
     d->poll_dispatch = wayland_dispatch;
+    d->next_deadline = wayland_next_deadline;
     d->close = wayland_close;
     return d;
 error:
