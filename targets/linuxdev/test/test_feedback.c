@@ -31,6 +31,9 @@ int main(void) {
     ldev_feedback_stop(&f);
     ldev_feedback_tick(&f, 16000);
     assert(backend.plays == 2 && !f.active);
+    assert(ldev_feedback_vibrate(&f, 15000, 20000));
+    ldev_feedback_tick(&f, 36000);
+    assert(backend.plays == 3 && !f.active);
     backend.fail = 1;
     assert(!ldev_feedback_vibrate(&f, 1, 0));
     assert(ldev_feedback_vibrate(&f, 0, 0));

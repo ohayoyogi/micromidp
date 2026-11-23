@@ -16,7 +16,7 @@ typedef struct {
 typedef struct {
     const ldev_feedback_ops *ops;
     void *context;
-    uint64_t remaining_ms;
+    uint64_t end_ms;
     uint64_t deadline_ms;
     int active;
 } ldev_feedback;

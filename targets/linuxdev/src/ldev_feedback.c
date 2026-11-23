@@ -17,16 +17,16 @@ void ldev_feedback_init(ldev_feedback *feedback, const ldev_feedback_ops *ops, v
 }
 void ldev_feedback_stop(ldev_feedback *feedback) {
     feedback->active = 0;
-    feedback->remaining_ms = 0;
+    feedback->end_ms = 0;
     if (feedback->ops && feedback->ops->stop) feedback->ops->stop(feedback->context);
 }
 static int next_segment(ldev_feedback *feedback, uint64_t now_ms) {
-    unsigned n = feedback->remaining_ms > SEGMENT_MAX_MS ? SEGMENT_MAX_MS : (unsigned)feedback->remaining_ms;
+    uint64_t remaining = feedback->end_ms - now_ms;
+    unsigned n = remaining > SEGMENT_MAX_MS ? SEGMENT_MAX_MS : (unsigned)remaining;
     if (!feedback->ops || !feedback->ops->play || feedback->ops->play(feedback->context, n) != 0) {
         ldev_feedback_stop(feedback);
         return 0;
     }
-    feedback->remaining_ms -= n;
     feedback->deadline_ms = now_ms + n;
     feedback->active = 1;
     return 1;
@@ -34,12 +34,12 @@ static int next_segment(ldev_feedback *feedback, uint64_t now_ms) {
 int ldev_feedback_vibrate(ldev_feedback *feedback, unsigned milliseconds, uint64_t now_ms) {
     ldev_feedback_stop(feedback);
     if (!milliseconds) return 1;
-    feedback->remaining_ms = milliseconds;
+    feedback->end_ms = now_ms + milliseconds;
     return next_segment(feedback, now_ms);
 }
 void ldev_feedback_tick(ldev_feedback *feedback, uint64_t now_ms) {
     if (!feedback->active || now_ms < feedback->deadline_ms) return;
-    if (feedback->remaining_ms) next_segment(feedback, now_ms);
+    if (now_ms < feedback->end_ms) next_segment(feedback, now_ms);
     else ldev_feedback_stop(feedback);
 }
 int ldev_feedback_led(ldev_feedback *feedback, uint32_t rgb,
