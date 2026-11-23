@@ -159,6 +159,14 @@ TEST_FLAGS := -D_FILE_OFFSET_BITS=64 -std=gnu99 -Wall -Wextra -Wno-unused-parame
 TEST_LIBS := -lpthread -ldl
 test:
 	@mkdir -p $(OUT)/test
+	cc $(TEST_FLAGS) -o $(OUT)/test/feedback-host test/test_feedback.c src/ldev_feedback.c
+	$(OUT)/test/feedback-host
+	$(CC) $(TEST_FLAGS) $(RUNNER_CFLAGS) -o $(OUT)/test/feedback-target test/test_feedback.c src/ldev_feedback.c
+	$(OUT)/test/feedback-target
+	cc $(TEST_FLAGS) -o $(OUT)/test/feedback-evdev-host test/test_feedback_evdev.c src/ldev_feedback_evdev.c
+	$(OUT)/test/feedback-evdev-host
+	$(CC) $(TEST_FLAGS) $(RUNNER_CFLAGS) -o $(OUT)/test/feedback-evdev-target test/test_feedback_evdev.c src/ldev_feedback_evdev.c
+	$(OUT)/test/feedback-evdev-target
 	cc $(TEST_FLAGS) -o $(OUT)/test/unit-host $(TEST_SRCS) $(TEST_LIBS)
 	$(OUT)/test/unit-host keymaps
 	$(CC) $(TEST_FLAGS) $(RUNNER_CFLAGS) -o $(OUT)/test/unit-target $(TEST_SRCS) $(TEST_LIBS)
