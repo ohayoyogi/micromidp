@@ -12,6 +12,7 @@ microMIDPで試す・開発するゲームと診断アプリの入口です。1�
 | `rms` | `rms.jar` | `src/RMSMIDlet.java` | RecordStore 保存診断 | 同上（既定除外） |
 | `size` | `size.jar` | `src/SizeMIDlet.java` | Canvas 寸法・色・図形診断 | 同上（既定除外） |
 | `starraid` | `starraid.jar` | `src/StarRaidMIDlet.java` | ゲーム | 同上 |
+| `feedbackprobe` | `feedbackprobe.jar` | `src/FeedbackProbeMIDlet.java` | 振動・バックライト診断 | 同上（既定除外） |
 | `softkeyprobe` | `softkeyprobe.jar` | `src/SoftkeyProbeMIDlet.java` | ソフトキー診断 | 同上（既定除外） |
 | `imeprobe` | `imeprobe.jar` | `src/ImeProbeMIDlet.java` | 文字入力ダイアログ診断 | 同上（既定除外） |
 | `text` | `text.jar` | `src/TextMIDlet.java` | キー・Command・文字入力診断 | 同上（既定除外） |
@@ -22,7 +23,7 @@ microMIDPで試す・開発するゲームと診断アプリの入口です。1�
 | `planet-jump` | `planetjump.jar` | `src/com/micromidp/planetjump/` | ゲーム | 同上 |
 | `hello-midlet` | `hello-midlet.jar`（Windows） | `src/HelloMIDlet.java` | Windows・開発用の最小起動確認 | `scripts/build-midlet-windows.sh` / `midletc` |
 
-**`hang.jar` は意図的にVMを停止させます。** 既定ではインストールせず、必要なビルドだけ `VKVM_CONTENT_INCLUDE=hang.jar` を指定します。[EXCLUDE](EXCLUDE) の `rms`、`size`、`text`、`audiotest`、`imeprobe`、`softkeyprobe` もコンパイルしますが、既定の `apps.txt` には入りません。
+**`hang.jar` は意図的にVMを停止させます。** 既定ではインストールせず、必要なビルドだけ `VKVM_CONTENT_INCLUDE=hang.jar` を指定します。[EXCLUDE](EXCLUDE) の `rms`、`size`、`text`、`audiotest`、`imeprobe`、`softkeyprobe`、`feedbackprobe` もコンパイルしますが、既定の `apps.txt` には入りません。
 
 `imeprobe` は TextBox の各ユーザー編集を記録するため、microMIDP 固有の任意の変更通知を使います。標準 MIDP にこの通知はなく、他の実装でこのサンプルをビルドするには変更が必要です。PASSWORD を含むすべての値を UTF-16 hex で出力するため、実際の秘密を入力しないでください。
 

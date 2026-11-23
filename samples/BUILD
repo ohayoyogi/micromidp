@@ -14,3 +14,5 @@ planet-jump
 imeprobe
 
 softkeyprobe
+
+feedbackprobe
