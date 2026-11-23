@@ -26,6 +26,7 @@
 #include "ldev_display.h"
 #include "ldev_dialog.h"
 #include "ldev_softkeys.h"
+#include "ldev_annunciator.h"
 #include "ldev_dialog_protocol.h"
 #include "vkvm_dialog_queue.h"
 #include "ldev_evdev.h"
@@ -137,6 +138,8 @@ static struct {
     int  install_only;
     int  ime_off;
     int  softkeys_off;
+    ldev_feedback_mode feedback;
+    char vibrator[256];
 } cfg;
 
 static ldev_softkeys softkeys_client;
@@ -487,6 +490,7 @@ static void on_lifecycle(int st, int status, void *user) {
 
     switch ((javacall_lifecycle_state) st) {
     case JAVACALL_LIFECYCLE_MIDLET_PAUSED:
+        ldev_annunciator_stop();
         dialog_pause();
         if (softkeys_enabled) ldev_softkeys_foreground(&softkeys_client, 0);
         midlet_paused = 1;
@@ -719,6 +723,7 @@ static void freeze_vm(void) {
         ldev_notify("freeze rejected: nothing is running");
         return;
     }
+    ldev_annunciator_stop();
     if (frozen) {
         ldev_notify("freeze already");
         return;
@@ -933,6 +938,7 @@ static void on_command(const ldev_cmd *c, void *user) {
         break;
     case LDEV_CMD_INPUT:
         if (!c->on && input_enabled) {
+            ldev_annunciator_stop();
             /* Release first, while the releases can still reach the MIDlet. Let go of the
              * devices before the notice, so a launcher can grab them once it sees it. */
             ldev_tracker_release_all(&tracker);
@@ -947,6 +953,7 @@ static void on_command(const ldev_cmd *c, void *user) {
         ldev_notify("input %s", input_enabled ? "on" : "off");
         break;
     case LDEV_CMD_DISPLAY:
+        if (!c->on) ldev_annunciator_stop();
         ldev_presenter_set_hold(!c->on);
         ldev_notify("display %s", c->on ? "on" : "off");
         break;
@@ -1098,6 +1105,9 @@ static void usage(FILE *f) {
         "  --app-id ID          Wayland toplevel app ID (default micromidp)\n"
         "  --ime MODE          auto | off (default auto)\n"
         "  --softkeys MODE     auto | off (default auto)\n"
+        "  --feedback MODE     auto (feedbackd, follows manner mode) | evdev (direct, ignores\n"
+        "                      manner mode) | none (default auto)\n"
+        "  --vibrator PATH     evdev FF device for --feedback evdev (default: find by name)\n"
         "  --screen WxH        the screen size MIDlets see (default 240x320)\n"
         "  --scale MODE        integer | fit | none (default integer)\n"
         "  --audio SPEC        alsa[,channels=1|2][,buffer_ms=N][:DEVICE] | wav:FILE | none\n"
@@ -1119,7 +1129,7 @@ static void usage(FILE *f) {
 static int parse_args(int argc, char **argv) {
     enum { O_LIB = 256, O_APPDB, O_DATA, O_CACHE, O_FONT, O_DISPLAY, O_SCREEN, O_SCALE,
            O_INPUT, O_KEYMAP, O_LOGRAW, O_END, O_LID, O_ONEXIT, O_HEAP, O_POOL, O_LOG,
-           O_SUITE, O_AUDIO, O_LIST, O_INSTALL_ONLY, O_REMOVE, O_MIDLET, O_GRAB, O_HELP, O_APP_ID, O_IME, O_SOFTKEYS };
+           O_SUITE, O_AUDIO, O_LIST, O_INSTALL_ONLY, O_REMOVE, O_MIDLET, O_GRAB, O_HELP, O_APP_ID, O_IME, O_SOFTKEYS, O_FEEDBACK, O_VIBRATOR };
     static const struct option opts[] = {
         { "lib", 1, 0, O_LIB },         { "appdb", 1, 0, O_APPDB },
         { "data", 1, 0, O_DATA },       { "cache", 1, 0, O_CACHE },
@@ -1135,6 +1145,7 @@ static int parse_args(int argc, char **argv) {
         { "remove-suite", 1, 0, O_REMOVE }, { "midlet", 1, 0, O_MIDLET },
         { "app-id", 1, 0, O_APP_ID }, { "ime", 1, 0, O_IME },
         { "softkeys", 1, 0, O_SOFTKEYS },
+        { "feedback", 1, 0, O_FEEDBACK }, { "vibrator", 1, 0, O_VIBRATOR },
         { "help", 0, 0, O_HELP },       { 0, 0, 0, 0 }
     };
     int c;
@@ -1188,6 +1199,13 @@ static int parse_args(int argc, char **argv) {
             else if (!strcmp(optarg, "off")) cfg.softkeys_off = 1;
             else { fprintf(stderr, "--softkeys: expected auto or off\n"); return -1; }
             break;
+        case O_FEEDBACK:
+            if (ldev_feedback_parse_mode(optarg, &cfg.feedback) != 0) {
+                fprintf(stderr, "--feedback: expected auto, evdev or none\n");
+                return -1;
+            }
+            break;
+        case O_VIBRATOR: COPY(vibrator); break;
         case O_IME:
             if (!strcmp(optarg, "auto")) cfg.ime_off = 0;
             else if (!strcmp(optarg, "off")) cfg.ime_off = 1;
@@ -1765,6 +1783,7 @@ int main(int argc, char **argv) {
     vkvm_set_screen_size(cfg.screen_w, cfg.screen_h);
     vkvm_set_present((vkvm_present_fn) ldev_presenter_present, NULL);
     vkvm_set_lifecycle_listener(on_lifecycle, NULL);
+    ldev_annunciator_configure(cfg.feedback, cfg.vibrator, "org.bananui.Micromidp");
     if (!cfg.ime_off) {
         ldev_dialog_init(&dialog_client, vkvm_dialog_default(), cfg.app_id);
         vkvm_dialog_init(vkvm_dialog_default(), &dialog_backend, &dialog_client,
@@ -1848,6 +1867,7 @@ int main(int argc, char **argv) {
         }
 
         /* One VM slice, unless frozen. */
+        ldev_annunciator_tick();
         if (vm_active && !frozen) {
             vkvm_timers_poll();
             vkvm_media_poll();
@@ -1972,6 +1992,7 @@ int main(int argc, char **argv) {
     if (softkeys_enabled) { ldev_softkeys_close(&softkeys_client); vkvm_softkeys_register(NULL, NULL); }
     vkvm_audio_report();
     vkvm_audio_synth_stop();
+    ldev_annunciator_shutdown();
     ldev_presenter_shutdown();
     display->close(display);
     for (i = 0; i < nevdev; i++) {

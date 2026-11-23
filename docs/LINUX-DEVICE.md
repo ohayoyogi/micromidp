@@ -98,6 +98,8 @@ JAR を指定しなければ、MIDP のアプリケーションマネージャ�
 | `--input SPEC` | `evdev`（Wayland では seat） | 下記「入力」。複数指定できる |
 | `--ime MODE` | `auto` | `auto` は OS ダイアログへ必要時に接続、`off` は従来入力だけを使う |
 | `--softkeys MODE` | `auto` | Wayland と sim で OS ソフトキーへ接続を試みる。`off` は従来の行を使う |
+| `--feedback MODE` | `auto` | `Display.vibrate()` の出力先。`auto` は feedbackd（マナーモードに従う）、`evdev` は振動デバイスを直接使う（マナーモードを無視する）、`none` は振動しない |
+| `--vibrator PATH` | 名前で検索 | `--feedback evdev` で使う evdev の FF デバイス |
 | `--keymap FILE` | なし | 下記「キー対応ファイル」 |
 | `--log-raw` | なし | 入力イベントをすべて、対応する論理キーとともにログへ出す |
 | `--grab` | なし | 開いた evdev デバイスを入力が有効な間 `EVIOCGRAB` で独占する。キーがカーネルのコンソール（VT）や他のプロセスにも届くのを防ぐ。`input off` の間は手放す |
@@ -120,6 +122,23 @@ MIDlet の無いランチャー待機中は micromidp のラベルを消し、
 互換性のため MIDP の論理画面寸法と従来のソフトキー行の高さは維持します。
 接続中は行を黒く塗り、コマンドだけを OS 側へ表示します。Canvas の高さ、
 `sizeChanged`、全画面の寸法、`--scale fit` の計算は変えません。
+
+## バイブレーション
+
+`Display.vibrate(ms)` は、MIDP が `vibrate(TRUE)` を呼び、指定時間後に Java のタイマーから
+`vibrate(FALSE)` を呼びます。micromidp は止まるまで 10 秒以下の区切りで振動を続けます
+（feedbackd が 1 回に受け付ける長さの上限）。止める命令が失われても 60 秒で止まります。
+
+- `auto`（既定）：セッションバスの feedbackd に
+  `org.sigxcpu.Feedback.Haptic.Vibrate(app_id, [(1.0, ms)])` を返事を待たずに送ります。
+  app_id は `org.bananui.Micromidp` です。止めるときは空の配列を送ります。
+  libdbus-1 は実行時に `dlopen()` するので、無い環境でも起動できます。
+  feedbackd が見つからないときは振動せず、次の振動要求で探し直します。
+- `evdev`：`--vibrator` か名前で見つけた FF デバイスを直接鳴らします。
+- `none`：`vibrate()` は失敗を返します。
+
+中断（`pause`）、`input off`、`display off`、`freeze` で振動を止めます。
+バックライトの点滅（`flashBacklight()`）は端末の省電力制御に任せるため、常に失敗を返します。
 
 ## 画面
 
