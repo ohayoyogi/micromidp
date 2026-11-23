@@ -221,6 +221,10 @@ TEST_FLAGS := -D_FILE_OFFSET_BITS=64 -std=gnu99 -Wall -Wextra -Wno-unused-parame
 TEST_LIBS := -lpthread -ldl
 test:
 	@mkdir -p $(OUT)/test
+	cc $(TEST_FLAGS) -o $(OUT)/test/wakeup-host test/test_wakeup.c src/ldev_wakeup.c -lpthread
+	$(OUT)/test/wakeup-host
+	$(CC) $(TEST_FLAGS) $(RUNNER_CFLAGS) -o $(OUT)/test/wakeup-target test/test_wakeup.c src/ldev_wakeup.c -lpthread
+	$(OUT)/test/wakeup-target
 	cc $(TEST_FLAGS) -o $(OUT)/test/feedback-host test/test_feedback.c src/ldev_feedback.c
 	$(OUT)/test/feedback-host
 	$(CC) $(TEST_FLAGS) $(RUNNER_CFLAGS) -o $(OUT)/test/feedback-target test/test_feedback.c src/ldev_feedback.c
