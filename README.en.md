@@ -4,41 +4,41 @@
 
 **Feature-phone Java on a breadboard.**
 
-microMIDP is a runtime for MIDP applications on embedded devices that do not provide a JVM.
-Built on Sun's phoneME (CLDC HI + MIDP), it connects the runtime to each device's display, input, sound and storage.
+microMIDP is a runtime for J2ME (CLDC 1.1 / MIDP 2.0) applications on embedded devices that do not provide a JVM.
+Built on Sun's phoneME (CLDC HI + MIDP), it connects the runtime to each device's display, input, sound, and storage.
 
 ## What you can do
 
-- Run MIDlets (J2ME applications) on supported hardware.
-- Compile Java sources into MIDlets and develop applications for the hardware.
+- Run MIDlets (J2ME applications) on supported microcontrollers and devices.
+- Compile Java sources into MIDlets and develop applications for supported hardware.
 
-Compatibility depends on the device and the APIs an application uses.
-See [support status](docs/STATUS.md) for API coverage and verification results for each device.
+It targets a subset of standard MIDP 2.0. Proprietary APIs for Japanese i-appli (DoJa) and EZ apps (KDDI) are not supported.
+Compatibility also depends on the device and the APIs each application uses.
 
 ## Distribution
 
-We publish packages on [Releases](https://github.com/ohayoyogi/micromidp/releases).
-The current package scope, exclusions, and verification evidence are in the
+Packages will be published on [Releases](https://github.com/ohayoyogi/micromidp/releases).
+The current package candidates, exclusions, and verification criteria are documented in the
 [distribution guide](docs/DISTRIBUTION.md).
 
 The ESP32-S3 firmware combines this GPLv2 project with Apache License 2.0 ESP-IDF. Because
-those licenses are incompatible, the binary is not redistributed. See [release packaging](docs/RELEASE.md)
+those licenses are incompatible, ESP32-S3 binaries are not redistributed. See [release packaging](docs/RELEASE.md)
 for the licensing rationale and the boundary between release packages and source builds.
 
 ## Environments
 
-### RP2350 and ESP32-S3
+### RP2350 and ESP32-S3 (primary targets)
 
 The primary targets are boards based on RP2350 and ESP32-S3.
-See the board guides for wiring, building and flashing:
+See the board guides for wiring, building, and flashing:
 
-- [Pico 2 setup](docs/SETUP-PICO2.md)
-- [ESP32-S3-Nano setup](docs/SETUP-ESP32S3-NANO.md)
-- [Other supported boards and wiring](docs/SETUP.md)
+- [Pico 2 setup](docs/SETUP-PICO2.md) (minimum configuration)
+- [ESP32-S3-Nano setup](docs/SETUP-ESP32S3-NANO.md) (maximum configuration)
+- [Other supported boards and common wiring](docs/SETUP.md)
 
 See the [parts list](docs/PARTS.md) when choosing boards and peripherals.
 
-### PS Vita
+### PS Vita (experimental)
 
 PS Vita is an experimental port to another device without a JVM.
 Application and feature support is limited.
@@ -55,33 +55,33 @@ Linux and Win32 are host environments for developing and verifying the platform 
 ## MIDlet development
 
 Use the [sample catalog](samples/README.md) for game, diagnostic, and Hello sources.
-[MIDlet development](docs/MIDLET-DEVELOPMENT.md) covers compilation, preverification and JAR creation.
+[MIDlet development](docs/MIDLET-DEVELOPMENT.md) covers compilation, preverification, and JAR creation.
 
 To replace a MIDlet in a prepared microcontroller package, see
-[custom image generation](docs/CUSTOM-IMAGE.md). It uses `uv` and a preverified JAR; it does
-not rebuild or flash firmware.
+[custom image generation](docs/CUSTOM-IMAGE.md). With a package's `image-kit/` and `uv`,
+you can package a preverified JAR without recompiling the firmware.
 
 ## Support status
 
 Execution, rendering, input, audio, and storage have different verification scopes on each target.
-See the [support status](docs/STATUS.md) for the current evidence.
 
-See the [feature matrix](docs/FEATURES.md) for constraints when combining screen sizes, audio and the application manager.
+- Per-environment verification results and API coverage: [support status](docs/STATUS.md)
+- Per-board capabilities and combination constraints: [feature matrix](docs/FEATURES.md)
 
 ## Developer documentation
 
-- [Documentation index](docs/README.md): usage, specifications and developer references
+- [Documentation index](docs/README.md): usage, specifications, and developer references
 - [Build firmware](docs/BUILDING.md)
 - [Porting and adding targets](docs/PORTING.md)
-- [Checks for changes](CONTRIBUTING.md)
 - [Build packages](docs/RELEASE.md)
+- [Checks for changes](CONTRIBUTING.md)
 
 ## License and acknowledgements
 
 [GNU GPL version 2](LICENSE). This Git history starts at a fixed
 [magicus/phoneME](https://github.com/magicus/phoneME) commit and directly tracks phoneME
-and the micromidp changes in one source tree.
-Thanks to Sun Microsystems for phoneME, and to the developers of littlefs, Pico SDK, ESP-IDF and libretro.
+and microMIDP changes in one source tree.
+Thanks to Sun Microsystems for phoneME, and to the developers of littlefs, Pico SDK, ESP-IDF, and libretro.
 See each dependency's distribution for its license terms.
 
 The PlanetJump game (`samples/planet-jump`) and the StarRaid game source
