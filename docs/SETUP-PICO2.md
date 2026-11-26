@@ -108,7 +108,7 @@ RP2350B-MINI-A ではこの条件を満たすために液晶のピンを 1 本�
 ```sh
 VKVM_JSR135=1 JDK8=/path/to/jdk8 scripts/build-phoneme-rp2350.sh
 export MIDP_BUILD=/tmp/build-midp-rp2350-audio
-export JAVACALL_OUT=$PWD/vendor/phoneME/build-javacall-rp2350-audio
+export JAVACALL_OUT="$PWD/build-javacall-rp2350-audio"
 export CLDC_DIST_DIR=/tmp/build-cldc-rp2350-audio/javacall_rp2350/dist
 VKVM_BOARD=pico2 VKVM_AUDIO=ON scripts/build-rp2350.sh
 ```
@@ -173,6 +173,8 @@ MIDlet や合成器を介さずに、アンプが鳴るかどうかだけを確�
 
 基板上の GP25 の LED を使うので、配線は不要です。
 単色なので、色ではなく点滅パターンで段階を示します。
+明滅は状態表示の処理が動いている目安です。通常は VM と別のコアで更新されるため、
+VM が停止しても続く場合があります。MIDlet の進行は、画面の更新やキー操作への応答で確認してください。
 
 ## ビルドと書き込み
 
@@ -210,7 +212,8 @@ RP2350 のブート ROM は UF2 を書くたびにフラッシュ全体を消す
 この基板に固有のものは次の 2 つです。
 
 - `[vkvm] panel ILI9341 176x220 ...` が出れば、液晶の初期化まで到達しています。
-- LED が明滅し始めれば、MIDlet が動いています。明滅は、止まったのか終わったのかを区別するためのものです。
+- PlanetJump を開始し、画面が更新され、決定キーでジャンプできることを確認します。
+  LED の明滅だけでは、MIDlet が動作しているかは判断できません。
 
 Pico 2 のボード定義は `PICO_BOARD=pico2` です（SDK が `PICO_RP2350A` を定義し、GPIO を 30 本に制限します）。
 RP2350B-MINI-A は RP2350B なのでこの設定は使えず、`none` を使います。

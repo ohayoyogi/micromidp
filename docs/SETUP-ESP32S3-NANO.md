@@ -196,7 +196,9 @@ ESP32-S3 のバイナリは GPLv2 と ESP-IDF の Apache License 2.0 が非互�
 JDK8=/path/to/jdk8 scripts/package-release.sh esp32s3-nano
 ```
 
-- 必要なもの: Docker（ESP-IDF はコンテナで使います）と JDK 8。x86-64 のホストでは gcc-multilib も必要です。
+- 必要なもの: Docker（ESP-IDF はコンテナで使います）、JDK 8、uv。x86-64 のホストでは gcc-multilib も必要です。
+  uv は JAR 差し替え用素材の作成とイメージの再生成検査に使います。Python 3.12 と必要なパッケージを
+  uv で取得できる環境を用意してください（[配布パッケージの前提](RELEASE.md)）。
 - 出来るもの: `out/verify/micromidp-<版>-esp32s3-nano.zip`。中の `micromidp-esp32s3-nano.bin` を 0x0 に書き込みます
   （`esptool.py --chip esp32s3 write_flash 0x0 micromidp-esp32s3-nano.bin`）。
 - 構成: 240x320、アプリ一覧（AMS）、音声あり、12 キーあり。PlanetJump・StarRaid・ManyBalls と診断用の MIDlet が入ります。
