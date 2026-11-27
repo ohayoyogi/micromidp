@@ -414,6 +414,22 @@ static void test_layout_and_blit(void) {
     CHECK(ldev_layout_compute(&l, &s, 960, 320, LDEV_SCALE_NONE) != 0);
     ldev_layout_free(&l);
 
+    /* A fixed factor: 2x of 240x320 in 480x678 (192x271 at 2.5), centred; 1.5x; and a
+     * factor too large for the surface shrinks to fit. */
+    {
+        ldev_surface t = s;
+        t.width = 480; t.height = 678; t.stride = 480 * 4;
+        CHECK(ldev_layout_compute(&l, &t, 240, 320, LDEV_SCALE_FIXED + 200) == 0);
+        CHECK(l.dst_w == 480 && l.dst_h == 640 && l.dst_x == 0 && l.dst_y == 19);
+        ldev_layout_free(&l);
+        CHECK(ldev_layout_compute(&l, &t, 240, 320, LDEV_SCALE_FIXED + 150) == 0);
+        CHECK(l.dst_w == 360 && l.dst_h == 480 && l.dst_x == 60);
+        ldev_layout_free(&l);
+        CHECK(ldev_layout_compute(&l, &t, 240, 320, LDEV_SCALE_FIXED + 300) == 0);
+        CHECK(l.dst_w == 480 && l.dst_h == 640);
+        ldev_layout_free(&l);
+    }
+
     /* Larger than the panel in INTEGER mode: shrinks rather than failing. */
     CHECK(ldev_layout_compute(&l, &s, 960, 960, LDEV_SCALE_INTEGER) == 0);
     CHECK(l.dst_w == 480 && l.dst_h == 480);

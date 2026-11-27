@@ -149,6 +149,15 @@ int ldev_layout_compute(ldev_layout *l, const ldev_surface *s,
         break;
     case LDEV_SCALE_INTEGER:
     default: {
+        if (mode > LDEV_SCALE_FIXED) {
+            long c = (long) mode - LDEV_SCALE_FIXED;
+            l->dst_w = (int) (src_w * c / 100);
+            l->dst_h = (int) (src_h * c / 100);
+            if (l->dst_w > s->width || l->dst_h > s->height) {
+                return ldev_layout_compute(l, s, src_w, src_h, LDEV_SCALE_FIT);
+            }
+            break;
+        }
         int f = s->width / src_w;
         if (s->height / src_h < f) {
             f = s->height / src_h;

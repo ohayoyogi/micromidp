@@ -38,7 +38,10 @@ typedef struct {
 typedef enum {
     LDEV_SCALE_INTEGER = 0,     /* largest whole factor that fits; crisp, may leave borders */
     LDEV_SCALE_FIT,             /* largest factor that fits, aspect kept */
-    LDEV_SCALE_NONE             /* 1:1, centred */
+    LDEV_SCALE_NONE,            /* 1:1, centred */
+    /* A fixed factor in hundredths, LDEV_SCALE_FIXED + 200 for 2x: output pixels per MIDP
+     * pixel, centred; shrinks to fit (like INTEGER) when the result does not fit. */
+    LDEV_SCALE_FIXED = 1000
 } ldev_scale_mode;
 
 /* Where the MIDP screen lands on the surface, and the precomputed column map. */

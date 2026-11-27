@@ -5,11 +5,19 @@
  * a released SHM buffer; VM flushes never wait for a frame callback or buffer release.
  * There are at most two SHM buffers, including across resize/scale changes. Each is
  * repopulated in full, so partial MIDP flushes cannot resurrect an older frame.
+ *
+ * With wp_fractional_scale_v1 and wp_viewporter the buffer has the output's own pixel
+ * size (192x271 logical at 2.5 is 480x678) and a viewport maps it back to the logical
+ * size, so the compositor copies it 1:1 instead of resampling an integer-scaled buffer.
  */
 #define _GNU_SOURCE
 #include "ldev_display.h"
 #include "ldev_log.h"
 #include "xdg-shell-client-protocol.h"
+#ifdef LDEV_WAYLAND_FRACTIONAL
+#include "viewporter-client-protocol.h"
+#include "fractional-scale-v1-client-protocol.h"
+#endif
 
 #include <wayland-client.h>
 #include <errno.h>
@@ -49,6 +57,13 @@ typedef struct {
     struct wl_seat *seat;
     struct wl_keyboard *keyboard;
     uint32_t seat_name, compositor_name, shm_name, shell_name;
+#ifdef LDEV_WAYLAND_FRACTIONAL
+    struct wp_viewporter *viewporter;
+    struct wp_fractional_scale_manager_v1 *fraction_manager;
+    struct wp_viewport *viewport;
+    struct wp_fractional_scale_v1 *fraction;
+#endif
+    int scale120, applied120; /* preferred fractional scale (1/120ths), 0 = none yet */
     output *outputs;
     shm_buffer buffers[2];
     int registry_done, configured, fullscreen, closed, reading, dirty;
@@ -256,6 +271,14 @@ static void registry_global(void *data, struct wl_registry *registry, uint32_t n
         w->seat = wl_registry_bind(registry, name, &wl_seat_interface, version < 4 ? version : 4);
         w->seat_name = name;
         if (w->seat) wl_seat_add_listener(w->seat, &seat_listener, w);
+#ifdef LDEV_WAYLAND_FRACTIONAL
+    } else if (strcmp(interface, wp_viewporter_interface.name) == 0 && !w->viewporter) {
+        w->viewporter = wl_registry_bind(registry, name, &wp_viewporter_interface, 1);
+    } else if (strcmp(interface, wp_fractional_scale_manager_v1_interface.name) == 0 &&
+               !w->fraction_manager) {
+        w->fraction_manager = wl_registry_bind(registry, name,
+                                               &wp_fractional_scale_manager_v1_interface, 1);
+#endif
     } else if (strcmp(interface, "wl_output") == 0) {
         output *o = calloc(1, sizeof(*o));
         if (o == NULL) { fail(w, "out of memory for output"); return; }
@@ -331,6 +354,21 @@ static const struct xdg_toplevel_listener toplevel_listener = {
     .configure = toplevel_configure, .close = toplevel_close
 };
 
+#ifdef LDEV_WAYLAND_FRACTIONAL
+static void preferred_scale(void *data, struct wp_fractional_scale_v1 *fraction, uint32_t scale) {
+    wayland *w = data;
+    (void) fraction;
+    if (scale > 0 && scale <= 120 * 16 && (int) scale != w->scale120) {
+        w->scale120 = (int) scale;
+        w->dirty = 1;
+    }
+}
+
+static const struct wp_fractional_scale_v1_listener fraction_listener = {
+    .preferred_scale = preferred_scale
+};
+#endif
+
 static int create_window(wayland *w) {
     if (!w->registry_done || w->surface) return 0;
     if (!w->compositor || !w->shm || !w->shell) {
@@ -339,6 +377,15 @@ static int create_window(wayland *w) {
     w->surface = wl_compositor_create_surface(w->compositor);
     if (!w->surface) return fail(w, "cannot create surface");
     wl_surface_add_listener(w->surface, &surface_listener, w);
+#ifdef LDEV_WAYLAND_FRACTIONAL
+    if (w->viewporter && w->fraction_manager) {
+        w->viewport = wp_viewporter_get_viewport(w->viewporter, w->surface);
+        w->fraction = wp_fractional_scale_manager_v1_get_fractional_scale(w->fraction_manager,
+                                                                         w->surface);
+        if (!w->viewport || !w->fraction) return fail(w, "cannot create viewport");
+        wp_fractional_scale_v1_add_listener(w->fraction, &fraction_listener, w);
+    }
+#endif
     w->xdg_surface = xdg_wm_base_get_xdg_surface(w->shell, w->surface);
     if (!w->xdg_surface) return fail(w, "cannot create xdg_surface");
     xdg_surface_add_listener(w->xdg_surface, &configure_listener, w);
@@ -413,13 +460,27 @@ static int resize_surface(wayland *w) {
         if (o->entered && o->scale > scale) scale = o->scale;
     }
     /* Bound allocations and the signed 32-bit SHM pool size before multiplying. */
-    if (w->width > 8192 / scale || w->height > 8192 / scale) {
-        return fail(w, "configured window exceeds 8192 physical pixels per axis");
+    if (w->scale120 > 0) {
+        /* The protocol's rounding: physical size = round(logical * scale / 120). */
+        long pw = ((long) w->width * w->scale120 + 60) / 120;
+        long ph = ((long) w->height * w->scale120 + 60) / 120;
+        if (pw > 8192 || ph > 8192) {
+            return fail(w, "configured window exceeds 8192 physical pixels per axis");
+        }
+        next.width = (int) pw;
+        next.height = (int) ph;
+        scale = 1;
+    } else {
+        if (w->width > 8192 / scale || w->height > 8192 / scale) {
+            return fail(w, "configured window exceeds 8192 physical pixels per axis");
+        }
+        next.width = w->width * scale;
+        next.height = w->height * scale;
     }
-    next.width = w->width * scale;
-    next.height = w->height * scale;
+    if (next.width < 1) next.width = 1;
+    if (next.height < 1) next.height = 1;
     if (next.width == w->d->surf.width && next.height == w->d->surf.height &&
-        w->scale == scale) return 0;
+        w->scale == scale && w->applied120 == w->scale120) return 0;
     next.stride = next.width * 4;
     next.mem = calloc((size_t) next.stride, next.height);
     if (!next.mem) return fail(w, "out of memory resizing surface");
@@ -429,8 +490,14 @@ static int resize_surface(wayland *w) {
     }
     free(old);
     w->scale = scale;
-    ldev_log("wayland: configure %dx%d logical, scale %d, buffer %dx%d\n",
-             w->width, w->height, scale, next.width, next.height);
+    w->applied120 = w->scale120;
+    if (w->scale120 > 0) {
+        ldev_log("wayland: configure %dx%d logical, scale %d/120, buffer %dx%d\n",
+                 w->width, w->height, w->scale120, next.width, next.height);
+    } else {
+        ldev_log("wayland: configure %dx%d logical, scale %d, buffer %dx%d\n",
+                 w->width, w->height, scale, next.width, next.height);
+    }
     return 0;
 }
 
@@ -451,6 +518,13 @@ static int submit(wayland *w) {
     if (!w->frame) return fail(w, "cannot create frame callback");
     wl_callback_add_listener(w->frame, &frame_listener, w);
     wl_surface_set_buffer_scale(w->surface, w->scale);
+#ifdef LDEV_WAYLAND_FRACTIONAL
+    /* With a fractional scale the buffer is in output pixels; the viewport sizes it. */
+    if (w->viewport) {
+        if (w->applied120 > 0) wp_viewport_set_destination(w->viewport, w->width, w->height);
+        else wp_viewport_set_destination(w->viewport, -1, -1);
+    }
+#endif
     xdg_surface_set_window_geometry(w->xdg_surface, 0, 0, w->width, w->height);
     wl_surface_attach(w->surface, b->proxy, 0, 0);
     wl_surface_damage(w->surface, 0, 0, w->width, w->height);
@@ -562,6 +636,12 @@ static void wayland_close(ldev_display *d) {
         for (i = 0; i < 2; i++) buffer_destroy(&w->buffers[i]);
         if (w->keyboard) wl_keyboard_destroy(w->keyboard);
         if (w->seat) wl_seat_destroy(w->seat);
+#ifdef LDEV_WAYLAND_FRACTIONAL
+        if (w->fraction) wp_fractional_scale_v1_destroy(w->fraction);
+        if (w->viewport) wp_viewport_destroy(w->viewport);
+        if (w->fraction_manager) wp_fractional_scale_manager_v1_destroy(w->fraction_manager);
+        if (w->viewporter) wp_viewporter_destroy(w->viewporter);
+#endif
         if (w->toplevel) xdg_toplevel_destroy(w->toplevel);
         if (w->xdg_surface) xdg_surface_destroy(w->xdg_surface);
         if (w->surface) wl_surface_destroy(w->surface);

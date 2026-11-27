@@ -1109,7 +1109,9 @@ static void usage(FILE *f) {
         "                      manner mode) | none (default auto)\n"
         "  --vibrator PATH     evdev FF device for --feedback evdev (default: find by name)\n"
         "  --screen WxH        the screen size MIDlets see (default 240x320)\n"
-        "  --scale MODE        integer | fit | none (default integer)\n"
+        "  --scale MODE        integer | fit | none | FACTOR (output pixels per MIDP\n"
+        "                      pixel, e.g. 2 or 1.5; shrinks to fit if too large)\n"
+        "                      (default integer)\n"
         "  --audio SPEC        alsa[,channels=1|2][,buffer_ms=N][:DEVICE] | wav:FILE | none\n"
         "                      (default alsa:default; silent with a message if it cannot open)\n"
         "  --input SPEC        evdev | evdev:PATH | evdev-replay:FILE | cmd[:PATH|-]  (repeatable;\n"
@@ -1231,8 +1233,15 @@ static int parse_args(int argc, char **argv) {
             } else if (strcmp(optarg, "none") == 0) {
                 cfg.scale = LDEV_SCALE_NONE;
             } else {
-                fprintf(stderr, "--scale: expected integer, fit or none\n");
-                return -1;
+                /* A number: that many output pixels per MIDP pixel (2, 1.5, ...). */
+                char *end;
+                double f = strtod(optarg, &end);
+                if (end == optarg || *end != '\0' || !(f >= 0.25 && f <= 16)) {
+                    fprintf(stderr, "--scale: expected integer, fit, none or a factor "
+                            "from 0.25 to 16, got '%s'\n", optarg);
+                    return -1;
+                }
+                cfg.scale = (ldev_scale_mode) (LDEV_SCALE_FIXED + (int) (f * 100 + 0.5));
             }
             break;
         case O_INPUT:

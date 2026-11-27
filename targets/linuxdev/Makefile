@@ -42,6 +42,10 @@ PKG_CONFIG ?= $(if $(shell command -v $(PREFIX)pkg-config 2>/dev/null),$(PREFIX)
 WAYLAND_SCANNER ?= wayland-scanner
 WAYLAND_PROTOCOLS_DIR ?= $(shell $(PKG_CONFIG) --variable=pkgdatadir wayland-protocols 2>/dev/null)
 XDG_SHELL_XML ?= $(WAYLAND_PROTOCOLS_DIR)/stable/xdg-shell/xdg-shell.xml
+# Optional: with both, the window renders at the output's fractional scale (wayland-protocols
+# 1.31 or later). Without them the frontend falls back to integer wl_output scales.
+VIEWPORTER_XML ?= $(WAYLAND_PROTOCOLS_DIR)/stable/viewporter/viewporter.xml
+FRACTIONAL_SCALE_XML ?= $(WAYLAND_PROTOCOLS_DIR)/staging/fractional-scale/fractional-scale-v1.xml
 ifeq ($(filter auto 0 1,$(WAYLAND)),)
   $(error WAYLAND must be auto, 0 or 1)
 endif
@@ -89,6 +93,12 @@ ifeq ($(WAYLAND_ENABLED),1)
   SRCS += ldev_wayland.c
   override CPPFLAGS += -DLDEV_WAYLAND $(WAYLAND_CFLAGS) -I$(OBJ_DIR)
   WAYLAND_OBJS := $(OBJ_DIR)/xdg-shell-protocol.o
+  ifneq ($(and $(wildcard $(VIEWPORTER_XML)),$(wildcard $(FRACTIONAL_SCALE_XML))),)
+    override CPPFLAGS += -DLDEV_WAYLAND_FRACTIONAL
+    WAYLAND_OBJS += $(OBJ_DIR)/viewporter-protocol.o $(OBJ_DIR)/fractional-scale-v1-protocol.o
+    WAYLAND_HEADERS := $(OBJ_DIR)/viewporter-client-protocol.h \
+        $(OBJ_DIR)/fractional-scale-v1-client-protocol.h
+  endif
 endif
 OBJS := $(addprefix $(OBJ_DIR)/,$(SRCS:.c=.o)) $(OBJ_DIR)/common/vkvm_ams.o \
     $(OBJ_DIR)/common/audio_synth.o $(OBJ_DIR)/common/vkvm_dialog.o $(OBJ_DIR)/common/vkvm_dialog_queue.o $(WAYLAND_OBJS)
@@ -127,8 +137,24 @@ $(OBJ_DIR)/xdg-shell-protocol.c: $(XDG_SHELL_XML)
 	@mkdir -p $(dir $@)
 	$(WAYLAND_SCANNER) private-code $< $@
 
-$(OBJ_DIR)/ldev_wayland.o: $(OBJ_DIR)/xdg-shell-client-protocol.h
-$(OBJ_DIR)/xdg-shell-protocol.o: $(OBJ_DIR)/xdg-shell-protocol.c $(FLAGS_STAMP)
+$(OBJ_DIR)/viewporter-client-protocol.h: $(VIEWPORTER_XML)
+	@mkdir -p $(dir $@)
+	$(WAYLAND_SCANNER) client-header $< $@
+
+$(OBJ_DIR)/viewporter-protocol.c: $(VIEWPORTER_XML)
+	@mkdir -p $(dir $@)
+	$(WAYLAND_SCANNER) private-code $< $@
+
+$(OBJ_DIR)/fractional-scale-v1-client-protocol.h: $(FRACTIONAL_SCALE_XML)
+	@mkdir -p $(dir $@)
+	$(WAYLAND_SCANNER) client-header $< $@
+
+$(OBJ_DIR)/fractional-scale-v1-protocol.c: $(FRACTIONAL_SCALE_XML)
+	@mkdir -p $(dir $@)
+	$(WAYLAND_SCANNER) private-code $< $@
+
+$(OBJ_DIR)/ldev_wayland.o: $(OBJ_DIR)/xdg-shell-client-protocol.h $(WAYLAND_HEADERS)
+$(OBJ_DIR)/%-protocol.o: $(OBJ_DIR)/%-protocol.c $(FLAGS_STAMP)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ $<
 
 $(TARGET): $(OBJS) $(STACK_LIBS)
