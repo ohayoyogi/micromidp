@@ -454,6 +454,39 @@ static void test_layout_and_blit(void) {
     ldev_layout_free(&l);
 }
 
+/* The 32 bpp fast path must match the generic encoder for every RGB565 value, and the
+ * reused rows of a fractional scale-up must equal what a fresh conversion would write. */
+static void test_blit_fast32(void) {
+    static unsigned char mem[576 * 4 * 813];
+    static uint16_t src[256 * 256];
+    ldev_surface s;
+    ldev_layout l;
+    int y0, y1, x, y, bad = 0;
+
+    for (x = 0; x < 65536; x++) src[x] = (uint16_t) x;
+    make_surface(&s, mem, 256, 256, 32, 256 * 4, 16, 8, 0, 8, 8, 8, 24, 8);   /* ARGB8888 */
+    CHECK(ldev_layout_compute(&l, &s, 256, 256, LDEV_SCALE_NONE) == 0);
+    ldev_blit_rgb565(&s, &l, src, 256 * 2, 0, 255, &y0, &y1);
+    for (x = 0; x < 65536; x++) bad += ((const uint32_t *) mem)[x] != ldev_surface_encode(&s, (uint16_t) x);
+    CHECK(bad == 0);
+    ldev_layout_free(&l);
+
+    for (x = 0; x < 240 * 320; x++) src[x] = (uint16_t) (x * 2654435761u >> 16);
+    make_surface(&s, mem, 576, 813, 32, 576 * 4, 16, 8, 0, 8, 8, 8, 0, 0);    /* XRGB8888 */
+    ldev_surface_fill(&s, 0);
+    CHECK(ldev_layout_compute(&l, &s, 240, 320, LDEV_SCALE_FIT) == 0);
+    ldev_blit_rgb565(&s, &l, src, 240 * 2, 0, 319, &y0, &y1);
+    for (y = 0; y < l.dst_h; y++) {
+        int sy = (int) ((long) y * l.src_h / l.dst_h);
+        const uint32_t *row = (const uint32_t *) (mem + (size_t) (l.dst_y + y) * s.stride) + l.dst_x;
+        for (x = 0; x < l.dst_w; x++) {
+            bad += row[x] != ldev_surface_encode(&s, src[sy * 240 + l.col_map[x]]);
+        }
+    }
+    CHECK(bad == 0);
+    ldev_layout_free(&l);
+}
+
 /* ------------------------------------------------------------------ tracker */
 
 static struct { ldev_key key; ldev_key_state state; } emitted[64];
@@ -862,6 +895,7 @@ int main(int argc, char **argv) {
     test_keymap(argc > 1 ? argv[1] : "keymaps");
     test_surface_formats();
     test_layout_and_blit();
+    test_blit_fast32();
     test_tracker();
     test_policy();
     test_cmd();

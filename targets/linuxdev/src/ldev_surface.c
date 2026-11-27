@@ -1,5 +1,6 @@
 #include "ldev_surface.h"
 
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -222,6 +223,19 @@ void ldev_blit_rgb565(const ldev_surface *s, const ldev_layout *l,
         dy1 = l->dst_h - 1;
     }
 
+    /*
+     * The usual Wayland and framebuffer format: 32 bpp, 8-bit channels, little-endian.
+     * Widen 5/6-bit channels with shifts (the same result as rescale()) and store whole
+     * words instead of going through the generic per-byte path.
+     */
+    int fast32 = s->bpp == 32 && s->red.length == 8 && s->green.length == 8 &&
+                 s->blue.length == 8 && (s->transp.length == 0 || s->transp.length == 8) &&
+                 ((uintptr_t) s->mem & 3u) == 0 && (s->stride & 3) == 0 &&
+                 __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__;
+    uint32_t alpha = s->transp.length ? 0xFFu << s->transp.offset : 0;
+    const unsigned char *prev = NULL;
+    int prev_sy = -1;
+
     for (dy = dy0; dy <= dy1; dy++) {
         int sy = (int) ((long) dy * l->src_h / l->dst_h);
         const uint16_t *srow =
@@ -230,12 +244,36 @@ void ldev_blit_rgb565(const ldev_surface *s, const ldev_layout *l,
                               (size_t) l->dst_x * (size_t) bytes;
         int x;
 
+        /* Scaling up repeats source rows: copy the row just written instead of redoing it. */
+        if (sy == prev_sy) {
+            memcpy(drow, prev, (size_t) l->dst_w * (size_t) bytes);
+            continue;
+        }
+        prev = drow;
+        prev_sy = sy;
+
         /*
          * Neighbouring output columns usually repeat a source pixel; converting once per
          * run rather than once per output pixel is the cheap part of being fast here.
          */
         int last = -1;
         uint32_t v = 0;
+        if (fast32) {
+            uint32_t *out = (uint32_t *) (void *) drow;
+            for (x = 0; x < l->dst_w; x++) {
+                int sx = l->col_map[x];
+                if (sx != last) {
+                    unsigned p = srow[sx];
+                    unsigned r = (p >> 11) & 0x1F, g = (p >> 5) & 0x3F, b = p & 0x1F;
+                    v = ((uint32_t) ((r << 3) | (r >> 2)) << s->red.offset) |
+                        ((uint32_t) ((g << 2) | (g >> 4)) << s->green.offset) |
+                        ((uint32_t) ((b << 3) | (b >> 2)) << s->blue.offset) | alpha;
+                    last = sx;
+                }
+                out[x] = v;
+            }
+            continue;
+        }
         for (x = 0; x < l->dst_w; x++) {
             int sx = l->col_map[x];
             if (sx != last) {
