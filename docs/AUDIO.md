@@ -172,7 +172,7 @@ RetroArch では `audio_driver` と `audio_device` の設定で選びます。
 
 ### シンセの選択（`VKVM_SYNTH`）
 
-Layer 2 の実装は 2 つあり、libretro コアの make と RP2350 の CMake で選びます。
+Layer 2 の実装は 2 つあり、libretro コアと Linux 端末向けフロントエンド（`targets/linuxdev`）の make、RP2350 と ESP32-S3 の CMake で選びます。
 
 | `VKVM_SYNTH` | 実装 | 内容 |
 |---|---|---|
@@ -186,7 +186,7 @@ make -C targets/libretro frontend VKVM_SYNTH=mss
 
 `MSS_DIR` には micro-smaf-synth のチェックアウトを指定します。既定は `third_party/micro-smaf-synth` です（`scripts/fetch-micro-smaf-synth.sh` が取得します。追跡しません）。make は `$(MSS_DIR)/mss.mk` を読み、エンジンのソースをこのコアと一緒にビルドします。
 phoneME のスタックは再ビルドしません。`synth_mss.o` が `vkvm_synth.h` の関数をすべて定義し、`libjavacall.a` より先にリンクされるため、`synth.o` はリンクされません。
-`mss` は libretro では `platform=unix` だけで選べます。RP2350 は次の節のとおりです。
+`mss` は libretro では `platform=unix` だけで選べます。Linux 端末向けフロントエンドでは `make -C targets/linuxdev VKVM_SYNTH=mss` です（同時発音数 16、アリーナ 256 KiB、プロファイルは環境変数 `VKVM_MSS_PROFILE`）。RP2350 は次の節のとおりです。
 `mss` では SMAF（`.mmf`、先頭が `MMMD`）も再生できます。MMAPI は `application/vnd.smaf`、`audio/mmf`、`audio/x-smaf` を受け付け、先頭バイトでも判別します。`psg` は SMAF を持たないので、これらのコンテンツタイプを宣言せず、`Manager.createPlayer` は `MediaException` を投げます。
 Linux 構成のメディアプールは 256 KiB です（`VKVM_MEDIA_POOL_BYTES`）。PCM を含む `.mmf` は 16 KiB の既定値を超えることがあります。
 `samples/audiotest/demo.mmf` を置いてビルドすると、AudioTest が SMAF の再生を確かめます（このファイルは追跡しません）。
