@@ -12,6 +12,9 @@ microMIDPで試す・開発するゲームと診断アプリの入口です。1�
 | `rms` | `rms.jar` | `src/RMSMIDlet.java` | RecordStore 保存診断 | 同上（既定除外） |
 | `size` | `size.jar` | `src/SizeMIDlet.java` | Canvas 寸法・色・図形診断 | 同上（既定除外） |
 | `starraid` | `starraid.jar` | `src/StarRaidMIDlet.java` | ゲーム | 同上 |
+| `feedbackprobe` | `feedbackprobe.jar` | `src/FeedbackProbeMIDlet.java` | 振動・バックライト診断 | 同上（既定除外） |
+| `softkeyprobe` | `softkeyprobe.jar` | `src/SoftkeyProbeMIDlet.java` | OS ソフトキーバー診断 | 同上（既定除外） |
+| `imeprobe` | `imeprobe.jar` | `src/ImeProbeMIDlet.java` | 文字入力ダイアログ診断 | 同上（既定除外） |
 | `text` | `text.jar` | `src/TextMIDlet.java` | キー・Command・文字入力診断 | 同上（既定除外） |
 | `audiotest` | `audiotest.jar` | `AudioTest.java` | MIDI、playTone、Player イベント | 同上（既定除外） |
 | `manyballs` | `manyballs.jar` | `SOURCE_DIR` 参照先 | phoneME ManyBalls デモ | 同上 |
@@ -20,7 +23,9 @@ microMIDPで試す・開発するゲームと診断アプリの入口です。1�
 | `planet-jump` | `planetjump.jar` | `src/com/micromidp/planetjump/` | ゲーム | 同上 |
 | `hello-midlet` | `hello-midlet.jar`（Windows） | `src/HelloMIDlet.java` | Windows・開発用の最小起動確認 | `scripts/build-midlet-windows.sh` / `midletc` |
 
-**`hang.jar` は意図的にVMを停止させます。** 既定ではインストールせず、必要なビルドだけ `VKVM_CONTENT_INCLUDE=hang.jar` を指定します。[EXCLUDE](EXCLUDE) の `rms`、`size`、`text`、`audiotest` もコンパイルしますが、既定の `apps.txt` には入りません。
+**`hang.jar` は意図的にVMを停止させます。** 既定ではインストールせず、必要なビルドだけ `VKVM_CONTENT_INCLUDE=hang.jar` を指定します。[EXCLUDE](EXCLUDE) の `rms`、`size`、`text`、`audiotest`、`imeprobe`、`softkeyprobe`、`feedbackprobe` もコンパイルしますが、既定の `apps.txt` には入りません。
+
+`imeprobe` は、TextBox の編集を 1 回ずつ記録するため、microMIDP 独自の変更通知を使います。標準の MIDP にはこの通知が無いので、ほかの実装でビルドするには変更が要ります。PASSWORD の欄も含めてすべての値を UTF-16 の 16 進で出力するので、本物のパスワードなどは入力しないでください。
 
 一括ビルドの既定の順序は `bench.jar`、`heap.jar`、`starraid.jar`、`manyballs.jar`、`netsuite.jar`、`nettest.jar`、`planetjump.jar` です。配布パッケージはこれとは別に採用アプリを選びます。Helloはこのリストに追加しません。`midletc Hello ...` の出力名は `Hello.jar`、Windows用スクリプトでは `hello-midlet.jar` です。
 

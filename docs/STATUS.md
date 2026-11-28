@@ -11,6 +11,7 @@
 | Windows / MSVC x86 | `6cb83865` で Hello のインストール・描画・数字/方向/Enter 入力・正常終了（2026-09-15） | 240×320 / 320×240。F1 / F2 は Hello では判定不能。176×220、マルチタップは対象外 | [Windows](WINDOWS.md) |
 | Linux / x86_64 上の i386 | `7d106e43` で PlanetJump のインストール・起動・300 フレーム実行と描画（2026-09-14） | ヘッドレス検証。対話操作は含まない | [Linux](LINUX.md) |
 | Linux / ARM64 上の armhf | `6cb83865` で PlanetJump のインストール・起動・300 フレーム実行と描画（2026-09-15） | ヘッドレス検証。入力と実音声は対象外 | [Linux](LINUX.md) |
+| Linux 端末向けフロントエンド / KYF31（armhf） | 仮想パネルと PC の fbdev で、インストール・描画・キー入力・開閉による中断と復帰・RMS の保持・ランチャー向けの制御（2026-11-01〜02）。KYF31 の fbdev（Android 由来の 3.10 カーネル、2026-11-03）と mainline カーネル 7.3 の simpledrm（2026-11-04）で、描画・テンキーと開閉の evdev 入力・マネージャからの起動・`--grab`。`4e4e9e15` を KYF31 の phoc（Wayland）上で、待受画面のシェルからの起動・小数倍の拡大表示・文字入力ダイアログ・OS ソフトキーバー・feedbackd 経由の振動（2026-11-21〜27）。単体試験は 292 項目成功（armhf、2026-11-28） | Android の純正カーネル上では動かしていない。text-input-v3 による直接の文字入力は未実装 | [Linux 端末](LINUX-DEVICE.md) |
 | デスクトップ RetroArch / armhf | RetroArch 1.14.0 で `heap.jar` のインストール・起動・ヒープ検証（2026-09-08） | armhf 共有コアを使用。他のホスト構成は対象外 | [libretro](../targets/libretro/README.md) |
 | PS Vita / RetroArch | `render-test` の表示・キー入力（2026-08-21） | アプリ一覧（AMS）・ベンチマークは未確認 | [libretro](../targets/libretro/README.md) |
 | RP2350-USB-A | StarRaid、5 ボタン入力（2026-08-26） | 2 MB フラッシュ構成のため AMS は起動せず | [配線](SETUP-RP2350-USB-A.md) |

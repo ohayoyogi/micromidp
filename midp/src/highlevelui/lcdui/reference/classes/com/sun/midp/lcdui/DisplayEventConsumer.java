@@ -73,6 +73,9 @@ public interface DisplayEventConsumer {
      */
     public void handleInputMethodEvent(String inputText);
 
+    /** microMIDP external IME event, including its editing generation. */
+    public void handleExternalInputEvent(int kind, int generation, String text);
+
     /**
      * Called by event delivery when a pointer press,release or drag event 
      * needs to be processed.

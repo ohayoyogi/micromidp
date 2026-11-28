@@ -1,0 +1,22 @@
+import javax.microedition.midlet.MIDlet;
+import javax.microedition.lcdui.*;
+
+/** Exercises commands and menus without making calls or using the network. */
+public final class SoftkeyProbeMIDlet extends MIDlet implements CommandListener {
+    private final Form form = new Form("Softkey probe");
+    private final Command back = new Command("Back", Command.BACK, 1);
+    private final Command more = new Command("More", Command.SCREEN, 1);
+    private final Command extra = new Command("Extra", Command.SCREEN, 2);
+    private final Command third = new Command("Third", Command.SCREEN, 3);
+    public void startApp() {
+        form.append("Select More to add commands.");
+        form.addCommand(back); form.addCommand(more); form.setCommandListener(this);
+        Display.getDisplay(this).setCurrent(form);
+    }
+    public void pauseApp() { }
+    public void destroyApp(boolean unconditional) { }
+    public void commandAction(Command command, Displayable display) {
+        if (command == more) { form.addCommand(extra); form.addCommand(third); }
+        if (command == back) notifyDestroyed();
+    }
+}

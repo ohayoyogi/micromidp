@@ -12,6 +12,8 @@
 | Raspberry Pi 2 / Pi 4 で使う | [Linux SBC 向け配布・実機確認](LINUX-SBC.md) |
 | Windows でサンプルを操作する | [Windows で試す](WINDOWS.md) |
 | Linux でビルド・検証する | [Linux スタック](LINUX.md)、[libretro 検証フロントエンド](../targets/libretro/README.md) |
+| Android を使わない Linux 端末（fbdev・evdev・Wayland）で動かす | [Linux 端末向けフロントエンド](LINUX-DEVICE.md) |
+| 待受画面などのネイティブプログラムから起動する | [ランチャーからの起動](LINUX-DEVICE-LAUNCHER.md) |
 | PS Vita 向けにビルドする | [libretro コア](../targets/libretro/README.md) |
 | ゲーム・診断サンプルのソースを探す | [サンプル一覧](../samples/README.md) |
 | Java アプリ（MIDlet）を開発する | [MIDlet 開発環境](MIDLET-DEVELOPMENT.md)、[ゲーム開発ガイド](MIDLET-GAME-DEVELOPMENT.md) |
@@ -69,6 +71,7 @@
 | `javacall/implementation/` | 複数ターゲットで共有するネイティブ機能 | [移植層](PORTING.md) |
 | `targets/common/` | AMS、入力などのターゲット共通実装 | [移植層](PORTING.md)、[対応状況](STATUS.md) |
 | `targets/rp2350/`, `targets/esp32s3/`, `targets/libretro/` | ボード固有のイベントループ、表示、入力、音声、保存 | 各ターゲット README、`SETUP*.md` |
+| `targets/linuxdev/` | Linux の fbdev・evdev、Wayland で動くフロントエンドと、PC 用の仮想パネル | [Linux 端末](LINUX-DEVICE.md) |
 | `scripts/` | ビルド、コンテンツ生成、イメージ生成、配布検証 | [ビルド](BUILDING.md)、[配布パッケージ](RELEASE.md) |
 | `tools/make-image.py`、`tests/test_make_image.py` | 配布済み image-kit の JAR 差し替えと検証 | [カスタムイメージ](CUSTOM-IMAGE.md) |
 | `samples/` | ゲーム・診断・最小サンプルと外部 JAR の入力先 | [サンプル一覧](../samples/README.md)、[MIDlet 開発](MIDLET-DEVELOPMENT.md) |
