@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 #
 # Generates the songs CanonPlayer plays, next to this script, from the generators in
-# micro-smaf-synth (MIT; scripts/fetch-micro-smaf-synth.sh fetches it into third_party/).
+# micro-smaf-synth (MIT): the checkout named by MSS_DIR, or third_party/micro-smaf-synth, which
+# scripts/fetch-micro-smaf-synth.sh fetches. This script never fetches it: a content build does not
+# go to the network, nor run code that it has just downloaded.
 #
 # WHY GENERATED, AND NOT CHECKED IN
 #
@@ -21,18 +23,18 @@
 #       own in Exclusive messages. SMAF is not part of MIDP 2.0; microMIDP plays it as an extension
 #       (audio/mmf), and CanonPlayer offers it as such and survives a player that refuses it.
 #
-# If micro-smaf-synth is not there and cannot be fetched, nothing is written and the jar is built with
+# If micro-smaf-synth is not there, nothing is written and the jar is built with
 # no songs (CanonPlayer says so on its screen); the rest of the content build is not held up.
 #
 #   python3 make-songs.py
 #
 import os
-import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
-TOOLS = os.path.join(ROOT, "third_party", "micro-smaf-synth", "tools")
+MSS_DIR = os.environ.get("MSS_DIR") or os.path.join(ROOT, "third_party", "micro-smaf-synth")
+TOOLS = os.path.join(MSS_DIR, "tools")
 
 # generator module -> the song it writes
 SONGS = [("gen_canon_ringtone", "canon-ringtone"), ("gen_canon_synthpop", "canon-synthpop"),
@@ -99,10 +101,8 @@ def smf(events, end_tick):
 
 def main():
     if not os.path.isdir(TOOLS):
-        subprocess.call([os.path.join(ROOT, "scripts", "fetch-micro-smaf-synth.sh")],
-                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    if not os.path.isdir(TOOLS):
-        print("    micro-smaf-synth is not in third_party/ and could not be fetched: CanonPlayer gets no songs")
+        print("    no micro-smaf-synth at %s (MSS_DIR, or scripts/fetch-micro-smaf-synth.sh): "
+              "CanonPlayer gets no songs" % MSS_DIR)
         return 0
     sys.path.insert(0, TOOLS)
     sys.dont_write_bytecode = True

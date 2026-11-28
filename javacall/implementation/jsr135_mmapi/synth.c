@@ -712,14 +712,7 @@ void vkvm_synth_set_volume(vkvm_synth *s, int level) {
     }
 }
 
-/*
- * Duration without playing the file.
- *
- * MIDI does not record it: the length is the sum of the deltas, in ticks that change
- * meaning every time a tempo event goes by. Walking the whole file here would be the only
- * place in this synth that does unbounded work on the VM core, and MMAPI is explicitly
- * allowed not to know (Player.TIME_UNKNOWN), so it does not know.
- */
+/* No SMAF here (vkvm_synth.h): MMAPI does not declare the type, so nothing reaches these. */
 int vkvm_synth_load_smaf(vkvm_synth *s, const unsigned char *mmf, size_t len) {
     (void) s;
     (void) mmf;
@@ -731,6 +724,14 @@ int vkvm_synth_supports_smaf(void) {
     return 0;
 }
 
+/*
+ * Duration without playing the file.
+ *
+ * MIDI does not record it: the length is the sum of the deltas, in ticks that change
+ * meaning every time a tempo event goes by. Walking the whole file here would be the only
+ * place in this synth that does unbounded work on the VM core, and MMAPI is explicitly
+ * allowed not to know (Player.TIME_UNKNOWN), so it does not know.
+ */
 long vkvm_synth_duration_ms(const vkvm_synth *s) {
     (void) s;
     return -1;

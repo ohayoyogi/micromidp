@@ -19,10 +19,10 @@ SMAF を知らない実装は `MediaException` を投げ、CanonPlayer はそれ
 
 ## 曲の出どころ
 
-曲のファイルは追跡しません。ビルド時に `make-songs.py` が、micro-smaf-synth の生成スクリプトから作ります（`scripts/fetch-micro-smaf-synth.sh` で取得したもの）。
+曲のファイルは追跡しません。ビルド時に `make-songs.py` が、micro-smaf-synth の生成スクリプトから作ります。使うのは `MSS_DIR` のチェックアウトで、指定が無ければ `third_party/micro-smaf-synth` です（`scripts/fetch-micro-smaf-synth.sh` で取得します）。ビルドの途中で取得することはありません。
 曲は、パッヘルベルのカノン（パブリックドメイン）の低音進行と 3 声部の音型を元にした編曲で、ほかの楽譜や MIDI は使っていません。
 `.mid` は、SMAF 版の音符、音色、音量、パン、エクスプレッション、ピッチベンドをそのまま書き出したものです。micro-smaf-synth で描画すると、SMAF 版と、サンプル単位で同じ波形になります。
-取得できないときは、曲の無い JAR になり（画面に表示します）、ほかのビルドは止まりません。
+チェックアウトが無いときは、曲の無い JAR になり（画面に表示します）、ほかのビルドは止まりません。
 
 ## 使い方
 

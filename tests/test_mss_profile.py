@@ -3,11 +3,12 @@
 Builds a small host program from the glue and the engine, renders a clip through it and compares
 the sample hashes: the built-in profile, a profile file that is the same data, a file that does not
 exist, a file that is not a profile, and a file whose data differs. Needs a micro-smaf-synth checkout
-(MSS_DIR, or third_party/micro-smaf-synth) and gcc; skipped without them.
+(MSS_DIR, or third_party/micro-smaf-synth), gcc and numpy; skipped without them.
 
     python3 -m unittest tests.test_mss_profile    (from the repository root)
 """
 import glob
+import importlib.util
 import os
 import re
 import shutil
@@ -21,8 +22,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MSS_DIR = os.environ.get("MSS_DIR", os.path.join(ROOT, "third_party", "micro-smaf-synth"))
 
 
-@unittest.skipUnless(os.path.exists(os.path.join(MSS_DIR, "mss.mk")) and shutil.which("gcc"),
-                     "needs a micro-smaf-synth checkout (MSS_DIR) and gcc")
+@unittest.skipUnless(os.path.exists(os.path.join(MSS_DIR, "mss.mk")) and shutil.which("gcc") and
+                     importlib.util.find_spec("numpy") is not None,
+                     "needs a micro-smaf-synth checkout (MSS_DIR), gcc and numpy (its profile generator)")
 class MssProfileTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

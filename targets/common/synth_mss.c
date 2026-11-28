@@ -47,6 +47,7 @@
 #include <string.h>
 
 #ifdef VKVM_MSS_PROFILE_FILE
+#include <sched.h>
 #include <stdio.h>
 #include <stdlib.h>
 #endif
@@ -60,7 +61,12 @@ static atomic_flag guard = ATOMIC_FLAG_INIT;
 
 static void guard_take(void) {
     while (atomic_flag_test_and_set_explicit(&guard, memory_order_acquire)) {
-        /* the render side holds it for one block at most */
+        /* the render side holds it for one block at most. On a hosted build the render is
+         * another thread that the scheduler may have preempted while holding it: give it the
+         * CPU rather than spinning through the rest of our time slice. */
+#ifdef VKVM_MSS_PROFILE_FILE
+        sched_yield();
+#endif
     }
 }
 
