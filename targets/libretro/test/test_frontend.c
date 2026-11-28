@@ -447,8 +447,9 @@ static int16_t cb_input_state(unsigned port, unsigned device, unsigned index, un
  * The header is written with a zero length and rewritten at the end, because the length is
  * not known until the run finishes.
  */
-static FILE  *wav_file;
-static size_t wav_frames;
+static FILE    *wav_file;
+static size_t   wav_frames;
+static unsigned wav_rate = 44100;    /* the core's av_info rate, set before wav_open() */
 
 static void wav_header(FILE *f, unsigned rate, unsigned channels, unsigned data_bytes) {
     unsigned char h[44];
@@ -487,7 +488,7 @@ static void wav_open(void) {
         fprintf(stderr, "[FE] cannot write %s\n", path);
         return;
     }
-    wav_header(wav_file, 44100, 2, 0);
+    wav_header(wav_file, wav_rate, 2, 0);
 }
 
 static void wav_close(void) {
@@ -495,10 +496,10 @@ static void wav_close(void) {
         return;
     }
     fseek(wav_file, 0, SEEK_SET);
-    wav_header(wav_file, 44100, 2, (unsigned) (wav_frames * 4));
+    wav_header(wav_file, wav_rate, 2, (unsigned) (wav_frames * 4));
     fclose(wav_file);
     printf("[FE] wrote %s (%lu frames, %.2fs)\n", getenv("VITAKVM_WAV"),
-           (unsigned long) wav_frames, (double) wav_frames / 44100.0);
+           (unsigned long) wav_frames, (double) wav_frames / (double) wav_rate);
     wav_file = NULL;
 }
 
@@ -651,6 +652,7 @@ int main(int argc, char **argv) {
                av.timing.fps, av.timing.sample_rate);
         g_geom_w = av.geometry.base_width;
         g_geom_h = av.geometry.base_height;
+        wav_rate = (unsigned) av.timing.sample_rate;
 
         load_script();
         load_keyboard_script();

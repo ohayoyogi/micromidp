@@ -61,6 +61,18 @@
  * the shared header would invite one to.
  */
 size_t vkvm_audio_pump(short *out, size_t frames);
+
+/*
+ * microMIDP: the rate the core reports and renders at, set by the Makefile (AUDIO_RATE).
+ * One retro_run is one 60 Hz frame, so the rate has to divide by 60.
+ */
+#ifndef VKVM_AUDIO_RATE
+#define VKVM_AUDIO_RATE 44100
+#endif
+#if VKVM_AUDIO_RATE % 60 != 0
+#error "VKVM_AUDIO_RATE must be a multiple of 60 (one block per 60 Hz retro_run)"
+#endif
+#define AUDIO_FRAMES (VKVM_AUDIO_RATE / 60)
 #include "vkvm_video.h"
 
 #include <javacall_lifecycle.h>
@@ -1058,7 +1070,7 @@ void retro_get_system_av_info(struct retro_system_av_info *info) {
     info->geometry.max_height   = FRAME_MAX_H;
     info->geometry.aspect_ratio = (float) frame_w / (float) frame_h;
     info->timing.fps            = 60.0;
-    info->timing.sample_rate    = 44100.0;
+    info->timing.sample_rate    = (double) VKVM_AUDIO_RATE;
 }
 
 /*
@@ -1948,21 +1960,21 @@ void retro_run(void) {
      * One block of audio per frame, always -- silence when nothing is playing, because a
      * frontend that syncs to audio needs the stream to keep running.
      *
-     * 735 is 44100/60. The synthesiser is mono and libretro wants interleaved stereo, so
-     * the block is expanded here rather than making the synthesiser produce two identical
-     * channels for every target.
+     * AUDIO_FRAMES is the rate over 60 (735 at 44100). The synthesiser is mono and
+     * libretro wants interleaved stereo, so the block is expanded here rather than making
+     * the synthesiser produce two identical channels for every target.
      */
     if (audio_batch_cb) {
-        static short   mono[735];
-        static int16_t stereo[735 * 2];
+        static short   mono[AUDIO_FRAMES];
+        static int16_t stereo[AUDIO_FRAMES * 2];
         size_t i;
 
-        vkvm_audio_pump(mono, 735);
-        for (i = 0; i < 735; i++) {
+        vkvm_audio_pump(mono, AUDIO_FRAMES);
+        for (i = 0; i < AUDIO_FRAMES; i++) {
             stereo[i * 2]     = mono[i];
             stereo[i * 2 + 1] = mono[i];
         }
-        audio_batch_cb(stereo, 735);
+        audio_batch_cb(stereo, AUDIO_FRAMES);
     }
 }
 

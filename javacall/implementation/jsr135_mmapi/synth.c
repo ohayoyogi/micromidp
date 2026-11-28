@@ -712,6 +712,18 @@ void vkvm_synth_set_volume(vkvm_synth *s, int level) {
     }
 }
 
+/* No SMAF here (vkvm_synth.h): MMAPI does not declare the type, so nothing reaches these. */
+int vkvm_synth_load_smaf(vkvm_synth *s, const unsigned char *mmf, size_t len) {
+    (void) s;
+    (void) mmf;
+    (void) len;
+    return -1;
+}
+
+int vkvm_synth_supports_smaf(void) {
+    return 0;
+}
+
 /*
  * Duration without playing the file.
  *

@@ -27,8 +27,16 @@ endif()
 # A board built WITHOUT sound does not need the extra and loses nothing measurable by having
 # it -- so this is not conditional on the audio flags. One number per board is worth more
 # than a number that depends on how the phoneME underneath it was built.
+#
+# VKVM_SYNTH=mss is 300 KB larger (the drum samples alone are 234 KB), so it asks for 1,856 KB.
+# The filesystem loses the difference and still has about 2.2 MB. The build checks the
+# program against this number after linking.
 if(NOT VKVM_FS_OFFSET_KB)
-    set(VKVM_FS_OFFSET_KB 1536)
+    if(VKVM_SYNTH STREQUAL "mss")
+        set(VKVM_FS_OFFSET_KB 1856)
+    else()
+        set(VKVM_FS_OFFSET_KB 1536)
+    endif()
 endif()
 
 #

@@ -13,3 +13,4 @@ planet-jump
 imeprobe
 softkeyprobe
 feedbackprobe
+canon-player

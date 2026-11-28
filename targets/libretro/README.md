@@ -96,6 +96,9 @@ LINUX_PIC=1 SHARED=1 make -C targets/libretro dynamic-frontend
 出力先を変更する場合は、両方に同じ `LINUX_BUILD_ROOT` を渡し、make には接続層の `LIBRETRO_BUILD_ROOT` も指定します。
 旧変数だけを指定した場合も互換動作します。
 
+音声の標本化周波数（`AUDIO_RATE`）とシンセの実装（`VKVM_SYNTH`）は make の変数で選びます。
+値と出力先の選び方は [AUDIO.md](../../docs/AUDIO.md) の「libretro」の節にあります。
+
 従来の `targets/libretro/test_frontend_pme` と `.a` は、最後に make で選んだ構成への互換リンクで、実体は共有しません。
 `make clean RUNNER_ARCH=i386` は接続層の i386 生成物だけを消し、armhf や共通スタックは消しません。
 
