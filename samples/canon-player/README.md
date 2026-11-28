@@ -10,7 +10,7 @@
 | Synth pop | `canon-synthpop.mid` | 同上 | `audio/midi` |
 | Lo-fi | `canon-lofi.mid` | 同上 | `audio/midi` |
 | Rock | `canon-rock.mid` | 同上 | `audio/midi` |
-| Game | `canon-game.mmf` | SMAF（埋め込み FM 音色 11 個） | `audio/mmf`（microMIDP の拡張） |
+| Game (SMAF) | `canon-game.mmf` | SMAF（埋め込み FM 音色 11 個） | `audio/mmf`（microMIDP の拡張） |
 
 **4 曲は、標準の MIDI にしてあります。** MIDP 2.0 の MMAPI は `audio/midi` の再生を必須としているので、microMIDP 以外の MIDP 2.0 の端末でも、そのまま鳴ります。
 SMAF（`.mmf`）は MIDP 2.0 の仕様の外にあります。`.mmf` を前提にすると、SMAF を扱う端末向けの形式（KDDI の `.kjx` など）か、microMIDP の独自拡張に寄ってしまいます。

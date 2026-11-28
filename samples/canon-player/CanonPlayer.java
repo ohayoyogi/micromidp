@@ -29,13 +29,14 @@ import javax.microedition.midlet.MIDlet;
 
 public class CanonPlayer extends MIDlet implements CommandListener, PlayerListener {
 
-    /* title, resource, MIME type */
+    /* title, resource, MIME type. The titles are short: "Finished: " + title has to fit the
+     * title bar of a 240-pixel-wide screen, which cuts what does not. */
     private static final String[][] SONGS = {
-        {"Ringtone (4 parts)",           "/canon-ringtone.mid",  "audio/midi"},
-        {"Synth pop",                    "/canon-synthpop.mid",  "audio/midi"},
-        {"Lo-fi",                        "/canon-lofi.mid",      "audio/midi"},
-        {"Rock",                         "/canon-rock.mid",      "audio/midi"},
-        {"Game (SMAF, extension)",       "/canon-game.mmf",      "audio/mmf"},
+        {"Ringtone",     "/canon-ringtone.mid",  "audio/midi"},
+        {"Synth pop",    "/canon-synthpop.mid",  "audio/midi"},
+        {"Lo-fi",        "/canon-lofi.mid",      "audio/midi"},
+        {"Rock",         "/canon-rock.mid",      "audio/midi"},
+        {"Game (SMAF)",  "/canon-game.mmf",      "audio/mmf"},
     };
 
     private final Command stop = new Command("Stop", Command.SCREEN, 1);
