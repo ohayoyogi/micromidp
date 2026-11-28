@@ -76,3 +76,9 @@ content/prebuilt/*.jad
 # a committed one would be both an artefact in the source and wrong on every other host.
 cldc/build/share/bin/linux_x86_64/
 cldc/build/share/bin/linux_aarch64/
+# Fetched by scripts/fetch-micro-smaf-synth.sh (VKVM_SYNTH=mss).
+third_party/
+
+# Generated at build time by samples/canon-player/make-songs.py (the generator is the provenance).
+samples/canon-player/*.mid
+samples/canon-player/*.mmf

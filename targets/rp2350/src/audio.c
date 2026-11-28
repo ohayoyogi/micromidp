@@ -143,6 +143,14 @@ static unsigned long long  underruns;
  * zero. Kept identical to the ESP32-S3's so the two ports' reports can be compared.
  */
 static int                 blk_peak;
+static unsigned long long  blk_abs;       /* sum of |sample|: music is far below full scale on average */
+/* How long the source takes to fill a block, against the block's own duration. A source that
+ * is sometimes slower than the block is the one thing that produces underruns while the
+ * stream looks healthy, and the counters above cannot tell it from a late job. */
+static unsigned long long  fill_us_sum, fill_blocks, fill_over;
+static unsigned            fill_us_max;
+/* fill time in quarters of the block: <25 %, <50 %, <75 %, <100 %, and over */
+static unsigned long long  fill_hist[5];
 static unsigned long       blk_nonzero;
 static unsigned long       blk_total;
 
@@ -153,13 +161,32 @@ static unsigned            block_us;
 
 /* ------------------------------------------------------------------- the refill */
 
+/*
+ * An output level below unity, for an amplifier that is louder than the room wants. The
+ * GAIN pin of a MAX98357A moves it in 3 dB steps; this is the fine control, applied to the
+ * samples as they leave. 100 is unity. Set with -DVKVM_AUDIO_LEVEL_PERCENT=50 for -6 dB.
+ */
+#ifndef VKVM_AUDIO_LEVEL_PERCENT
+#define VKVM_AUDIO_LEVEL_PERCENT 100
+#endif
+#define VKVM_AUDIO_LEVEL_Q8 (VKVM_AUDIO_LEVEL_PERCENT * 256 / 100)
+
 static void refill(int which) {
     short  mono[VKVM_I2S_BLOCK_FRAMES];
     size_t got = 0;
     size_t i;
 
     if (fill_fn != NULL) {
+        uint64_t t0 = time_us_64();
+        unsigned dt;
+
         got = fill_fn(mono, VKVM_I2S_BLOCK_FRAMES, fill_user);
+        dt = (unsigned) (time_us_64() - t0);
+        fill_us_sum += dt;
+        fill_blocks++;
+        if (dt > fill_us_max)  { fill_us_max = dt; }
+        if (dt > block_us)     { fill_over++; }
+        fill_hist[dt >= block_us ? 4 : (dt * 4) / block_us]++;
     }
     /*
      * A short fill is silence, not a stall.
@@ -176,12 +203,16 @@ static void refill(int which) {
     }
 
     for (i = 0; i < VKVM_I2S_BLOCK_FRAMES; i++) {
+#if VKVM_AUDIO_LEVEL_PERCENT != 100
+        mono[i] = (short) ((mono[i] * VKVM_AUDIO_LEVEL_Q8) >> 8);
+#endif
         int      v = mono[i];
         uint32_t s = (uint32_t) (uint16_t) mono[i];
 
         if (v != 0) {
             blk_nonzero++;
             if (v < 0)        { v = -v; }
+            blk_abs += (unsigned) v;
             if (v > blk_peak) { blk_peak = v; }
         }
 #if VKVM_I2S_SLOT_BITS == 32
@@ -398,15 +429,17 @@ void vkvm_audio_report(void) {
     unsigned long long f = frames_out, u = underruns;
     int                peak = blk_peak;
     unsigned long      nz = blk_nonzero, tot = blk_total;
+    unsigned long long ab;
     const char        *verdict;
 
-    blk_peak = 0; blk_nonzero = 0; blk_total = 0;
+    ab = blk_abs;
+    blk_peak = 0; blk_nonzero = 0; blk_total = 0; blk_abs = 0;
 
     if (f == 0) {
         verdict = "NOTHING IS LEAVING; the fault is in this driver";
     } else if (peak == 0) {
         verdict = "silence on the wire; any hiss is the amplifier itself";
-    } else if (tot > 0 && nz * 10 > tot * 9 && peak > 30000) {
+    } else if (tot > 0 && nz * 10 > tot * 9 && peak > 30000 && ab / tot > 20000) {
         verdict = "FULL SCALE AND ALWAYS ON: garbage, not audio";
     } else {
         verdict = "signal present";
@@ -414,6 +447,17 @@ void vkvm_audio_report(void) {
     vkvm_log_printf("[vkvm] audio: %llu frames, %llu underruns, "
                     "peak %d, %lu/%lu nonzero -- %s\n",
                     f, u, peak, nz, tot, verdict);
+    if (fill_blocks > 0) {
+        vkvm_log_printf("[vkvm] audio: fill %llu blocks, mean %u us, max %u us, "
+                        "%llu longer than the %u us block\n",
+                        fill_blocks, (unsigned) (fill_us_sum / fill_blocks), fill_us_max,
+                        fill_over, block_us);
+        vkvm_log_printf("[vkvm] audio: fill time by quarter of the block: <25%% %llu, <50%% %llu, "
+                        "<75%% %llu, <100%% %llu, over %llu\n",
+                        fill_hist[0], fill_hist[1], fill_hist[2], fill_hist[3], fill_hist[4]);
+        fill_us_sum = 0; fill_blocks = 0; fill_over = 0; fill_us_max = 0;
+        memset(fill_hist, 0, sizeof fill_hist);
+    }
 }
 
 #else  /* VKVM_HAS_AUDIO == 0 */

@@ -15,12 +15,23 @@
  * not fall back silently -- synth.o is then pulled in and the link fails with a multiple
  * definition.
  *
- * THREADING is mss's own and matches vkvm_synth.h: control calls post to a ring that
- * mss_render() drains. The one difference is loading. mss rewrites the event list in
- * place, so a load while another thread is inside mss_render() is a race; the targets
- * that call render from a second core need the handoff described in docs/AUDIO.md before
- * they can select this file. The libretro core renders on the VM's own thread, where the
- * problem does not exist.
+ * THREADING. Control calls post to a ring that mss_render() drains, which is mss's own contract and
+ * matches vkvm_synth.h. Loading is the exception: mss rewrites the event list in place, so a
+ * load while another core is inside mss_render() is a race. The boards that render on a second
+ * core (RP2350 core 1, ESP32-S3 core 1) therefore go through the guard below. A load takes it
+ * for as long as the load lasts, and waits for a render in progress to finish (a few ms). A
+ * render that finds it taken returns a block of silence instead of waiting, so the audio
+ * stream is never held up by the VM core. On a single core the guard is never contended.
+ *
+ * VOICE DATA. The tables, the voice bank and the drum samples of micro-smaf-synth are one profile
+ * (a "MSPF" block, see mss.h). The engine carries its own, designed in that repository; a target
+ * can swap it for another block without touching the engine:
+ *   - a build can embed a block (targets/common/mss_profile_blob.c, option VKVM_MSS_PROFILE=<file>),
+ *     which defines vkvm_mss_profile_blob and its size; the weak references below see it;
+ *   - a hosted build (VKVM_MSS_PROFILE_FILE, the libretro core on Linux) reads the file named by the
+ *     environment variable VKVM_MSS_PROFILE when the synthesiser is created.
+ * A block that does not parse leaves the built-in profile in place (the reason goes to stderr on a
+ * hosted build). The block is not copied: it must stay where it is for as long as the synthesiser.
  *
  * MEMORY. vkvm_synth.h gives one arena; mss wants two regions ("fast" for per-block state,
  * "bulk" for patches and the compiled clip). The arena is split: this header, then fast,
@@ -31,10 +42,36 @@
 
 #include <mss/mss.h>
 
+#include <stdatomic.h>
 #include <stdint.h>
+#include <string.h>
+
+#ifdef VKVM_MSS_PROFILE_FILE
+#include <stdio.h>
+#include <stdlib.h>
+#endif
+
+/* The embedded block, when the target build links one. Weak, so a build without one links as well. */
+extern const unsigned char vkvm_mss_profile_blob[] __attribute__((weak));
+extern const unsigned int   vkvm_mss_profile_blob_size __attribute__((weak));
+
+/* One flag for the whole file: the targets create one synthesiser at boot and share it. */
+static atomic_flag guard = ATOMIC_FLAG_INIT;
+
+static void guard_take(void) {
+    while (atomic_flag_test_and_set_explicit(&guard, memory_order_acquire)) {
+        /* the render side holds it for one block at most */
+    }
+}
+
+static void guard_give(void) {
+    atomic_flag_clear_explicit(&guard, memory_order_release);
+}
 
 struct vkvm_synth {
-    mss_synth *m;
+    mss_synth  *m;
+    int         channels;
+    mss_profile prof;   /* parsed from the block that replaces the built-in profile, when there is one */
 };
 
 #define ALIGN8(n) (((n) + 7u) & ~(size_t) 7u)
@@ -63,6 +100,70 @@ size_t vkvm_synth_arena_size(int max_voices) {
     return ALIGN8(sizeof(struct vkvm_synth)) + ALIGN8(fast) + bulk;
 }
 
+#ifdef VKVM_MSS_PROFILE_FILE
+/* The file named by VKVM_MSS_PROFILE, read once and kept for the life of the process (the profile
+ * points into it). Eight-byte aligned, as the block needs four. */
+static const void *profile_file(size_t *len) {
+    static void  *blob;
+    static size_t blob_len;
+    static int    tried;
+    const char   *path;
+    FILE         *f;
+    long          n;
+
+    if (!tried) {
+        tried = 1;
+        path  = getenv("VKVM_MSS_PROFILE");
+        if (path != NULL && path[0] != '\0') {
+            f = fopen(path, "rb");
+            if (f == NULL) {
+                fprintf(stderr, "[mss] cannot open the profile %s; using the built-in one\n", path);
+            } else {
+                if (fseek(f, 0, SEEK_END) == 0 && (n = ftell(f)) > 0 && fseek(f, 0, SEEK_SET) == 0 &&
+                    posix_memalign(&blob, 8, (size_t) n) == 0) {
+                    if (fread(blob, 1, (size_t) n, f) == (size_t) n) {
+                        blob_len = (size_t) n;
+                    } else {
+                        free(blob);
+                        blob = NULL;
+                    }
+                }
+                fclose(f);
+                if (blob == NULL) {
+                    fprintf(stderr, "[mss] cannot read the profile %s; using the built-in one\n", path);
+                }
+            }
+        }
+    }
+    *len = blob_len;
+    return blob;
+}
+#endif
+
+/* Puts the embedded or the named profile in place, right after mss_create and before anything loads. */
+static void profile_install(vkvm_synth *s) {
+    const void *blob = NULL;
+    size_t      len  = 0;
+
+    if (&vkvm_mss_profile_blob_size != NULL && vkvm_mss_profile_blob_size != 0) {
+        blob = vkvm_mss_profile_blob;
+        len  = vkvm_mss_profile_blob_size;
+    }
+#ifdef VKVM_MSS_PROFILE_FILE
+    if (blob == NULL) {
+        blob = profile_file(&len);
+    }
+#endif
+    if (blob == NULL) {
+        return;
+    }
+    if (mss_profile_parse(blob, len, &s->prof) != MSS_OK || mss_set_profile(s->m, &s->prof) != MSS_OK) {
+#ifdef VKVM_MSS_PROFILE_FILE
+        fprintf(stderr, "[mss] the profile is not a valid MSPF block (version 3); using the built-in one\n");
+#endif
+    }
+}
+
 vkvm_synth *vkvm_synth_create(int rate_hz, int channels, int max_voices,
                               void *mem, size_t mem_size) {
     mss_config     cfg;
@@ -86,8 +187,13 @@ vkvm_synth *vkvm_synth_create(int rate_hz, int channels, int max_voices,
     cfg.fm_voices = max_voices;
 
     s = (vkvm_synth *) base;
+    s->channels = channels;
     s->m = mss_create(&cfg, base + head, fast, base + head + fast, mem_size - head - fast);
-    return (s->m != NULL) ? s : NULL;
+    if (s->m == NULL) {
+        return NULL;
+    }
+    profile_install(s);
+    return s;
 }
 
 /*
@@ -102,24 +208,42 @@ static int after_load(vkvm_synth *s, int r) {
 }
 
 int vkvm_synth_load_midi(vkvm_synth *s, const unsigned char *smf, size_t len) {
+    int r;
+
     if (s == NULL || smf == NULL) {
         return -1;
     }
-    return after_load(s, mss_load_midi(s->m, smf, len));
+    guard_take();
+    r = mss_load_midi(s->m, smf, len);
+    r = after_load(s, r);
+    guard_give();
+    return r;
 }
 
 int vkvm_synth_load_tone_seq(vkvm_synth *s, const unsigned char *seq, size_t len) {
+    int r;
+
     if (s == NULL || seq == NULL) {
         return -1;
     }
-    return after_load(s, mss_load_tone_seq(s->m, seq, len));
+    guard_take();
+    r = mss_load_tone_seq(s->m, seq, len);
+    r = after_load(s, r);
+    guard_give();
+    return r;
 }
 
 int vkvm_synth_load_smaf(vkvm_synth *s, const unsigned char *mmf, size_t len) {
+    int r;
+
     if (s == NULL || mmf == NULL) {
         return -1;
     }
-    return after_load(s, mss_load_smaf(s->m, mmf, len));
+    guard_take();
+    r = mss_load_smaf(s->m, mmf, len);
+    r = after_load(s, r);
+    guard_give();
+    return r;
 }
 
 int vkvm_synth_supports_smaf(void) {
@@ -179,9 +303,18 @@ int vkvm_synth_finished(const vkvm_synth *s) {
 }
 
 size_t vkvm_synth_render(vkvm_synth *s, short *out, size_t frames) {
+    size_t n;
+
     if (s == NULL || out == NULL) {
         return 0;
     }
+
     /* short and int16_t are the same type on every target this builds for. */
-    return mss_render(s->m, (int16_t *) out, frames);
+    if (atomic_flag_test_and_set_explicit(&guard, memory_order_acquire)) {
+        memset(out, 0, frames * sizeof out[0] * (size_t) s->channels);
+        return frames;
+    }
+    n = mss_render(s->m, (int16_t *) out, frames);
+    guard_give();
+    return n;
 }

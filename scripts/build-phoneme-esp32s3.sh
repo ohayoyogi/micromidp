@@ -95,7 +95,13 @@ echo "board: $BOARD, boot: $BOOT${SCREEN:+, screen: $SCREEN}${VKVM_PANEL:+, pane
 # line itself is edited by them, which makes even the line before it contested. FORCE is
 # not read until idf.py runs, so down here is as good as up there.
 #
-for v in VKVM_PANEL_TRACE_FRAMES VKVM_PANEL_SETTLE_MS VKVM_PANEL_SLPOUT_MS VKVM_PANEL_TEST_MS VKVM_PANEL_WINDOW_GAP_US VKVM_PANEL_GAP_FRAMES; do
+# VKVM_MSS_PROFILE is a file name that CMake and the container resolve from other directories.
+if [ -n "${VKVM_MSS_PROFILE:-}" ]; then
+    [ -f "$VKVM_MSS_PROFILE" ] || { echo "VKVM_MSS_PROFILE: no such file: $VKVM_MSS_PROFILE" >&2; exit 1; }
+    VKVM_MSS_PROFILE="$(cd "$(dirname "$VKVM_MSS_PROFILE")" && pwd -P)/$(basename "$VKVM_MSS_PROFILE")"
+fi
+for v in VKVM_PANEL_TRACE_FRAMES VKVM_PANEL_SETTLE_MS VKVM_PANEL_SLPOUT_MS VKVM_PANEL_TEST_MS VKVM_PANEL_WINDOW_GAP_US VKVM_PANEL_GAP_FRAMES \
+         VKVM_SYNTH MSS_DIR VKVM_MSS_PROFILE VKVM_SYNTH_VOICES VKVM_SYNTH_ARENA_BYTES VKVM_AUDIO_LEVEL_PERCENT; do
     eval "val=\${$v:-}"
     if [ -n "$val" ]; then
         FORCE="$FORCE -D$v=$val"
@@ -229,13 +235,27 @@ case "$(uname -m)" in
         ;;
 esac
 
+# VKVM_SYNTH=mss compiles micro-smaf-synth from MSS_DIR into the application, so the
+# container has to see it. It is read-only: nothing is written there.
+MSS_MOUNT=()
+if [ "${VKVM_SYNTH:-}" = "mss" ]; then
+    MSS_DIR="${MSS_DIR:?VKVM_SYNTH=mss needs MSS_DIR, a micro-smaf-synth checkout}"
+    MSS_DIR="$(cd "$MSS_DIR" && pwd -P)"
+    MSS_MOUNT=(-v "$MSS_DIR:$MSS_DIR:ro")
+    # VKVM_MSS_PROFILE=<file.mspf> embeds that file as the voice data (made absolute above); the
+    # container sees it read-only at the same path, like MSS_DIR.
+    if [ -n "${VKVM_MSS_PROFILE:-}" ]; then
+        MSS_MOUNT+=(-v "$VKVM_MSS_PROFILE:$VKVM_MSS_PROFILE:ro")
+    fi
+fi
+
 esp() {
     mkdir -p "$CLDC_BUILD" "$MIDP_BUILD"
     docker run --rm "${VKVM_DOCKER_ASLR_FLAGS[@]}" \
         -v "$ROOT:/work" \
         -v "$CLDC_BUILD:$CLDC_BUILD" -v "$MIDP_BUILD:$MIDP_BUILD" \
         -v "$JDK8:$JDK8:ro" \
-        "${ARMHF_MOUNTS[@]}" \
+        "${ARMHF_MOUNTS[@]}" "${MSS_MOUNT[@]}" \
         -u "$(id -u):$(id -g)" -e HOME=/tmp \
         -e JDK_DIR="$JDK8" \
         -e JVMWorkSpace=/work/cldc -e JVMBuildSpace="$CLDC_BUILD" \
@@ -448,7 +468,7 @@ docker run --rm "${VKVM_DOCKER_ASLR_FLAGS[@]}" -v "$ROOT:/work" -u "$(id -u):$(i
     -e PCSL_OUT=/work/build-pcsl-esp32s3 \
     -e CLDC_DIST_DIR="$CLDC_BUILD/javacall_esp32s3/dist" \
     -v "$CLDC_BUILD:$CLDC_BUILD" \
-    -v "$MIDP_BUILD:$MIDP_BUILD" \
+    -v "$MIDP_BUILD:$MIDP_BUILD" "${MSS_MOUNT[@]}" \
     -w /work/targets/esp32s3 "$IMAGE" \
     ${VKVM_DOCKER_ASLR_PREFIX}bash -c ". \$IDF_PATH/export.sh >/dev/null 2>&1 && \
              $SET_TARGET \
