@@ -10,3 +10,4 @@ manyballs
 netsuite
 nettest
 planet-jump
+canon-player

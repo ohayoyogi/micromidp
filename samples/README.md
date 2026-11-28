@@ -14,13 +14,14 @@ microMIDPで試す・開発するゲームと診断アプリの入口です。1�
 | `starraid` | `starraid.jar` | `src/StarRaidMIDlet.java` | ゲーム | 同上 |
 | `text` | `text.jar` | `src/TextMIDlet.java` | キー・Command・文字入力診断 | 同上（既定除外） |
 | `audiotest` | `audiotest.jar` | `AudioTest.java` | MIDI、playTone、Player イベント | 同上（既定除外） |
+| `canon-player` | `canonplayer.jar` | `CanonPlayer.java` | 曲のプレイヤー（標準 MIDI 4 曲と SMAF 1 曲） | 同上（既定除外）。曲は `make-songs.py` が生成する |
 | `manyballs` | `manyballs.jar` | `SOURCE_DIR` 参照先 | phoneME ManyBalls デモ | 同上 |
 | `netsuite` | `netsuite.jar` | `NetSuite.java` | HTTP 詳細試験 | 同上 |
 | `nettest` | `nettest.jar` | `NetTest.java` | HTTP 接続スモーク試験 | 同上 |
 | `planet-jump` | `planetjump.jar` | `src/com/micromidp/planetjump/` | ゲーム | 同上 |
 | `hello-midlet` | `hello-midlet.jar`（Windows） | `src/HelloMIDlet.java` | Windows・開発用の最小起動確認 | `scripts/build-midlet-windows.sh` / `midletc` |
 
-**`hang.jar` は意図的にVMを停止させます。** 既定ではインストールせず、必要なビルドだけ `VKVM_CONTENT_INCLUDE=hang.jar` を指定します。[EXCLUDE](EXCLUDE) の `rms`、`size`、`text`、`audiotest` もコンパイルしますが、既定の `apps.txt` には入りません。
+**`hang.jar` は意図的にVMを停止させます。** 既定ではインストールせず、必要なビルドだけ `VKVM_CONTENT_INCLUDE=hang.jar` を指定します。[EXCLUDE](EXCLUDE) の `rms`、`size`、`text`、`audiotest`、`canon-player` もコンパイルしますが、既定の `apps.txt` には入りません。
 
 一括ビルドの既定の順序は `bench.jar`、`heap.jar`、`starraid.jar`、`manyballs.jar`、`netsuite.jar`、`nettest.jar`、`planetjump.jar` です。配布パッケージはこれとは別に採用アプリを選びます。Helloはこのリストに追加しません。`midletc Hello ...` の出力名は `Hello.jar`、Windows用スクリプトでは `hello-midlet.jar` です。
 
