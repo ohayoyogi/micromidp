@@ -1,0 +1,46 @@
+# A PC keyboard through evdev, for trying the evdev path on a Linux PC.
+#
+# Not a model of any handset: the layout puts the twelve keys on the numeric keypad and
+# the rest where they are easy to reach.
+#
+#   arrows        UP DOWN LEFT RIGHT        Enter / KP Enter   OK
+#   F1 F2 F3 F4   SOFT1..SOFT4              Backspace          BACK
+#   F5            CALL                      Esc                END
+#   0-9 / KP 0-9  DIGIT_0..9                KP * / KP /        STAR / HASH
+#   F10           lid is not a key; use a cmd input (`lid closed`) to try the lid
+
+key 103   UP
+key 108   DOWN
+key 105   LEFT
+key 106   RIGHT
+key 28    OK            # KEY_ENTER
+key 96    OK            # KEY_KPENTER
+key 59    SOFT1         # KEY_F1
+key 60    SOFT2         # KEY_F2
+key 61    SOFT3         # KEY_F3
+key 62    SOFT4         # KEY_F4
+key 63    CALL          # KEY_F5
+key 14    BACK          # KEY_BACKSPACE
+key 1     END           # KEY_ESC
+key 2     DIGIT_1
+key 3     DIGIT_2
+key 4     DIGIT_3
+key 5     DIGIT_4
+key 6     DIGIT_5
+key 7     DIGIT_6
+key 8     DIGIT_7
+key 9     DIGIT_8
+key 10    DIGIT_9
+key 11    DIGIT_0
+key 79    DIGIT_1       # KEY_KP1
+key 80    DIGIT_2
+key 81    DIGIT_3
+key 75    DIGIT_4
+key 76    DIGIT_5
+key 77    DIGIT_6
+key 71    DIGIT_7
+key 72    DIGIT_8
+key 73    DIGIT_9
+key 82    DIGIT_0       # KEY_KP0
+key 55    STAR          # KEY_KPASTERISK
+key 98    HASH          # KEY_KPSLASH

@@ -1019,6 +1019,20 @@ class TextFieldLFImpl extends ItemLFImpl implements
      * and should result in any listeners being notified.
      * @param input text to commit 
      */
+    public String dialogCurrentText() {
+        return tf.getString();
+    }
+
+    public void dialogResult(String text) {
+        try {
+            String old = tf.getString();
+            tf.setString(text);
+            if (!old.equals(text)) tf.notifyStateChanged();
+        } catch (IllegalArgumentException invalid) {
+            // microMIDP: retain the old value if a shell result violates MIDP constraints.
+        }
+    }
+
     public void commit(String input) {
         if (input == null || input.length() == 0) {
             return;
@@ -1219,6 +1233,25 @@ class TextFieldLFImpl extends ItemLFImpl implements
      * @param keyCode the code for the key which was pressed
      */
     void uCallKeyPressed(int keyCode) {
+        if (editable && KeyConverter.getSystemKey(keyCode) == EventConstants.SYSTEM_KEY_SELECT) {
+            synchronized (Display.LCDUILock) {
+                TextInputSession input = getInputSession();
+                String label = tf.getLabel();
+                if (tf.owner instanceof TextBox) label = ((TextBox)tf.owner).getTitle();
+                if (label == null) label = "";
+                String text = tf.getString();
+                char pending = input == null ? 0 : input.getPendingChar();
+                if (pending != 0 && text.length() < tf.getMaxSize()) {
+                    int position = cursor.index;
+                    if (position < 0) position = 0;
+                    if (position > text.length()) position = text.length();
+                    text = text.substring(0, position) + pending + text.substring(position);
+                }
+                if (input instanceof BasicTextInputSession &&
+                    ((BasicTextInputSession)input).dialogRequest(this, tf.getConstraints(),
+                        tf.getMaxSize(), label, text)) return;
+            }
+        }
         boolean theSameKey = longKeys.contains(new Integer(keyCode));
 
         if (!theSameKey) {

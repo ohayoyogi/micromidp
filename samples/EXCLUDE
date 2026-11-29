@@ -16,4 +16,7 @@ rms.jar     explicit RecordStore persistence check; run only during storage diag
 audiotest.jar MMAPI API/event check; audible output still needs a target with audio
 hang.jar    HANGS THE MACHINE ON PURPOSE. The acceptance test for A-02 (the heartbeat must
             outlive the VM). Build with VKVM_CONTENT_INCLUDE=hang.jar when you want it.
+imeprobe.jar text-entry dialog diagnostic
+softkeyprobe.jar system soft key diagnostic
+feedbackprobe.jar vibration and backlight diagnostic
 canonplayer.jar  music player for the songs of micro-smaf-synth (MIDI; one SMAF entry as an extension); install it when listening

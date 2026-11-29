@@ -39,4 +39,17 @@ void vkvm_clear_timeslice_request(void);
  */
 int vkvm_run_vm_loop(void);
 
+/**
+ * Be told about MIDlet state changes (javacall_lifecycle_state_changed).
+ *
+ * state is a javacall_lifecycle_state, passed as int so this header needs no javacall
+ * include. This is how an embedder learns that a pause or resume it asked for with
+ * javanotify_pause/_resume actually happened: the request and its completion are separate
+ * events, and only MIDP knows when the second one has occurred.
+ *
+ * One listener; NULL removes it. Called on the thread running the VM slice.
+ */
+typedef void (*vkvm_lifecycle_listener_fn)(int state, int status, void *user);
+void vkvm_set_lifecycle_listener(vkvm_lifecycle_listener_fn fn, void *user);
+
 #endif /* VKVM_LIFECYCLE_H */

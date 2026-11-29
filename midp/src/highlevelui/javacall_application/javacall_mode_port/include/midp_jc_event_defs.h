@@ -86,6 +86,8 @@ extern "C" {
 #endif /* ENABLE_JSR_257 */
 
 
+#include <javacall_ime_event.h>
+
 #define MIDP_RUNMIDLET_MAXIMUM_ARGS 10
 
 /* Queue ID for JavaCall events in CDC-based stack. */
@@ -196,6 +198,7 @@ typedef enum {
     JSR257_JC_MIDP_EVENT,
     JSR257_JC_PUSH_NDEF_RECORD_DISCOVERED, 
 #endif /*ENABLE_JSR_257*/
+    MIDP_JC_EVENT_EXTERNAL_IME = JAVACALL_IME_EVENT_ID
 } midp_jc_event_type;
 
  
@@ -516,7 +519,12 @@ typedef struct {
 
 } midp_jc_event_union;
 
+#if defined(__linux__)
+/* microMIDP: dialog replies can contain up to an 8192-byte protocol line. */
+#define BINARY_BUFFER_MAX_LEN 8224
+#else
 #define BINARY_BUFFER_MAX_LEN 4096
+#endif
 
 /**
  * Sends midp event throught javacall event subsystem

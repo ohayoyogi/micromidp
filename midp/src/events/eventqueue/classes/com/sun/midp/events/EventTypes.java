@@ -490,4 +490,7 @@ public final class EventTypes {
      * out of memory was received.  
      */
     public static final int MIDP_OUT_OF_MEMORY_HANDLED = 80;
+
+    /** External dialog: kind, request ID, display, and text. */
+    public static final int EXTERNAL_IME_EVENT = 81;
 }

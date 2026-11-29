@@ -83,3 +83,32 @@ KNIDECL(com_sun_midp_chameleon_layers_SoftButtonLayer_setNativeSoftButtonLabel0)
 	KNI_ReturnVoid();
 }
 
+
+/* microMIDP: this optional bar preserves the Java layer's geometry. */
+#include <midpUtilKni.h>
+#include <pcsl_string.h>
+#include <vkvm_softkeys.h>
+#include <string.h>
+KNI_RETURNTYPE_BOOLEAN
+KNIDECL(com_sun_midp_chameleon_layers_SoftButtonLayer_systemBarAvailable0) {
+    KNI_ReturnBoolean(vkvm_softkeys_available());
+}
+KNI_RETURNTYPE_VOID
+KNIDECL(com_sun_midp_chameleon_layers_SoftButtonLayer_systemBarLabels0) {
+    KNI_StartHandles(2);
+    GET_PARAMETER_AS_PCSL_STRING(1, left)
+        GET_PARAMETER_AS_PCSL_STRING(2, right)
+            const jbyte *l = pcsl_string_get_utf8_data(&left);
+            const jbyte *r = pcsl_string_get_utf8_data(&right);
+            if (l && r && pcsl_string_utf8_length(&left) == (jsize)strlen((const char *)l) &&
+                pcsl_string_utf8_length(&right) == (jsize)strlen((const char *)r))
+                vkvm_softkeys_labels((const char *)l, (const char *)r);
+            else
+                vkvm_softkeys_labels("", "");
+            if (r) pcsl_string_release_utf8_data(r, &right);
+            if (l) pcsl_string_release_utf8_data(l, &left);
+        RELEASE_PCSL_STRING_PARAMETER
+    RELEASE_PCSL_STRING_PARAMETER
+    KNI_EndHandles();
+    KNI_ReturnVoid();
+}

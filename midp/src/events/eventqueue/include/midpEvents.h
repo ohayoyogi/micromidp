@@ -308,6 +308,9 @@ extern "C" {
  */
 #define MIDP_OUT_OF_MEMORY_HANDLED 80
 
+/* microMIDP: external IME events, matched by EventTypes. */
+#define MIDP_EXTERNAL_IME_EVENT 81
+
 /** @} */
 
 /**
