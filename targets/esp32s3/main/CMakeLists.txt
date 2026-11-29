@@ -1,4 +1,62 @@
 #
+# WHICH SYNTHESISER: THE BUILT-IN ONE, OR micro-smaf-synth.
+#
+# The default (psg) is the one inside libjavacall.a. VKVM_SYNTH=mss compiles micro-smaf-synth
+# from MSS_DIR into this component instead, with targets/common/synth_mss.c, which defines
+# every vkvm_synth_* symbol ahead of the archive so the archive's synth.o is never pulled in
+# (docs/AUDIO.md). The phoneME stack is the same for both. Sound has to be on, and the
+# render runs in the audio task on core 1; synth_mss.c's guard keeps a load on the VM core
+# from overlapping it.
+#
+# The arena is the engine's two regions in one array: about 8 KB of per-voice state at 16
+# voices and room for the loaded clip (8 bytes an event). 64 KB holds the longest clip
+# measured (5,800 events). It is internal RAM; the tables and the drum samples are read from
+# flash through the cache, which the ESP32-S3 measurement (48 kHz stereo, 16 voices, one
+# core: 15-36 % mean) already includes.
+#
+set(VKVM_SYNTH "psg" CACHE STRING "Synthesiser: psg (built in) or mss (micro-smaf-synth from MSS_DIR)")
+set(MSS_DIR "${CMAKE_CURRENT_LIST_DIR}/../../../third_party/micro-smaf-synth" CACHE PATH
+    "micro-smaf-synth checkout, for VKVM_SYNTH=mss")
+set(VKVM_MSS_PROFILE "" CACHE FILEPATH "VKVM_SYNTH=mss: a micro-smaf-synth profile block (.mspf) to embed in place of the engine's own voice data")
+set(VKVM_SYNTH_VOICES "" CACHE STRING "FM voices. Empty = 8 for psg, 16 for mss")
+set(VKVM_SYNTH_ARENA_BYTES "" CACHE STRING "Synthesiser arena in bytes. Empty = the default of audio_synth.c for psg, 65536 for mss")
+set(_vkvm_synth_srcs "")
+set(_vkvm_synth_inc "")
+if(VKVM_SYNTH STREQUAL "mss")
+    if(NOT EXISTS "${MSS_DIR}/mss.mk")
+        message(FATAL_ERROR "VKVM_SYNTH=mss needs MSS_DIR to be a micro-smaf-synth checkout; '${MSS_DIR}' has no mss.mk")
+    endif()
+    include("${MSS_DIR}/cmake/mss_sources.cmake")
+    mss_read_source_names("${MSS_DIR}" _mss_names)
+    foreach(_n IN LISTS _mss_names)
+        list(APPEND _vkvm_synth_srcs "${MSS_DIR}/src/${_n}")
+    endforeach()
+    list(APPEND _vkvm_synth_srcs "${CMAKE_CURRENT_LIST_DIR}/../../common/synth_mss.c")
+    if(NOT VKVM_MSS_PROFILE STREQUAL "")
+        get_filename_component(_mss_profile "${VKVM_MSS_PROFILE}" ABSOLUTE)
+        if(NOT EXISTS "${_mss_profile}")
+            message(FATAL_ERROR "VKVM_MSS_PROFILE: no such file: ${_mss_profile}")
+        endif()
+        set(_mss_blob_src "${CMAKE_CURRENT_LIST_DIR}/../../common/mss_profile_blob.c")
+        list(APPEND _vkvm_synth_srcs "${_mss_blob_src}")
+        set_source_files_properties("${_mss_blob_src}" PROPERTIES
+            COMPILE_DEFINITIONS "VKVM_MSS_PROFILE_PATH=\"${_mss_profile}\""
+            OBJECT_DEPENDS "${_mss_profile}")
+        message(STATUS "micromidp: voice data from ${_mss_profile}")
+    endif()
+    list(APPEND _vkvm_synth_inc "${MSS_DIR}/include")
+    if(VKVM_SYNTH_VOICES STREQUAL "")
+        set(VKVM_SYNTH_VOICES 16)
+    endif()
+    if(VKVM_SYNTH_ARENA_BYTES STREQUAL "")
+        set(VKVM_SYNTH_ARENA_BYTES 65536)
+    endif()
+    message(STATUS "micromidp: synthesiser mss from ${MSS_DIR}, ${VKVM_SYNTH_VOICES} voices, arena ${VKVM_SYNTH_ARENA_BYTES} bytes")
+elseif(NOT VKVM_SYNTH STREQUAL "psg")
+    message(FATAL_ERROR "VKVM_SYNTH must be psg or mss, not '${VKVM_SYNTH}'")
+endif()
+
+#
 # The phoneME stack arrives as prebuilt archives, not as sources.
 #
 # It has to: the VM's build generates its own sources (the ROM image, the natives table,
@@ -12,6 +70,7 @@ idf_component_register(SRCS "main.c" "panel.c" "keys.c" "led.c" "i2c.c" "audio.c
                             "../../common/vkvm_splash.c"
                             "../../common/vkvm_core1.c"
                             "../../common/keys_gpio.c"
+                            ${_vkvm_synth_srcs}
                        #
                        # jsr135_mmapi is on the path for vkvm_synth.h and vkvm_media.h.
                        # The synthesiser itself is not compiled here -- it is inside the
@@ -21,6 +80,7 @@ idf_component_register(SRCS "main.c" "panel.c" "keys.c" "led.c" "i2c.c" "audio.c
                        #
                        INCLUDE_DIRS "." "../../common/include"
                                     "../../../javacall/implementation/jsr135_mmapi"
+                                    ${_vkvm_synth_inc}
                        #
                        # vfs for ftruncate, esp_rom because it is what supplies
                        # __wrap_longjmp -- the whole image is linked with
@@ -45,6 +105,17 @@ idf_component_register(SRCS "main.c" "panel.c" "keys.c" "led.c" "i2c.c" "audio.c
 #
 target_include_directories(${COMPONENT_LIB} PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/../../../javacall/implementation/common")
+
+set(VKVM_AUDIO_LEVEL_PERCENT "" CACHE STRING "Output level in percent of full scale (100 = unity, 50 = -6 dB). Empty = unity")
+if(VKVM_AUDIO_LEVEL_PERCENT)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE VKVM_AUDIO_LEVEL_PERCENT=${VKVM_AUDIO_LEVEL_PERCENT})
+endif()
+if(NOT VKVM_SYNTH_VOICES STREQUAL "")
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE VKVM_SYNTH_VOICES=${VKVM_SYNTH_VOICES})
+endif()
+if(NOT VKVM_SYNTH_ARENA_BYTES STREQUAL "")
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE VKVM_SYNTH_ARENA_BYTES=${VKVM_SYNTH_ARENA_BYTES})
+endif()
 
 set(PME_MIDP  "$ENV{MIDP_BUILD}"  CACHE PATH "MIDP build output")
 set(PME_JC    "$ENV{JAVACALL_OUT}" CACHE PATH "javacall build output")

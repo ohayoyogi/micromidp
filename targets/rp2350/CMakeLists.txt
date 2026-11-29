@@ -185,6 +185,11 @@ endif()
 target_compile_definitions(micromidp PRIVATE VKVM_HAS_AUDIO=${_vkvm_audio})
 message(STATUS "micromidp: audio ${_vkvm_audio}")
 
+set(VKVM_AUDIO_LEVEL_PERCENT "" CACHE STRING "Output level in percent of full scale (100 = unity, 50 = -6 dB). Empty = unity")
+if(VKVM_AUDIO_LEVEL_PERCENT)
+    target_compile_definitions(micromidp PRIVATE VKVM_AUDIO_LEVEL_PERCENT=${VKVM_AUDIO_LEVEL_PERCENT})
+endif()
+
 set(VKVM_AUDIO_TONE_HZ "" CACHE STRING
     "Play this tone for ever instead of MIDlet audio. For testing an amplifier")
 if(VKVM_AUDIO_TONE_HZ)
@@ -606,6 +611,98 @@ if(_vkvm_nm AND EXISTS "${PME_MIDP}/bin/armthumb/libjvm.a")
     endif()
 endif()
 
+#
+# WHICH SYNTHESISER: THE BUILT-IN ONE, OR micro-smaf-synth.
+#
+# The default (psg) is jsr135_mmapi/synth.c inside libjavacall.a, as before. VKVM_SYNTH=mss
+# builds micro-smaf-synth from MSS_DIR in its place, through targets/common/synth_mss.c. The
+# two meet at link time: synth_mss.o is linked ahead of libjavacall.a and defines every
+# vkvm_synth_* symbol, so the archive's synth.o is never pulled in, and the phoneME stack is
+# the same for both. It needs sound ON, because without an amplifier nothing renders.
+#
+# MEMORY, which is why this is not the default on every board. The arena is the engine's
+# two regions in one array: 8 KB of per-voice state at 16 voices, then room for the clip
+# (an event is 8 bytes; the longest clip measured, 5,800 events, is 47 KB). With
+# VKVM_MSS_RAM=all the tables the renderer reads and its inner loops live in SRAM as well,
+# another 36 KB and 5 KB. Measured on an RP2350 at 48 kHz stereo, that is what makes the
+# render about 40 % cheaper than reading them through the flash cache (docs/AUDIO.md). A
+# board with no PSRAM has about 40 KB to spare with sound on, so it can take mss only with
+# VKVM_MSS_RAM=none and a small VKVM_SYNTH_ARENA_BYTES; a PSRAM board with the heap there
+# has room for the whole thing.
+#
+set(VKVM_SYNTH "psg" CACHE STRING "Synthesiser: psg (built in) or mss (micro-smaf-synth from MSS_DIR)")
+set(MSS_DIR "${CMAKE_CURRENT_LIST_DIR}/../../third_party/micro-smaf-synth" CACHE PATH
+    "micro-smaf-synth checkout, for VKVM_SYNTH=mss")
+set(VKVM_MSS_RAM "all" CACHE STRING "VKVM_SYNTH=mss: keep the engine's tables and inner loops in SRAM (all), the tables only (data), the inner loops only (code) or neither (none)")
+set(VKVM_MSS_PROFILE "" CACHE FILEPATH "VKVM_SYNTH=mss: a micro-smaf-synth profile block (.mspf) to embed in place of the engine's own voice data")
+set(VKVM_SYNTH_VOICES "" CACHE STRING "FM voices. Empty = 8 for psg, 16 for mss")
+set(VKVM_SYNTH_ARENA_BYTES "" CACHE STRING "Synthesiser arena in bytes. Empty = the default of audio_synth.c for psg, 65536 for mss")
+if(VKVM_SYNTH STREQUAL "mss")
+    if(NOT _vkvm_audio)
+        message(FATAL_ERROR "VKVM_SYNTH=mss needs sound: pass -DVKVM_AUDIO=ON (and a phoneME with JSR-135)")
+    endif()
+    if(NOT EXISTS "${MSS_DIR}/mss.mk")
+        message(FATAL_ERROR "VKVM_SYNTH=mss needs MSS_DIR to be a micro-smaf-synth checkout; '${MSS_DIR}' has no mss.mk")
+    endif()
+    include("${MSS_DIR}/cmake/mss_sources.cmake")
+    mss_read_source_names("${MSS_DIR}" _mss_names)
+    set(_mss_srcs "")
+    foreach(_n IN LISTS _mss_names)
+        list(APPEND _mss_srcs "${MSS_DIR}/src/${_n}")
+    endforeach()
+    add_library(mss_engine STATIC ${_mss_srcs})
+    target_include_directories(mss_engine PUBLIC "${MSS_DIR}/include")
+    target_compile_options(mss_engine PRIVATE -O2 -Wall -Wextra)
+    if(VKVM_MSS_RAM STREQUAL "data" OR VKVM_MSS_RAM STREQUAL "all")
+        target_compile_definitions(mss_engine PRIVATE MSS_RAM_DATA)
+    endif()
+    if(VKVM_MSS_RAM STREQUAL "all" OR VKVM_MSS_RAM STREQUAL "code")
+        target_compile_definitions(mss_engine PRIVATE MSS_RAM_CODE)
+    endif()
+    target_sources(micromidp PRIVATE ${CMAKE_CURRENT_LIST_DIR}/../common/synth_mss.c)
+    if(NOT VKVM_MSS_PROFILE STREQUAL "")
+        get_filename_component(_mss_profile "${VKVM_MSS_PROFILE}" ABSOLUTE)
+        if(NOT EXISTS "${_mss_profile}")
+            message(FATAL_ERROR "VKVM_MSS_PROFILE: no such file: ${_mss_profile}")
+        endif()
+        target_sources(micromidp PRIVATE ${CMAKE_CURRENT_LIST_DIR}/../common/mss_profile_blob.c)
+        set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/../common/mss_profile_blob.c PROPERTIES
+            COMPILE_DEFINITIONS "VKVM_MSS_PROFILE_PATH=\"${_mss_profile}\""
+            OBJECT_DEPENDS "${_mss_profile}")
+        message(STATUS "micromidp: voice data from ${_mss_profile}")
+    endif()
+    target_link_libraries(micromidp mss_engine)
+    if(VKVM_SYNTH_VOICES STREQUAL "")
+        set(VKVM_SYNTH_VOICES 16)
+    endif()
+    if(VKVM_SYNTH_ARENA_BYTES STREQUAL "")
+        set(VKVM_SYNTH_ARENA_BYTES 65536)
+    endif()
+    message(STATUS "micromidp: synthesiser mss from ${MSS_DIR}, ${VKVM_SYNTH_VOICES} voices, arena ${VKVM_SYNTH_ARENA_BYTES} bytes, RAM ${VKVM_MSS_RAM}")
+    # A board with no PSRAM keeps the pool, the frame buffer and this arena in the same
+    # 520 KB. pico2.h budgets a 240 KB pool next to a 176x220 frame buffer, and the arena is
+    # 25 KB bigger than the built-in synthesiser's, so that does not fit any more.
+    file(READ "${CMAKE_CURRENT_LIST_DIR}/boards/${VKVM_BOARD}.h" _vkvm_board_mem)
+    if(_vkvm_board_mem MATCHES "#define[ \t]+VKVM_HAS_PSRAM[ \t]+0")
+        if(NOT VKVM_SCREEN OR VKVM_SCREEN STREQUAL "176x220")
+            message(WARNING "VKVM_SYNTH=mss on ${VKVM_BOARD}, which has no PSRAM: the arena (${VKVM_SYNTH_ARENA_BYTES} bytes) "
+                "does not fit next to a 240 KB pool and a 176x220 frame buffer. Pass -DVKVM_SCREEN=128x160 "
+                "(36 KB less) and -DVKVM_MSS_RAM=none -DVKVM_SYNTH_ARENA_BYTES=40960; docs/AUDIO.md has the arithmetic.")
+        endif()
+        if(VKVM_MSS_RAM STREQUAL "all" OR VKVM_MSS_RAM STREQUAL "data")
+            message(WARNING "VKVM_MSS_RAM=${VKVM_MSS_RAM} puts 36-41 KB of tables in SRAM; ${VKVM_BOARD} has no PSRAM to give it back.")
+        endif()
+    endif()
+elseif(NOT VKVM_SYNTH STREQUAL "psg")
+    message(FATAL_ERROR "VKVM_SYNTH must be psg or mss, not '${VKVM_SYNTH}'")
+endif()
+if(NOT VKVM_SYNTH_VOICES STREQUAL "")
+    target_compile_definitions(micromidp PRIVATE VKVM_SYNTH_VOICES=${VKVM_SYNTH_VOICES})
+endif()
+if(NOT VKVM_SYNTH_ARENA_BYTES STREQUAL "")
+    target_compile_definitions(micromidp PRIVATE VKVM_SYNTH_ARENA_BYTES=${VKVM_SYNTH_ARENA_BYTES})
+endif()
+
 target_link_libraries(micromidp
     pico_stdlib
     hardware_flash
@@ -649,3 +746,29 @@ target_link_options(micromidp PRIVATE -Wl,--no-gc-sections)
 pico_enable_stdio_usb(micromidp 1)
 pico_enable_stdio_uart(micromidp 0)
 pico_add_extra_outputs(micromidp)
+
+#
+# THE PROGRAM MUST END BELOW THE FILESYSTEM, AND NOTHING USED TO CHECK.
+#
+# The filesystem starts at VKVM_FS_OFFSET_KB. A program that grows past it is not rejected
+# anywhere: the image tool places the filesystem on top of the program's tail, and the board
+# boots until the first function that lives there is called. VKVM_SYNTH=mss is 300 KB larger
+# than psg (the drum samples are 234 KB of it), so the limit that held before is exceeded
+# without anyone having asked for a bigger program.
+#
+file(WRITE "${CMAKE_BINARY_DIR}/check_program_size.cmake" [=[
+file(SIZE "${BIN}" _size)
+math(EXPR _limit "${LIMIT_KB} * 1024")
+if(_size GREATER _limit)
+    math(EXPR _over "(${_size} - ${_limit} + 1023) / 1024")
+    message(FATAL_ERROR
+        "the program is ${_size} bytes and the filesystem starts at ${LIMIT_KB} KB: it is ${_over} KB over. "
+        "Raise VKVM_FS_OFFSET_KB (the filesystem gets smaller by the same amount) or build a smaller program.")
+endif()
+math(EXPR _kb "${_size} / 1024")
+message(STATUS "program ${_kb} KB of ${LIMIT_KB} KB")
+]=])
+add_custom_command(TARGET micromidp POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -DBIN=$<TARGET_FILE_DIR:micromidp>/micromidp.bin -DLIMIT_KB=${VKVM_FS_OFFSET_KB}
+            -P "${CMAKE_BINARY_DIR}/check_program_size.cmake"
+    VERBATIM)

@@ -84,6 +84,14 @@ int vkvm_synth_load_midi(vkvm_synth *s, const unsigned char *smf, size_t len);
 int vkvm_synth_load_tone_seq(vkvm_synth *s, const unsigned char *seq, size_t len);
 
 /*
+ * A SMAF file (.mmf, "MMMD"). Returns -1 from a synthesiser that cannot play SMAF, which
+ * is every synthesiser except the micro-smaf-synth one; vkvm_synth_supports_smaf() says
+ * which, so MMAPI can decline the content type up front instead of creating a silent Player.
+ */
+int vkvm_synth_load_smaf(vkvm_synth *s, const unsigned char *mmf, size_t len);
+int vkvm_synth_supports_smaf(void);
+
+/*
  * Manager.playTone(): one note, no clip. Takes effect immediately and does not disturb a
  * loaded clip, because MIDlets use it for interface blips over background music.
  * note is a MIDI note number, volume is 0..100.

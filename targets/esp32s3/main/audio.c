@@ -105,7 +105,18 @@ static unsigned long long    underruns;
  *   music     peak well under full scale, most samples nonzero
  *   garbage   peak pinned near 32767, essentially every sample nonzero
  */
+/*
+ * An output level below unity, for an amplifier that is louder than the room wants. The
+ * GAIN pin of a MAX98357A moves it in 3 dB steps; this is the fine control, applied to the
+ * samples as they leave. 100 is unity. Set with -DVKVM_AUDIO_LEVEL_PERCENT=50 for -6 dB.
+ */
+#ifndef VKVM_AUDIO_LEVEL_PERCENT
+#define VKVM_AUDIO_LEVEL_PERCENT 100
+#endif
+#define VKVM_AUDIO_LEVEL_Q8 (VKVM_AUDIO_LEVEL_PERCENT * 256 / 100)
+
 static int                   blk_peak;
+static unsigned long long    blk_abs;     /* sum of |sample|: music is far below full scale on average */
 static unsigned long         blk_nonzero;
 static unsigned long         blk_total;
 
@@ -144,11 +155,15 @@ static void pump_task(void *arg) {
             }
         }
         for (i = 0; i < CHUNK_FRAMES; i++) {
+#if VKVM_AUDIO_LEVEL_PERCENT != 100
+            mono[i] = (short) ((mono[i] * VKVM_AUDIO_LEVEL_Q8) >> 8);
+#endif
             int v = mono[i];
 
             if (v != 0) {
                 blk_nonzero++;
                 if (v < 0)        { v = -v; }
+                blk_abs += (unsigned) v;
                 if (v > blk_peak) { blk_peak = v; }
             }
             frame[i * 2]     = mono[i];
@@ -261,15 +276,17 @@ void vkvm_audio_report(void) {
     {
         int           peak = blk_peak;
         unsigned long nz   = blk_nonzero, tot = blk_total;
+        unsigned long long ab;
         const char   *verdict;
 
-        blk_peak = 0; blk_nonzero = 0; blk_total = 0;
+        ab = blk_abs;
+        blk_peak = 0; blk_nonzero = 0; blk_total = 0; blk_abs = 0;
 
         if (f == 0) {
             verdict = "NOTHING IS LEAVING; the fault is in this driver";
         } else if (peak == 0) {
             verdict = "silence on the wire; any hiss is the amplifier itself";
-        } else if (tot > 0 && nz * 10 > tot * 9 && peak > 30000) {
+        } else if (tot > 0 && nz * 10 > tot * 9 && peak > 30000 && ab / tot > 20000) {
             verdict = "FULL SCALE AND ALWAYS ON: garbage, not audio";
         } else {
             verdict = "signal present";

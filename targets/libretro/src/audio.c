@@ -11,9 +11,10 @@
  * honest difference between a core and a board with a spare core; it is also why the
  * frontend's own resampler and buffering exist.
  *
- * WHY THE SYNTH RUNS AT THE FRONTEND'S RATE. retro_get_system_av_info reports 44100Hz, and
- * a core that hands over samples at a different rate does not sound slightly worse, it
- * sounds wrong -- so VKVM_AUDIO_RATE is pinned to match rather than defaulted.
+ * WHY THE SYNTH RUNS AT THE FRONTEND'S RATE. retro_get_system_av_info reports
+ * VKVM_AUDIO_RATE (44100Hz unless the Makefile's AUDIO_RATE says otherwise), and a core
+ * that hands over samples at a different rate does not sound slightly worse, it sounds
+ * wrong -- so the synthesiser is created at that same rate rather than a default.
  */
 
 #include "vkvm_audio.h"

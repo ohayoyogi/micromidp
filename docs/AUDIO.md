@@ -163,6 +163,123 @@ RP2350 には I2S ペリフェラルが無いため、PIO でクロックとデ�
 
 Core 1 の無い環境では、`vkvm_core1_start()` が `-1` を返し、単一スレッドで動きます。フロントエンドの描画ループ（`retro_run()`）の周期で `vkvm_audio_pump()` を呼び、PCM データを同期的に取り出します。
 
+実際の出力先（ALSA、PulseAudio、ファイルへの録音など）はフロントエンドが選びます。
+RetroArch では `audio_driver` と `audio_device` の設定で選びます。
+`targets/libretro/linux-sbc/run.sh` は RetroArch を起動するだけなので、同じ設定に従います。
+検証用フロントエンド `test_frontend_pme` は、環境変数 `VITAKVM_WAV=<パス>` を指定すると、コアが出した音声を WAV ファイルに書き出します。
+標本化周波数は make の `AUDIO_RATE`（`44100` または `48000`、既定は `44100`）で選び、コアはこの値をフロントエンドへ報告します。
+単体実行ファイル `runMidlet` には Layer 3 の実装が無いため、音は出ません。
+
+### シンセの選択（`VKVM_SYNTH`）
+
+Layer 2 の実装は 2 つあり、libretro コアの make と RP2350 の CMake で選びます。
+
+| `VKVM_SYNTH` | 実装 | 内容 |
+|---|---|---|
+| `psg`（既定） | `javacall/implementation/jsr135_mmapi/synth.c` | 3 節の PSG 音源 |
+| `mss` | `targets/common/synth_mss.c` と micro-smaf-synth | FM 音源（MIT、別リポジトリ） |
+
+```sh
+scripts/fetch-micro-smaf-synth.sh      # third_party/micro-smaf-synth に、確認したリビジョンを取得する
+make -C targets/libretro frontend VKVM_SYNTH=mss
+```
+
+`MSS_DIR` には micro-smaf-synth のチェックアウトを指定します。既定は `third_party/micro-smaf-synth` です（`scripts/fetch-micro-smaf-synth.sh` が取得します。追跡しません）。make は `$(MSS_DIR)/mss.mk` を読み、エンジンのソースをこのコアと一緒にビルドします。
+phoneME のスタックは再ビルドしません。`synth_mss.o` が `vkvm_synth.h` の関数をすべて定義し、`libjavacall.a` より先にリンクされるため、`synth.o` はリンクされません。
+`mss` は libretro では `platform=unix` だけで選べます。RP2350 は次の節のとおりです。
+`mss` では SMAF（`.mmf`、先頭が `MMMD`）も再生できます。MMAPI は `application/vnd.smaf`、`audio/mmf`、`audio/x-smaf` を受け付け、先頭バイトでも判別します。`psg` は SMAF を持たないので、これらのコンテンツタイプを宣言せず、`Manager.createPlayer` は `MediaException` を投げます。
+Linux 構成のメディアプールは 256 KiB です（`VKVM_MEDIA_POOL_BYTES`）。PCM を含む `.mmf` は 16 KiB の既定値を超えることがあります。
+`samples/audiotest/demo.mmf` を置いてビルドすると、AudioTest が SMAF の再生を確かめます（このファイルは追跡しません）。
+`render` を別のコアから呼ぶボードでは、`synth_mss.c` の中のフラグで読み込みと描画を排他します。読み込み（`vkvm_synth_load_*`）はフラグを取り、描画中なら終わるのを待ちます（数 ms）。描画側はフラグが取られていれば待たずに無音のブロックを返すので、音声ストリームは VM 側のコアに止められません。単一コアでは競合しません。開始、停止、巻き戻し、音量の変更は micro-smaf-synth のリングに積まれるので、フラグは要りません。
+
+### 音源データの差し替え（プロファイル）
+
+micro-smaf-synth の音は、エンジンのコードではなく、1 つのプロファイル（先頭が `MSPF` のブロック）にあります。
+波形表、エンベロープ、ベロシティとキースケールの曲線、128 個の GM 音色、ドラムのサンプル、いくつかの調整値（変調の深さなど）です。
+エンジンに入っている既定のプロファイルは、micro-smaf-synth のリポジトリで設計したもので、ほかの機器やデータからは取っていません。
+別のプロファイルを使うと、コードを変えずに、音色とドラムが入れ替わります。ブロックの形式は、micro-smaf-synth の `include/mss/mss.h`（`mss_profile_parse`）にあります。
+
+| 対象 | 差し替え方 | 読み込み |
+|---|---|---|
+| libretro コア（`platform=unix`） | 環境変数 `VKVM_MSS_PROFILE=<ファイル>` | シンセの生成時に 1 度読む。ファイルはプロセスの終わりまで保持する |
+| RP2350、ESP32-S3 | ビルドオプション `VKVM_MSS_PROFILE=<ファイル>` | ブロックをファームウェアの読み取り専用データに埋め込む。コピーせず、フラッシュから直接読む |
+
+```sh
+VKVM_MSS_PROFILE=/path/to/other.mspf ./test_frontend_pme static <system-dir> app.jar     # ホスト
+VKVM_BOARD=pico2 VKVM_AUDIO=ON VKVM_SYNTH=mss VKVM_MSS_PROFILE=/path/to/other.mspf scripts/build-rp2350.sh
+```
+
+- ブロックとして読めないとき（ファイルが無い、形式が違う、版が違う）は、エンジンの既定のプロファイルのまま鳴ります。ホストでは理由を標準エラーに出します。マイコンでは、ビルド時に決めたブロックなので、出ません。
+- 埋め込むブロックは、既定のプロファイルより大きいと、プログラムの大きさが増えます（ドラムのサンプルを含む別のデータは 250 KiB 程度になります）。RP2350 のビルドは、プログラムの大きさとファイルシステムの開始位置を比べ、収まらなければ失敗します。ESP32-S3 は、パーティション表の `factory` の大きさに入る必要があります。
+- ESP32-S3-Nano で、既定と同じ内容の 37 KB のプロファイルを埋め込んだビルドは、`micromidp_esp32s3.bin` が 0x207370 B で、アプリのパーティション（0x240000 B）に 10 % の空きを残して収まります（2026-11-28、ビルドの確認だけ）。ドラムを含む 280 KiB ほどのプロファイルは、約 240 KB 増えるので収まりません。
+- 実行中の切り替えと、フラッシュのパーティションから読む方式は、まだありません。ブロックはコピーせずに読むので、読み取れる場所に置く必要があります。
+- `tests/test_mss_profile.py` が、差し替えの経路を確かめます。既定のプロファイルと同じ内容のファイルが、既定とサンプル単位で同じ音になること、ファイルが無い・形式が違うときに既定のままであること、内容が違うと音が変わることです。
+
+### RP2350 で `mss` を使う
+
+```sh
+VKVM_BOARD=<基板> VKVM_AUDIO=ON VKVM_SYNTH=mss MSS_DIR=/path/to/micro-smaf-synth scripts/build-rp2350.sh
+```
+
+phoneME は音声ありのビルド（`VKVM_JSR135=1 scripts/build-phoneme-rp2350.sh`）を使います。オプションは次のとおりです。
+
+| オプション | 既定 | 内容 |
+|---|---|---|
+| `VKVM_SYNTH` | `psg` | `psg` か `mss` |
+| `MSS_DIR` | `third_party/micro-smaf-synth` | micro-smaf-synth のチェックアウト |
+| `VKVM_MSS_RAM` | `all` | `all`: エンジンの表と内側のループを SRAM に置く。`data`: 表だけ。`none`: どちらもフラッシュ |
+| `VKVM_SYNTH_VOICES` | 16 | FM の同時発音数 |
+| `VKVM_SYNTH_ARENA_BYTES` | 65536 | アリーナ。FM の状態（16 ボイスで約 8 KiB）と、読み込んだ曲のイベント（1 イベント 8 B）を入れる |
+
+`mss` は、今のシンクの形式（`VKVM_AUDIO_RATE` のモノラル）でそのまま描画します。48 kHz のステレオにするには、`vkvm_audio.h` の `fill` をステレオにする変更が別に要ります。
+
+以下の測定は、micro-smaf-synth が既定のデータを自作に置き換える前（2026 年 10 月）のものです。新しい既定のデータ（表は式、音色は設計したもの、ドラムはサンプル）では、再測定していません。
+
+`VKVM_MSS_RAM=all` の理由は、micro-smaf-synth の RP2350 での測定（Pico 2、150 MHz、48 kHz ステレオ、16 ボイス、プレイヤーのみ）です。FM の波形表（32 KiB）とエンベロープの表を SRAM に置くだけで、描画の負荷が 4 割下がりました（カノン altrock の最悪チャンクが 119 % から 72 %）。フラッシュ経由だと、XIP キャッシュのミスが効きます。両方のコアが同じキャッシュを使うので、コア 0 の VM とも競合します。
+
+メモリは、次のように増えます（`arm-none-eabi-size`。`pico2` と `pico-plus2` のビルドを同じ phoneME のライブラリにリンクした値）。
+
+| 構成 | フラッシュ（プログラム） | SRAM（`.data` + `.bss`） |
+|---|---|---|
+| `psg` | 約 1,492 KiB | 約 129 KiB |
+| `mss`、`VKVM_MSS_RAM=none`、アリーナ 64 KiB、既定のデータ（2026-11、`pico2`） | 約 1,812 KiB（1,854,936 B） | 約 149 KiB（152,680 B） |
+| 同上に、既定と同じ内容の 37 KB のプロファイルを `VKVM_MSS_PROFILE` で埋め込む | 約 1,848 KiB（1,892,160 B） | 約 149 KiB |
+| `mss`、`VKVM_MSS_RAM=all`、アリーナ 64 KiB（旧データ、2026-10） | 約 1,794 KiB | 約 219 KiB |
+
+フラッシュの増加の大半は、PCM ドラム（約 259 KiB）です。
+プログラムの上限は、ファイルシステムの開始位置（1,856 KiB）です。ドラムのサンプルを含む 280 KiB ほどのプロファイルを埋め込むと超えるので、`VKVM_FS_OFFSET_KB` でファイルシステムを後ろに動かします。
+
+#### Pico 2（PSRAM なし）
+
+SRAM が全てです。`psg` で音声ありのとき、プールは 240 KB、フレームバッファは 176×220（77 KB）で、残りは約 41 KB です。`mss` はアリーナが 25 KB 大きく、そのままでは入りません。入れるには、画面を小さくして、フレームバッファの分を回します。
+
+| 画面 | フレームバッファ | `psg` との差（`none`、アリーナ 40 KiB） |
+|---|---|---|
+| 176×220（既定） | 77 KB | +25 KB（足りない） |
+| 128×160 | 41 KB | 約 −11 KB（余る） |
+| 128×128 | 33 KB | 約 −19 KB（余る） |
+
+```sh
+VKVM_BOARD=pico2 VKVM_AUDIO=ON VKVM_SYNTH=mss VKVM_MSS_RAM=none \
+  VKVM_SYNTH_ARENA_BYTES=40960 VKVM_SCREEN=128x160 scripts/build-rp2350.sh
+```
+
+- `VKVM_MSS_RAM=none` は、波形表をフラッシュから読みます。`data` は 36 KB の SRAM を使うので、128×160 でもプールが 240 KB を割ります。
+- コア 1 がフラッシュを読むと、コア 0 の VM と XIP キャッシュ（16 KB、共用）を奪い合います。micro-smaf-synth のプレイヤー（コア 0 は何もしない）の測定では、これが負荷の約 4 割でした。VM の速度への影響は、実機で `psg` とフレームレートを比べて確かめます。
+- プログラムは約 1,794 KB になります。`pico2.cmake` は `mss` のとき、ファイルシステムの開始位置を 1,856 KB にします。リンクのあとで、プログラムの大きさをこの値と比べ、超えていればビルドを失敗させます。
+- **ファイルシステムの位置が変わります。** `psg` で使っていた基板に `mss` のファームウェアを書くと（逆も同じ）、ファイルシステムは別の位置から読まれ、インストールした JAR と RMS のデータは見えなくなります。切り替える前に、必要なデータを取り出してください。
+
+#### ESP32-S3-Nano（PSRAM あり）
+
+```sh
+VKVM_BOARD=esp32s3-nano VKVM_SYNTH=mss MSS_DIR=/path/to/micro-smaf-synth scripts/build-phoneme-esp32s3.sh
+```
+
+- **パーティション表が変わります。** アプリのパーティションを 0x240000 B に広げたため、`storage` の開始位置が 0x210000 から 0x250000 に移りました（`psg` のビルドも同じ表を使います）。この変更より前のファームウェアを使っていた基板では、書き込み直すと、インストールした JAR と RMS のデータは見えなくなります。必要なデータは、先に取り出してください。
+
+エンジンは `main/` のコンポーネントとしてビルドされ、コア 1 の音声タスクが描画します。アリーナは 64 KiB の内部 RAM です。表とドラムのサンプルはフラッシュからキャッシュ経由で読みます。micro-smaf-synth のプレイヤーでの実測（48 kHz ステレオ、16 ボイス、コア 1 のみ）は、平均 15〜36 %、最悪のチャンクで 27〜48 % でした。
+
+
 ---
 
 ## 5. phoneME / MMAPI 統合仕様と注意点

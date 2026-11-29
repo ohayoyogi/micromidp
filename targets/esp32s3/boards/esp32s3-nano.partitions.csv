@@ -11,8 +11,11 @@
 # Offsets explicit, because the failure mode of getting them wrong is silent -- esptool
 # writes where it is told.
 #
+# The application is 2 MB plus about 14 KB with VKVM_SYNTH=mss (the drum samples are 234 KB),
+# so the app partition is 2.25 MB and the storage follows it.
+#
 # Name,   Type, SubType, Offset,   Size
 nvs,      data, nvs,     0x9000,   0x6000
 phy_init, data, phy,     0xf000,   0x1000
-factory,  app,  factory, 0x10000,  0x200000
-storage,  data, spiffs,  0x210000, 0x200000
+factory,  app,  factory, 0x10000,  0x240000
+storage,  data, spiffs,  0x250000, 0x200000
