@@ -30,6 +30,7 @@
 
 #include <javacall_events.h>
 #include <midp_jc_event_defs.h>
+#include <midp_ime_event_decode.h>
 #include <midpUtilKni.h>
 
 #if !ENABLE_CDC
@@ -91,6 +92,11 @@ void checkForSystemSignal(MidpReentryData* pNewSignal,
     event = (midp_jc_event_union *) binaryBuffer;
 
     switch (event->eventType) {
+    case MIDP_JC_EVENT_EXTERNAL_IME:
+        if (midp_decode_ime_event(binaryBuffer, outEventLen, pNewMidpEvent)) {
+            pNewSignal->waitingFor = UI_SIGNAL;
+        }
+        break;
     case MIDP_JC_EVENT_KEY:
         pNewSignal->waitingFor = UI_SIGNAL;
         pNewMidpEvent->type    = MIDP_KEY_EVENT;

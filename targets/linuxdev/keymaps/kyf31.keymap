@@ -1,0 +1,52 @@
+#
+# KYOCERA KYF31: Linux input code -> logical key.
+#
+# Measured on a KYF31 (2026-11-03): every key pressed once with --log-raw, the lid closed
+# and opened, and the same events read straight from /dev/input as a cross-check. The
+# kernel was TWRP's 3.10.49; the codes come from the device tree, and the stock boot
+# image's tree (gpio-matrix-keypad linux,keymap, qpnp-power-on pon_1/pon_2) lists exactly
+# the codes below, so the stock kernel reports the same ones.
+#
+# Input devices:
+#   matrix_keypad.67   the keypad: every key below except END
+#   qpnp_pon           END (the power key) and the side manner key (254, unmapped)
+#   gpio-keys          the lid, as EV_SW SW_LID: closed=1, open=0
+#
+# No `device` line: END and the keypad are on different devices, so a filter on either
+# name alone would drop the other. A launcher that owns END filters to the keypad.
+
+# matrix_keypad.67
+key 2     DIGIT_1
+key 3     DIGIT_2
+key 4     DIGIT_3
+key 5     DIGIT_4
+key 6     DIGIT_5
+key 7     DIGIT_6
+key 8     DIGIT_7
+key 9     DIGIT_8
+key 10    DIGIT_9
+key 11    DIGIT_0
+key 55    STAR
+key 253   HASH          # the stock kernel: no name in input-event-codes.h
+key 523   HASH          # mainline KYF31 DT: KEY_NUMERIC_POUND (libinput drops 253)
+key 103   UP
+key 108   DOWN
+key 105   LEFT
+key 106   RIGHT
+key 28    OK            # the centre of the D-pad
+key 355   BACK          # the clear key
+key 231   CALL          # the call key
+key 59    SOFT1         # the left soft key (Android's .kl calls it F1)
+key 60    SOFT2         # the right soft key (F2 in the .kl)
+key 61    SOFT3         # the mail key; no MIDP equivalent
+key 62    SOFT4         # the browser key; no MIDP equivalent
+# key 63  -             # the key labelled F1: no logical key yet
+# key 64  -             # the key labelled F2
+# key 65  -             # the key labelled F3
+
+# qpnp_pon
+key 116   END           # the power key, which ends calls
+# key 254 -             # the manner-mode key on the side
+
+# gpio-keys
+lid 0 closed=1

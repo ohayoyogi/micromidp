@@ -41,6 +41,12 @@ ESP32-S3 のファームウェアは GPLv2 の本プロジェクトと Apache Li
 PS Vita は、JVM がない機器への移植先として試験的に対応しています。
 動作するアプリや機能は限られます。手順は [PS Vita 向けのビルド手順](targets/libretro/README.md) を参照してください。
 
+### Android を使わない Linux 端末（試験的）
+
+Linux の fbdev・evdev、または Wayland のウィンドウとキーボードで動くフロントエンドがあります。
+最初の対象は、独自の Linux ユーザーランドで動かしているフィーチャーフォン（京セラ KYF31）です。
+手順は [Linux 端末向けフロントエンド](docs/LINUX-DEVICE.md)、ランチャーからの起動は [ランチャーからの起動](docs/LINUX-DEVICE-LAUNCHER.md) を参照してください。
+
 ### 開発・検証用のホスト環境
 
 Linux と Win32 は、移植層や MIDlet の開発・検証に使うホスト環境です。

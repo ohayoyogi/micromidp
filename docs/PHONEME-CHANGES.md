@@ -20,6 +20,10 @@ preverifier はこのツリーで直接管理し、別 checkout へパッチを�
 - ターゲット設定の CFLAGS を MIDP/CLDC の生成器とライブラリへ渡す。
 - slave mode で、次に起動する suite と正常終了の状態を保持する。
 - i386 アセンブラ、Windows MSVC/MinGW の ABI と実行ファイル形式を設定から選択する。
+- 省略可能な文字入力ダイアログ（[PORTING.md](PORTING.md) の「オプションの文字入力ダイアログ」）。TextBox と TextField の編集を port へ渡し、確定した文字列を `EXTERNAL_IME_EVENT`（`javacall_ime_event.h`）で MIDP のイベントキューへ戻す。port が登録されていなければ、従来の入力モードのまま動く。
+- 省略可能な OS ソフトキーバー（同じく「オプションの OS ソフトキーバー」）。`SoftButtonLayer` が左右のラベルを port へ渡し、バーが使える間は画面内のソフトキーの行を空白にする。
+- `Display.vibrate()`：振動していないときに停止が失敗しても、新しい振動の要求を拒まない。
+- 埋め込み側が MIDlet の状態の変化（中断・再開の完了）を受け取れるようにする（`vkvm_set_lifecycle_listener`）。
 - `microMIDP:` コメントで、上流 phoneME と異なる理由をソースの近くに記録する。
 
 ターゲット固有の配置は次のとおりです。

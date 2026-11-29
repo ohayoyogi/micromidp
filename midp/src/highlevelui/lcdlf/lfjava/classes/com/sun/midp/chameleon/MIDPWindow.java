@@ -814,6 +814,12 @@ public class MIDPWindow extends CWindow {
         return false;
     }
 
+    // microMIDP: availability arrives on the MIDP event thread, never from I/O.
+    public void setSystemBarForeground(boolean active) { buttonLayer.setSystemBarForeground(active); }
+    public void systemBarChanged() {
+        buttonLayer.systemBarChanged();
+    }
+
     /**
      * Internal method to resize window and its content layers
      * according to a size changes in the loaded skins.
@@ -852,6 +858,7 @@ public class MIDPWindow extends CWindow {
                 return;
         }
 
+        buttonLayer.syncSystemBar();
         for (int i = 0; i < LAST_LAYER; i++) {
             CLayer l = mainLayers[i];
             if (l != null && l.visible) {

@@ -10,3 +10,6 @@ manyballs
 netsuite
 nettest
 planet-jump
+imeprobe
+softkeyprobe
+feedbackprobe

@@ -180,6 +180,34 @@ public class SoftButtonLayer extends CLayer implements CommandListener {
 
     static public native boolean isNativeSoftButtonLayerSupported0();
     private native void setNativeSoftButtonLabel0(String label, int softButtonIndex);
+    private static native boolean systemBarAvailable0();
+    private static native void systemBarLabels0(String left, String right);
+
+    // microMIDP: retain the original bounds so Canvas geometry does not change.
+    private boolean systemBarForeground;
+    public void syncSystemBar() {
+        boolean show = visible && systemBarForeground;
+        systemBarLabels0(show && labels[0] != null ? labels[0] : "",
+                         show && labels[1] != null ? labels[1] : "");
+    }
+    public void setSystemBarForeground(boolean active) {
+        systemBarForeground = active;
+        syncSystemBar();
+    }
+    public void systemBarChanged() {
+        syncSystemBar();
+        addDirtyRegion();
+        requestRepaint();
+    }
+    protected void paintBackground(Graphics g) {
+        if (systemBarAvailable0()) {
+            g.setColor(0);
+            g.fillRect(g.getClipX(), g.getClipY(), g.getClipWidth(), g.getClipHeight());
+        } else {
+            super.paintBackground(g);
+        }
+    }
+
 
 
     /**
@@ -785,6 +813,7 @@ public class SoftButtonLayer extends CLayer implements CommandListener {
         if (!sameLabel) {
             labels[0] = label1;
             labels[1] = label2;
+            syncSystemBar();
 
             if (isNativeLayer) {
                 // paint buttons on native layer instead of java's SFBLayer
@@ -878,7 +907,7 @@ public class SoftButtonLayer extends CLayer implements CommandListener {
     protected void paintBody(Graphics g) {
 
         //paint nothing when using native layer
-        if (isNativeLayer) {
+        if (isNativeLayer || systemBarAvailable0()) {
             return;
         }
 

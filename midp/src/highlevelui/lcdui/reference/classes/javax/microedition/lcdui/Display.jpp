@@ -3408,6 +3408,23 @@ public class Display {
             }
         } // handleInputMethodEvent
 
+        public void handleExternalInputEvent(int kind, int generation, String text) {
+            // #ifdef ENABLE_CHAMELEON
+            BasicTextInputSession session = null;
+            synchronized (LCDUILock) {
+                // microMIDP: JAVACALL_SOFTKEYS_CHANGED shares the UI event route.
+                if (kind == 2) {
+                    if (window != null) window.systemBarChanged();
+                    return;
+                }
+                if (inputSession instanceof BasicTextInputSession) {
+                    session = (BasicTextInputSession)inputSession;
+                    session.externalEvent(kind, generation, text);
+                }
+            }
+            // #endif ENABLE_CHAMELEON
+        }
+
         /**
          * Called from the event delivery loop when a pointer event is seen.
          * DisplayEventConsumer I/F method.
@@ -3923,6 +3940,9 @@ public class Display {
                 // Update hasForeground after uCallShow to allow
                 // isShown() to return false unitl now
                 hasForeground = true;
+                // #ifdef ENABLE_CHAMELEON
+                window.setSystemBarForeground(true);
+                // #endif ENABLE_CHAMELEON
                 wantsForeground = WANTS_FOREGROUND;
 
                 displayDevice.gainedForeground(displayId);
@@ -4005,6 +4025,9 @@ public class Display {
                 // Update hasForeground after uCallFreeze to allow
                 // isShown() to return false unitl now
                 hasForeground = false;
+                // #ifdef ENABLE_CHAMELEON
+                window.setSystemBarForeground(false);
+                // #endif ENABLE_CHAMELEON
             }
 
             // SYNC NOTE: for Canvas and CustomItem, dsHide/Show() will

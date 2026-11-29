@@ -260,3 +260,24 @@ MIDP にフラグを渡さないと、リンク時に `conflicting CPU architect
 実機確認を、ログを見られない利用者に依頼することがあるためです。
 特に、静止している画面が正常なのかハングなのかを区別できる、動く要素を用意します。
 RP2350 では LED の明滅がこの役割を持ちます。
+
+## オプションの文字入力ダイアログ
+
+`targets/common/include/vkvm_dialog.h` は、文字入力ダイアログのための省略可能な port です。
+バックエンドを登録しないターゲットは、要求を受け付けず、従来の入力モードを使います。
+対応するターゲットは、`vkvm_dialog_init()` で `request`、`cancel`、任意で `available` を登録します。
+`request` が受け取る値（UTF-8 のラベルと現在の文字列、MIDP の制約、UTF-16 単位の最大長、要求 ID）は借用です。
+結果は、同じ ID と文字列（取り消しは NULL）を `vkvm_dialog_complete()` に渡します。
+文字列はコピーされ、MIDP のイベントキューに入り、VM が起こされます。
+I/O のコールバックから Java を呼ばないでください。画面を離れたあとに届いた古い ID は受け付けません。
+Linux の実装例は、イベントキューへの受け渡しが `targets/common/vkvm_dialog_queue.c`、Wayland に依存しない非同期の Unix ソケットが `targets/linuxdev/src/ldev_dialog.c` です。
+長い文字列を渡すターゲットは、JavaCall のイベントキューと受信バッファの大きさも確かめます（`JAVACALL_IME_TEXT_MAX`）。
+
+## オプションの OS ソフトキーバー
+
+`targets/common/include/vkvm_softkeys.h` は、OS のソフトキーバーが使えるかどうかと、左右のラベルを渡す省略可能な port です。
+バックエンドを登録しないターゲットでは常に使えない扱いになり、MIDP が画面内にソフトキーを描きます。
+ラベルの文字列は借用の UTF-8 です。
+Linux では、ソケットの読み書きを VM の外のループで非同期に行い、切断と再接続を MIDP のイベントで Java に知らせます。
+スキンの高さは変えず、OS のバーが使える間は画面内のソフトキーの行を空白にします。
+MIDlet が背面に回るとラベルを消し、前面に戻ると今のコマンドを送り直します。

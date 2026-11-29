@@ -85,6 +85,24 @@ package javax.microedition.lcdui;
  */
 
 public class TextBox extends Screen {
+    // microMIDP: opt-in diagnostics capture each edit before asynchronous delivery.
+    private Display microMIDPObserverDisplay;
+
+    protected final void microMIDPObserveChanges(Display display) {
+        microMIDPObserverDisplay = display;
+    }
+
+    protected void microMIDPTextChanged(String value) { }
+
+    void itemStateChanged(Item src) {
+        if (microMIDPObserverDisplay != null) {
+            final String value = getString();
+            microMIDPObserverDisplay.callSerially(new Runnable() {
+                public void run() { microMIDPTextChanged(value); }
+            });
+        }
+        super.itemStateChanged(src);
+    }
 
     /**
      * Creates a new <code>TextBox</code> object with the given title
