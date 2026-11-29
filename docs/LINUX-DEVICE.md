@@ -213,6 +213,15 @@ KYF31 では phoc 上で、待受画面のシェルから起動しています�
 
 MIDP の音声（`Manager.playTone`、トーン列、MIDI の Player）は、ボードと同じ合成器（`targets/common/audio_synth.c`）で PCM にします。
 音声専用のスレッドが合成器からサンプルを取り出して出力先へ書くので、VM のガベージコレクションで止まっても音は途切れません。
+
+合成器は make の `VKVM_SYNTH` で選びます。既定の `psg` は矩形波の簡単な音源です。`mss` は FM 音源の micro-smaf-synth で、SMAF（`.mmf`）も再生できます。
+
+```sh
+scripts/fetch-micro-smaf-synth.sh                       # third_party/micro-smaf-synth（または MSS_DIR=<パス>）
+make -C targets/linuxdev RUNNER_ARCH=armhf VKVM_SYNTH=mss
+```
+
+`mss` では、起動時に環境変数 `VKVM_MSS_PROFILE=<ファイル>` の音色データ（MSPF）を読みます。読めないときは内蔵の音色のまま鳴ります。詳しくは [AUDIO.md](AUDIO.md) の「シンセの選択」です。
 合成器のサンプリング周波数はビルド時の `AUDIO_RATE`（既定 48000）で決まり、出力は S16_LE です。
 
 | 指定 | 内容 |

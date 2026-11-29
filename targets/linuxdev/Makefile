@@ -71,6 +71,33 @@ override LDFLAGS += $(RUNNER_CFLAGS)
 # devices most often run at natively; "default" and plughw resample anything else.
 AUDIO_RATE ?= 48000
 override CPPFLAGS += -DVKVM_AUDIO_RATE=$(AUDIO_RATE)
+# The synthesiser behind vkvm_synth.h (docs/AUDIO.md):
+#   psg  jsr135_mmapi/synth.c, already inside libjavacall.a (the default)
+#   mss  micro-smaf-synth from MSS_DIR, through targets/common/synth_mss.c, linked ahead of
+#        libjavacall.a so that the archive's synth.o is never pulled in. It plays SMAF (.mmf)
+#        too, and reads a replacement voice profile from $$VKVM_MSS_PROFILE when it starts.
+# The phoneME stack is the same for both.
+VKVM_SYNTH ?= psg
+MSS_OBJS :=
+ifeq ($(VKVM_SYNTH),mss)
+  MSS_DIR ?= $(ROOT)/third_party/micro-smaf-synth
+  ifeq ($(wildcard $(MSS_DIR)/mss.mk),)
+    $(error VKVM_SYNTH=mss needs MSS_DIR pointing at a micro-smaf-synth checkout (no $(MSS_DIR)/mss.mk); scripts/fetch-micro-smaf-synth.sh fetches one)
+  endif
+  include $(MSS_DIR)/mss.mk
+  # Sixteen FM voices is the engine's design point. The arena holds the per-voice state and
+  # the compiled clip, 8 bytes an event; 256 KiB matches the Linux media pool, so a clip
+  # MMAPI can hold is never refused for want of arena.
+  VKVM_SYNTH_VOICES ?= 16
+  VKVM_SYNTH_ARENA_BYTES ?= 262144
+  override CPPFLAGS += -DVKVM_SYNTH_MSS=1 -DVKVM_MSS_PROFILE_FILE=1 \
+      -DVKVM_SYNTH_VOICES=$(VKVM_SYNTH_VOICES) -DVKVM_SYNTH_ARENA_BYTES=$(VKVM_SYNTH_ARENA_BYTES) \
+      -I$(MSS_INCLUDE_DIR)
+  MSS_OBJS := $(OBJ_DIR)/common/synth_mss.o \
+      $(patsubst %.c,$(OBJ_DIR)/mss/%.o,$(notdir $(MSS_SOURCES)))
+else ifneq ($(VKVM_SYNTH),psg)
+  $(error VKVM_SYNTH must be psg or mss)
+endif
 override CPPFLAGS += -Isrc -I$(ROOT)/targets/common/include \
     -I$(ROOT)/javacall/implementation/jsr135_mmapi \
     -I$(JAVACALL) -I$(JC_OUT)/inc -I$(ROOT)/javacall/interface/midp \
@@ -101,8 +128,10 @@ ifeq ($(WAYLAND_ENABLED),1)
   endif
 endif
 OBJS := $(addprefix $(OBJ_DIR)/,$(SRCS:.c=.o)) $(OBJ_DIR)/common/vkvm_ams.o \
-    $(OBJ_DIR)/common/audio_synth.o $(OBJ_DIR)/common/vkvm_dialog.o $(OBJ_DIR)/common/vkvm_dialog_queue.o $(WAYLAND_OBJS)
-HEADERS := $(wildcard src/*.h $(ROOT)/targets/common/include/*.h $(JAVACALL)/*.h)
+    $(OBJ_DIR)/common/audio_synth.o $(OBJ_DIR)/common/vkvm_dialog.o $(OBJ_DIR)/common/vkvm_dialog_queue.o $(WAYLAND_OBJS) \
+    $(MSS_OBJS)
+HEADERS := $(wildcard src/*.h $(ROOT)/targets/common/include/*.h $(JAVACALL)/*.h) \
+    $(if $(MSS_INCLUDE_DIR),$(wildcard $(MSS_INCLUDE_DIR)/mss/*.h))
 FLAGS_STAMP := $(OBJ_DIR)/.flags
 
 STACK_LIBS := $(MIDP_OUT)/bin/$(RUNNER_CPU)/libjvm.a $(JC_OUT)/lib/libjavacall.a \
@@ -128,6 +157,12 @@ $(OBJ_DIR)/%.o: src/%.c $(FLAGS_STAMP) $(HEADERS)
 $(OBJ_DIR)/common/%.o: $(ROOT)/targets/common/%.c $(FLAGS_STAMP) $(HEADERS)
 	@mkdir -p $(dir $@)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ $<
+
+# The engine is C11 (stdatomic) and keeps its own warnings; only the ABI and optimisation
+# flags are carried over from this build.
+$(OBJ_DIR)/mss/%.o: $(MSS_DIR)/src/%.c $(FLAGS_STAMP) $(HEADERS)
+	@mkdir -p $(dir $@)
+	$(CC) -I$(MSS_INCLUDE_DIR) $(filter-out -std=% -W%,$(CFLAGS)) $(MSS_CFLAGS) -c -o $@ $<
 
 $(OBJ_DIR)/xdg-shell-client-protocol.h: $(XDG_SHELL_XML)
 	@mkdir -p $(dir $@)
