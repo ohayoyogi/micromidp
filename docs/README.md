@@ -70,7 +70,7 @@
 | `javacall/configuration/` | ターゲットごとの port 設定・ビルド定義 | [移植層](PORTING.md) |
 | `javacall/implementation/` | 複数ターゲットで共有するネイティブ機能 | [移植層](PORTING.md) |
 | `targets/common/` | AMS、入力などのターゲット共通実装 | [移植層](PORTING.md)、[対応状況](STATUS.md) |
-| `targets/rp2350/`, `targets/esp32s3/`, `targets/libretro/` | ボード固有のイベントループ、表示、入力、音声、保存 | 各ターゲット README、`SETUP*.md` |
+| `targets/rp2350/`, `targets/esp32s3/`, `targets/libretro/` | ボード固有のイベントループ、表示、入力、音声、保存 | [RP2350 の保存領域](RP2350-STORAGE.md)、各ターゲット README、`SETUP*.md` |
 | `targets/linuxdev/` | Linux の fbdev・evdev、Wayland で動くフロントエンドと、PC 用の仮想パネル | [Linux 端末](LINUX-DEVICE.md) |
 | `scripts/` | ビルド、コンテンツ生成、イメージ生成、配布検証 | [ビルド](BUILDING.md)、[配布パッケージ](RELEASE.md) |
 | `tools/make-image.py`、`tests/test_make_image.py` | 配布済み image-kit の JAR 差し替えと検証 | [カスタムイメージ](CUSTOM-IMAGE.md) |

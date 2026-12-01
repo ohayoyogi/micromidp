@@ -326,16 +326,22 @@ static const struct lfs_config cfg = {
     .lookahead_buffer = look_buf,
 };
 
-/*
- * Say what is actually in the flash before mounting it.
- *
- * Without this, three quite different situations produce the same symptom -- an empty
- * filesystem -- and no way to tell them apart: nothing was ever written there; something
- * was written and then erased; or an earlier boot of this firmware formatted it, which it
- * does automatically and which destroys the evidence of the first two. The first sixteen
- * bytes separate them. Erased NOR flash reads as 0xFF; a littlefs superblock carries the
- * string "littlefs" a few bytes in.
- */
+/* microMIDP: a failed mount does not establish that the storage is empty.
+ * Check every byte before permitting automatic formatting. */
+static int fs_region_erased(void) {
+    const uint8_t *p = (const uint8_t *) (XIP_BASE + VKVM_FS_OFFSET);
+    size_t i;
+
+    for (i = 0; i < VKVM_FS_SIZE; i++) {
+        if (p[i] != 0xFF) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/* A short flash preview helps diagnose mount failures; only fs_region_erased()
+ * can establish that the entire configured filesystem region is blank. */
 static void report_raw(void) {
     const uint8_t *p = (const uint8_t *) (XIP_BASE + VKVM_FS_OFFSET);
     int i, blank = 1;
@@ -350,7 +356,7 @@ static void report_raw(void) {
     printf("\n");
 
     if (blank) {
-        printf("[vkvm]   all 0xFF -- nothing has been written here\n");
+        printf("[vkvm]   first 16 bytes are 0xFF; remaining storage not checked yet\n");
         return;
     }
     for (i = 0; i < 512; i++) {
@@ -388,13 +394,13 @@ int vkvm_fs_mount(void) {
     report_raw();
     err = lfs_mount(&lfs, &cfg);
     if (err != 0) {
-        /*
-         * Not an error worth hiding, and not one worth stopping for either. A blank part
-         * has no filesystem; formatting is the only way it will ever get one. What is NOT
-         * done here is reformatting after a mount failure on a populated part -- that
-         * would turn a corrupt filesystem into an empty one without asking.
-         */
-        printf("[vkvm] no filesystem at 0x%08x (%d); formatting\n",
+        /* A format is safe only when every byte of the configured region is erased. */
+        if (!fs_region_erased()) {
+            printf("[vkvm] mount failed at 0x%08x (%d); preserving nonblank storage\n",
+                   (unsigned) VKVM_FS_OFFSET, err);
+            return err;
+        }
+        printf("[vkvm] no filesystem at 0x%08x (%d); blank region, formatting\n",
                (unsigned) VKVM_FS_OFFSET, err);
         err = lfs_format(&lfs, &cfg);
         if (err != 0) {
@@ -525,7 +531,12 @@ int _close(int fd) {
     if (slot < 0) {
         return 0;               /* the SDK's descriptors close silently */
     }
-    lfs_file_close(&lfs, &files[slot].file);
+    /* littlefs releases the file state even when its final sync fails. */
+    if (lfs_file_close(&lfs, &files[slot].file) < 0) {
+        files[slot].used = 0;
+        errno = EIO;
+        return -1;
+    }
     files[slot].used = 0;
     return 0;
 }
@@ -648,9 +659,7 @@ int rename(const char *from, const char *to) {
         errno = EIO;
         return -1;
     }
-    /* littlefs refuses to rename onto an existing name; POSIX replaces it. MIDP relies on
-     * the POSIX behaviour, which is the whole point of the temporary file. */
-    lfs_remove(&lfs, to);
+    /* littlefs provides the replacement transaction required by MIDP's temporary files. */
     if (lfs_rename(&lfs, from, to) < 0) {
         errno = EIO;
         return -1;

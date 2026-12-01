@@ -1,0 +1,33 @@
+name: RP2350 storage regression
+
+on:
+  push:
+    paths:
+      - 'targets/rp2350/src/lfs_flash.c'
+      - 'targets/rp2350/include/vkvm_fs.h'
+      - 'tools/storage/**'
+      - 'docs/RP2350-STORAGE.md'
+      - '.github/workflows/rp2350-storage.yml'
+  pull_request:
+    paths:
+      - 'targets/rp2350/src/lfs_flash.c'
+      - 'targets/rp2350/include/vkvm_fs.h'
+      - 'tools/storage/**'
+      - 'docs/RP2350-STORAGE.md'
+      - '.github/workflows/rp2350-storage.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch pinned littlefs source
+        run: git clone --depth 1 --branch v2.11.3 https://github.com/littlefs-project/littlefs.git "$RUNNER_TEMP/littlefs"
+      - name: Run production storage regression suite
+        run: make -C tools/storage LITTLEFS_DIR="$RUNNER_TEMP/littlefs" test
+      - name: Run ASAN and UBSAN suite
+        run: make -C tools/storage LITTLEFS_DIR="$RUNNER_TEMP/littlefs" clean sanitize

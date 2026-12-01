@@ -1,0 +1,16 @@
+#define _open storage_test_open
+#define _close storage_test_close
+#define _read storage_test_read
+#define _write storage_test_write
+#define _lseek storage_test_lseek
+#define _fstat storage_test_fstat
+#define _unlink storage_test_unlink
+#define _rename storage_test_rename
+#define _stat storage_test_stat
+#define rename storage_test_rename_public
+#define remove storage_test_remove
+#define mkdir storage_test_mkdir
+#define ftruncate storage_test_ftruncate
+#define opendir storage_test_opendir
+#define readdir storage_test_readdir
+#define closedir storage_test_closedir

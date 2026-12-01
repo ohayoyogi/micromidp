@@ -10,7 +10,7 @@
 #ifndef VKVM_FS_H
 #define VKVM_FS_H
 
-/** Mount, formatting a blank part. Returns 0 on success. */
+/** Mount, formatting only an entirely erased filesystem region. Returns 0 on success. */
 int  vkvm_fs_mount(void);
 
 /** Print where the filesystem is and how much of it is in use. */
