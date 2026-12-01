@@ -27,7 +27,7 @@
 | 項目 | 状態 |
 |---|---|
 | CLDC 1.1 / MIDP 2.0 | phoneME を使用。個々のアプリは必要な API とメモリ条件を確認 |
-| KDDI / EZplus（`.kjx`） | 未対応（将来の拡張方針は [プロファイル](../profiles/README.md) を参照） |
+| KDDI / EZplus（`.kjx`） | コンテナの解析・取り出しのみ（[KJX コンテナ](KJX.md)、自作の検証データによるテスト）。KDDI 独自 API は未実装で、アプリは起動しない（拡張方針は [プロファイル](../profiles/README.md) を参照） |
 | DoJa（i アプリ） | 未対応 |
 | 音声（`playTone`・トーン列・MIDI） | Pico 2、ESP32-S3-Nano で実音声を確認。libretro は録音による検証あり。RP2350-USB-A と RP2350B-MINI-A の既定構成は非対応。`VKVM_SYNTH=mss` 選択時は FM 音源と SMAF（`.mmf`）にも対応（ビルド構成と確認範囲は [音声仕様](AUDIO.md) を参照。実機での連続検証は未記録） |
 | ネットワーク | Linux の HTTP は実装・検証済み。Windows には Winsock 実装があるが、この表の検証記録はない。RP2350、ESP32-S3、PS Vita はスタブ（詳細は下記） |

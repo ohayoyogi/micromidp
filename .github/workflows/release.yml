@@ -43,6 +43,7 @@ on:
       - 'scripts/make-esp32s3-image.py'
       - 'scripts/export-image-kit.py'
       - 'tools/make-image.py'
+      - 'tools/kjx.py'
       - 'docs/CUSTOM-IMAGE.md'
       - 'scripts/build-phoneme-linux.sh'
       - 'scripts/lib/linux-config.mk'

@@ -61,6 +61,7 @@ def export(args):
         kit.mkdir()
         meta = {"schema": 1, "target": args.target, "board": args.board, "boot_mode": args.boot_mode}
         copy_file(ROOT / "tools/make-image.py", kit / "tools/make-image.py")
+        copy_file(ROOT / "tools/kjx.py", kit / "tools/kjx.py")
         copy_file(ROOT / "docs/CUSTOM-IMAGE.md", kit / "README.md")
         copy_file(ROOT / "LICENSE", kit / "LICENSES/micromidp-GPL-2.0.txt")
         if args.target == "rp2350":

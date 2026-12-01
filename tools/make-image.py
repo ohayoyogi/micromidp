@@ -20,6 +20,12 @@ from pathlib import Path, PurePosixPath
 
 from littlefs import LittleFS, UserContext
 
+# The image kit is checked against a file manifest, so importing kjx must not leave a
+# __pycache__ beside it.
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import kjx  # noqa: E402
+
 MAGIC0, MAGIC1, MAGIC_END = 0x0A324655, 0x9E5D5157, 0x0AB16F30
 ABSOLUTE_FAMILY = 0xE48BFF57
 MAX_FLASH = 32 * 1024 * 1024
@@ -231,11 +237,37 @@ def stage_template(base: Path, meta: dict, jar: Path, work: Path) -> Path:
     return stage
 
 
+def kit_supports_kddip(base: Path, meta: dict) -> bool:
+    if meta.get("kddip") is True:
+        return True
+    rel = "filesystem/vkvm/lib/jwc_properties.ini" if meta["target"] == "rp2350" else "filesystem/lib/jwc_properties.ini"
+    props = base / rel
+    if props.is_file():
+        return "KDDIP-" in props.read_text(encoding="utf-8", errors="ignore")
+    return False
+
+
 def build(base: Path, jar: Path, output: Path) -> None:
-    if output.exists() or output.resolve() == jar.resolve() or output.resolve().is_relative_to(base.resolve()):
+    if jar.suffix.lower() == ".kjx":
+        with tempfile.TemporaryDirectory(prefix="micromidp-kjx-") as td:
+            container = kjx.read(jar)
+            for warning in container.warnings:
+                print(f"make-image: kjx: {warning}", file=sys.stderr)
+            _, extracted = kjx.extract(container, Path(td))
+            build_jar(base, extracted, output, jar)
+        return
+    build_jar(base, jar, output, jar)
+
+
+def build_jar(base: Path, jar: Path, output: Path, source: Path) -> None:
+    if output.exists() or output.resolve() == source.resolve() or output.resolve().is_relative_to(base.resolve()):
         raise ImageError("choose a new output path outside the image kit")
     jar_identity(jar)
     meta = metadata(base)
+    if source.suffix.lower() == ".kjx" and not kit_supports_kddip(base, meta):
+        print("make-image: kjx: warning: this image kit does not include KDDIP; "
+              "applications requiring KDDI APIs will not start on plain MIDP firmware",
+              file=sys.stderr)
     flash_size = checked_size(meta["flash_size"], "flash size")
     fs_size = checked_size(meta["storage"]["size"], "storage size")
     offset = meta["storage"]["offset"]

@@ -19,6 +19,7 @@
 | Java アプリ（MIDlet）を開発する | [MIDlet 開発環境](MIDLET-DEVELOPMENT.md)、[ゲーム開発ガイド](MIDLET-GAME-DEVELOPMENT.md) |
 | MIDlet コンテナを作る・使う | [MIDlet コンテナ](../docker/midlet/README.md) |
 | 診断 MIDlet で入力・画面・音声・保存を確認する | [診断手順](DIAGNOSTICS.md) |
+| KJX を JAD と JAR に取り出す | [KJX コンテナ](KJX.md) |
 
 ## 仕様・開発者向け資料
 
@@ -75,6 +76,7 @@
 | `targets/linuxdev/` | Linux の fbdev・evdev、Wayland で動くフロントエンドと、PC 用の仮想パネル | [Linux 端末](LINUX-DEVICE.md) |
 | `scripts/` | ビルド、コンテンツ生成、イメージ生成、配布検証 | [ビルド](BUILDING.md)、[配布パッケージ](RELEASE.md) |
 | `tools/make-image.py`、`tests/test_make_image.py` | 配布済み image-kit の JAR 差し替えと検証 | [カスタムイメージ](CUSTOM-IMAGE.md) |
+| `tools/kjx.py`、`tests/test_kjx.py` | KJX コンテナの検証と JAD/JAR の取り出し | [KJX コンテナ](KJX.md) |
 | `samples/` | ゲーム・診断・最小サンプルと外部 JAR の入力先 | [サンプル一覧](../samples/README.md)、[MIDlet 開発](MIDLET-DEVELOPMENT.md) |
 | `profiles/` | MIDP 以外の Java API プロファイル用の案内（サンプルではない） | [プロファイル](../profiles/README.md) |
 | `.github/workflows/` | consistency、image-tools、release CI | 変更後に `scripts/check.sh` と対象 workflow を確認 |

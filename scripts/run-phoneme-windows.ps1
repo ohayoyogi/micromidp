@@ -7,6 +7,9 @@ param(
 
     [string]$SuiteId = '',
 
+    # Install this .jar, .jad or .kjx instead of the bundled sample.
+    [string]$Content = '',
+
     [ValidateSet('hello', 'text', 'size', 'rms', 'audiotest')]
     [string]$Sample = 'hello',
 
@@ -94,6 +97,32 @@ function Invoke-RunMidlet {
     }
 }
 
+function Resolve-Content {
+    param([string]$Path)
+
+    $full = [IO.Path]::GetFullPath($Path)
+    if (-not (Test-Path -LiteralPath $full -PathType Leaf)) {
+        throw "-Content file was not found: $full"
+    }
+    if ([IO.Path]::GetExtension($full) -ne '.kjx') {
+        return $full
+    }
+    $python = Get-Command python, python3 -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $python) {
+        throw 'A .kjx needs Python 3 on PATH: it is unpacked with tools\kjx.py.'
+    }
+    $unpacked = Join-Path $repoRoot ('build\windows\i386\content\' + [IO.Path]::GetFileNameWithoutExtension($full))
+    if (Test-Path -LiteralPath $unpacked) {
+        Remove-Item -LiteralPath $unpacked -Recurse -Force
+    }
+    $written = & $python.Source (Join-Path $repoRoot 'tools\kjx.py') extract $full $unpacked
+    if ($LASTEXITCODE -ne 0) {
+        throw "tools\kjx.py could not unpack $full (exit code $LASTEXITCODE)"
+    }
+    # The JAR, not the JAD: kjx.py has merged the JAD's attributes into the JAR's manifest.
+    return [string]($written | Where-Object { $_ -like '*.jar' } | Select-Object -First 1)
+}
+
 Initialize-Runtime -Reset:$Fresh
 
 switch ($Action) {
@@ -101,10 +130,14 @@ switch ($Action) {
         Write-Host 'Runtime is ready.'
     }
     'Install' {
-        if (-not (Test-Path -LiteralPath $sampleJad -PathType Leaf)) {
-            throw "Sample JAD was not found: $sampleJad"
+        $installFile = $sampleJad
+        if ($Content) {
+            $installFile = Resolve-Content $Content
         }
-        $jadUrl = ([Uri]([IO.Path]::GetFullPath($sampleJad))).AbsoluteUri
+        if (-not (Test-Path -LiteralPath $installFile -PathType Leaf)) {
+            throw "Nothing to install was found: $installFile"
+        }
+        $jadUrl = ([Uri]([IO.Path]::GetFullPath($installFile))).AbsoluteUri
         Invoke-RunMidlet `
             -Arguments @('-1', 'com.sun.midp.scriptutil.CommandLineInstaller',
                          'I', $jadUrl) `

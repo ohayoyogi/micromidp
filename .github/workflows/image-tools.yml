@@ -1,9 +1,9 @@
 name: image tools
 on:
   push:
-    paths: ['tools/make-image.py', 'scripts/export-image-kit.py', 'scripts/make-rp2350-image.sh', 'tests/**', '.github/workflows/image-tools.yml']
+    paths: ['tools/make-image.py', 'tools/kjx.py', 'scripts/export-image-kit.py', 'scripts/make-rp2350-image.sh', 'tests/**', '.github/workflows/image-tools.yml']
   pull_request:
-    paths: ['tools/make-image.py', 'scripts/export-image-kit.py', 'scripts/make-rp2350-image.sh', 'tests/**', '.github/workflows/image-tools.yml']
+    paths: ['tools/make-image.py', 'tools/kjx.py', 'scripts/export-image-kit.py', 'scripts/make-rp2350-image.sh', 'tests/**', '.github/workflows/image-tools.yml']
 jobs:
   images:
     strategy:

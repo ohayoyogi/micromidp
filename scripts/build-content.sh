@@ -239,6 +239,30 @@ for jar in "$HERE"/samples/prebuilt/*.jar; do
     check_preverified "$OUT/$(basename "$jar")"
 done
 
+#
+# Containers too: a .kjx is unpacked by tools/kjx.py, which validates it and merges the JAD's
+# attributes into the JAR's manifest. Only the JAR is kept, under the JAD's name.
+#
+for kjx in "$HERE"/samples/prebuilt/*.kjx; do
+    [ -f "$kjx" ] || continue
+    unpacked=$(mktemp -d)
+    python3 "$HERE/tools/kjx.py" extract "$kjx" "$unpacked" >/dev/null || {
+        echo "cannot use $(basename "$kjx")" >&2
+        exit 1
+    }
+    for jar in "$unpacked"/*.jar; do
+        name="$(basename "$jar")"
+        if [ -e "$OUT/$name" ]; then
+            echo "$name from $(basename "$kjx") collides with a jar already in out/" >&2
+            exit 1
+        fi
+        cp "$jar" "$OUT/$name"
+        echo "$name" >> "$MANIFEST"
+        check_preverified "$OUT/$name"
+    done
+    rm -rf "$unpacked"
+done
+
 echo
 echo "manifest:"
 sed 's/^/  /' "$MANIFEST"

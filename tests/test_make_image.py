@@ -1,6 +1,8 @@
 """Host integration tests. SPIFFSGEN points at the matching official IDF script."""
 import argparse
+import contextlib
 import importlib.util
+import io
 import json
 import os
 import struct
@@ -110,6 +112,35 @@ class ImageTests(unittest.TestCase):
                 self.root.mkdir()
                 self.jar = self.root / "custom.jar"
                 jar(self.jar)
+
+    def test_kjx_container_installs_its_jar_with_the_jad_attributes(self):
+        # The container is synthetic (layout in tools/kjx.py); no real KJX is involved.
+        kit, _ = self.export_rp()
+        payload = self.jar.read_bytes()
+        name = b"Custom.jad"
+        jad = b"MIDlet-Name: Test\r\nMIDlet-X-Only-In-Jad: yes\r\nMIDlet-Jar-Size: %d\r\n" % len(payload)
+        container = self.root / "custom.kjx"
+        container.write_bytes(b"KJX\x00\x0aCustom.kjx" + struct.pack(">HB", len(jad), len(name)) +
+                              name + jad + payload + b"\x00" * 330)
+        output = self.root / "wrapped.uf2"
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            image.build(kit, container, output)
+        self.assertIn("does not include KDDIP", stderr.getvalue())
+        fs = self.open_fs(b"".join(b[32:288] for b in image.uf2_blocks(output)[2:]))
+        with fs.open("/vkvm/app.jar", "rb") as stream:
+            installed = stream.read()
+        with zipfile.ZipFile(io.BytesIO(installed)) as archive:
+            manifest = archive.read("META-INF/MANIFEST.MF").decode("utf-8")
+            self.assertIn("MIDlet-X-Only-In-Jad: yes", manifest)
+            self.assertNotIn("MIDlet-Jar-Size", manifest)
+            self.assertEqual(archive.read("pkg/Main.class"),
+                             zipfile.ZipFile(self.jar).read("pkg/Main.class"))
+        damaged = self.root / "damaged.kjx"
+        damaged.write_bytes(container.read_bytes()[:40])
+        with self.assertRaises(ValueError):
+            image.build(kit, damaged, self.root / "never.uf2")
+        self.assertFalse((self.root / "never.uf2").exists())
 
     def test_uf2_extension_tags_are_accepted_and_preserved(self):
         # UF2 spec extension tags: size/type header, payload, then a zero

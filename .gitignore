@@ -49,6 +49,7 @@ frame.ppm
 # Applications that are not ours to redistribute. See samples/prebuilt/README.
 /samples/prebuilt/*.jar
 /samples/prebuilt/*.jad
+/samples/prebuilt/*.kjx
 
 # Host synth tools (built, not shipped)
 tools/synth/midi2wav

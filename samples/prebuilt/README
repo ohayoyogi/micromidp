@@ -5,6 +5,9 @@ sources in `samples/`. The directory is ignored by Git; it is an input to
 `scripts/build-content.sh`, not a source archive. Older checkouts used
 `content/prebuilt`; move those local inputs to this directory.
 
+A `.kjx` container may be placed here too. `scripts/build-content.sh` unpacks it with
+`tools/kjx.py` (see `docs/KJX.md`) and treats the JAR it yields like any other input.
+
 JARs must contain the StackMap attributes required by CLDC HI. A JAR produced by plain
 `javac` is not sufficient; run phoneME's preverifier first. The build checks each JAR and
 copies accepted inputs to `out/`.
