@@ -57,3 +57,13 @@ jobs:
           sudo apt-get install -y --no-install-recommends gcc-multilib
       - name: linuxdev 単体テスト（host / i386）
         run: make -C targets/linuxdev test
+
+  soft3d:
+    runs-on: ubuntu-latest
+    steps:
+      # Like tonecontrol: portable C on the runner's compiler, no target SDK.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: 3D ラスタライザのホスト回帰テスト
+        run: make -C tools/soft3d test sanitize

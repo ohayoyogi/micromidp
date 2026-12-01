@@ -29,6 +29,7 @@
 - [フォント仕様とテキスト描画アーキテクチャ](FONT.md)
 - [数字キーパッドの仕様と設計](KEYPAD.md)
 - [音声の仕様と実機検証](AUDIO.md)
+- [3D 描画の共通層（ソフトウェアラスタライザ）](SOFT3D.md)
 - [JIT の調査](JIT.md)
 - [Waveshare ESP32-S3-Zero 構成案](ESP32S3-ZERO-PROPOSAL.md)
 
