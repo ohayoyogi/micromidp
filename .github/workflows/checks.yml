@@ -44,6 +44,8 @@ jobs:
         run: make -C tools/synth test
       - name: libretro 入力単体テスト
         run: make -C targets/libretro input-test
+      - name: Shift_JIS / EUC-JP 変換器ホストテスト
+        run: bash scripts/test-japanese-conv.sh
 
   linuxdev-unit:
     runs-on: ubuntu-latest

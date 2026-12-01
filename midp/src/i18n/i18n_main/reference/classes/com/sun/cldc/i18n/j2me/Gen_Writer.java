@@ -71,7 +71,8 @@ public class Gen_Writer extends StreamWriter {
      */
     public Writer open(OutputStream out, String open_enc) 
         throws UnsupportedEncodingException {
-        if (!open_enc.equals(enc)) {
+        /* microMIDP: compare by handler, so aliases such as Shift_JIS and SJIS match. */
+        if (!open_enc.equals(enc) && Conv.getHandler(open_enc) != id) {
             throw new UnsupportedEncodingException();
         }
         return super.open(out, open_enc);

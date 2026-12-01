@@ -47,9 +47,10 @@ static LcConvMethods lcConv[NUM_LCCONV] = {
 
 #else
 
-#define NUM_LCCONV 1
+/* microMIDP: one slot per converter the port may hand out (SJIS and EUC_JP today). */
+#define NUM_LCCONV 4
 static LcConvMethods lcConv[NUM_LCCONV] = {
-/* 0 */    NULL, /* depositary for a platform general converter */
+    NULL, NULL, NULL, NULL /* depositary for platform general converters */
 };
 
 #endif /* ENABLE_I18N_JAPANESE */
@@ -67,8 +68,17 @@ getLcConvMethodsIDByEncoding(char *encoding) {
             }
         }
         if (i < NUM_LCCONV) {
-            lcConv[i] = getLcGenConvMethods(encoding);
-            if (lcConv[i] != NULL) {
+            /* microMIDP: a port may answer several names (SJIS, MS932) with one table;
+             * reuse its slot instead of filling a new one per name. */
+            LcConvMethods gen = getLcGenConvMethods(encoding);
+            int j;
+            if (gen != NULL) {
+                for (j = 0; j < i; j++) {
+                    if (lcConv[j] == gen) {
+                        return j;
+                    }
+                }
+                lcConv[i] = gen;
                 return i;
             }
         }

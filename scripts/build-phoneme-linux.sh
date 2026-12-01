@@ -83,7 +83,8 @@ if ! "$probe_dir/probe"; then
 fi
 
 # Guard only architecture-specific build directories, never the dependency source.
-signature="$(uname -m) $ROOT $CROSS_PREFIX $RUNNER_CFLAGS ${VKVM_EXTRA_DEFS:-} $JDK8 $javac_version"
+USE_JAPANESE_CONV="${USE_JAPANESE_CONV:-false}"
+signature="$(uname -m) $ROOT $CROSS_PREFIX $RUNNER_CFLAGS ${VKVM_EXTRA_DEFS:-} conv=$USE_JAPANESE_CONV $JDK8 $javac_version"
 signature+=" $("${CROSS_PREFIX}gcc" --version | head -1) $("${CROSS_PREFIX}g++" --version | head -1)"
 signature+=" $(sha256sum "$CONFIG_DIR/Makefile" "$CONFIG_DIR/javacall_c_linux.cfg" \
     "$ROOT/scripts/lib/linux-config.mk" "$ROOT/scripts/build-phoneme-linux.sh")"
@@ -137,6 +138,7 @@ env EXTRA_CPPFLAGS="$RUNNER_CFLAGS" LD_FLAGS="$RUNNER_CFLAGS" \
     make -C "$PM/midp/build/javacall" JAVACALL_PLATFORM="linux_${RUNNER_CPU}_gcc" \
     TARGET_CPU="$RUNNER_CPU" HOST_CPU="$RUNNER_CPU" USE_JSR_293=false \
     USE_JSR_135=true JSR_135_DIR="$PM/jsr135" ABSTRACTIONS_DIR="$PM/abstractions" \
+    USE_JAPANESE_CONV="$USE_JAPANESE_CONV" \
     MICROMIDP_TARGET_CFLAGS="$RUNNER_CFLAGS" GNU_TOOLS_DIR=/usr \
     GNU_TOOLS_BINDIR="$CROSS_PREFIX" GCC_LIBS='-lpthread -lm' \
     SUBSYSTEM_EVENTS_MODULES=slave_mode USE_DYNAMIC_PERMISSIONS=false
