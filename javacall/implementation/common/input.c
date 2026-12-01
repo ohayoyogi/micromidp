@@ -5,9 +5,46 @@
 #include "vkvm_input.h"
 #include "vkvm_platform.h"
 
+#include <stdint.h>
 #include <time.h>
 
+/*
+ * Which keys are held, as the KDDI profile's PhoneSystem.getKeyState() reports them:
+ * bits 0-9 the digits, 10 '*', 11 '#', 12 up, 13 left, 14 right, 15 down, 16 select,
+ * 17-19 soft keys 1-3, 24 clear (KDDI Profile Javadoc, Rev 3.00.00). Every target's keys
+ * pass through vkvm_send_key(), so this is the one place that sees them all.
+ */
+static volatile uint32_t key_bits;
+
+static uint32_t kddi_bit(javacall_key key) {
+    if (key >= JAVACALL_KEY_0 && key <= JAVACALL_KEY_9) return 1u << (key - JAVACALL_KEY_0);
+    switch (key) {
+    case JAVACALL_KEY_ASTERISK:  return 1u << 10;
+    case JAVACALL_KEY_POUND:     return 1u << 11;
+    case JAVACALL_KEY_UP:        return 1u << 12;
+    case JAVACALL_KEY_LEFT:      return 1u << 13;
+    case JAVACALL_KEY_RIGHT:     return 1u << 14;
+    case JAVACALL_KEY_DOWN:      return 1u << 15;
+    case JAVACALL_KEY_SELECT:    return 1u << 16;
+    case JAVACALL_KEY_SOFT1:     return 1u << 17;
+    case JAVACALL_KEY_SOFT2:     return 1u << 18;
+    case JAVACALL_KEY_CLEAR:
+    case JAVACALL_KEY_BACKSPACE: return 1u << 24;
+    default:                     return 0;
+    }
+}
+
+unsigned int vkvm_key_bits(void) {
+    return key_bits;
+}
+
 void vkvm_send_key(javacall_key key, javacall_keypress_type type) {
+    uint32_t bit = kddi_bit(key);
+    if (type == JAVACALL_KEYRELEASED) {
+        key_bits &= ~bit;
+    } else {
+        key_bits |= bit;
+    }
     javanotify_key_event(key, type);
 }
 

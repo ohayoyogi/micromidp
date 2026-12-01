@@ -444,7 +444,12 @@ package javax.microedition.lcdui;
  * @since MIDP 1.0
  */
 
-public class Graphics {
+public class Graphics
+// #ifdef ENABLE_KDDIP
+    /* microMIDP: KDDI profile applications cast their Graphics to Graphics3D. */
+    implements com.jblend.graphics.m3d.Graphics3D
+// #endif
+{
 
     // SYNC NOTE: the main Graphics class is entirely unlocked.  There is only
     // one instance of Graphics (created in Display) and it is only ever legal
@@ -2026,4 +2031,51 @@ public class Graphics {
         }
     }
     
+// #ifdef ENABLE_KDDIP
+    /*
+     * microMIDP: com.jblend.graphics.m3d.Graphics3D, for the KDDI profile. The drawing
+     * itself is in that package; com.sun.midp.lcdui.Graphics3DBridge reaches it without
+     * exposing anything public.
+     */
+    private Object m3dContext;
+
+    public void setRenderContext(com.jblend.graphics.m3d.RenderContext3D render) {
+        m3dContext = render;
+    }
+
+    public void drawFigure(com.jblend.graphics.m3d.Figure figure, boolean update) {
+        m3d(figure, com.sun.midp.lcdui.Graphics3DBridge.FIGURE, update);
+    }
+
+    public void drawPrimitive(com.jblend.graphics.m3d.PrimitiveArray p, boolean update) {
+        m3d(p, com.sun.midp.lcdui.Graphics3DBridge.PRIMITIVE_ARRAY, update);
+    }
+
+    public void drawPrimitive(com.jblend.graphics.m3d.Primitive[] p, boolean update) {
+        m3d(p, com.sun.midp.lcdui.Graphics3DBridge.PRIMITIVES, update);
+    }
+
+    public void drawPointSprite(com.jblend.graphics.m3d.PointSpriteArray s, boolean update) {
+        m3d(s, com.sun.midp.lcdui.Graphics3DBridge.POINT_SPRITE_ARRAY, update);
+    }
+
+    public void drawPointSprite(com.jblend.graphics.m3d.PointSprite[] s, boolean update) {
+        m3d(s, com.sun.midp.lcdui.Graphics3DBridge.POINT_SPRITES, update);
+    }
+
+    public void drawCommandList(com.jblend.graphics.m3d.CommandList c, boolean update) {
+        m3d(c, com.sun.midp.lcdui.Graphics3DBridge.COMMAND_LIST, update);
+    }
+
+    public void flush() {
+        com.sun.midp.lcdui.Graphics3DBridge.get().flush(this, m3dContext);
+    }
+
+    private void m3d(Object o, int kind, boolean update) {
+        if (o == null) {
+            throw new NullPointerException();
+        }
+        com.sun.midp.lcdui.Graphics3DBridge.get().draw(this, m3dContext, o, kind, update);
+    }
+// #endif
 } // class Graphics

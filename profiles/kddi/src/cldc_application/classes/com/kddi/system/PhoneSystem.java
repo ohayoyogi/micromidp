@@ -109,13 +109,15 @@ public class PhoneSystem {
     }
 
     /**
-     * The key state is not read from the target's input yet, so no key is ever reported
-     * as pressed. isSupportedEightDirections() is false, so the diagonal bits stay 0 for
+     * The keys held now, from the target's input (javacall's vkvm_key_bits()).
+     * isSupportedEightDirections() is false, so the diagonal bits (20-23) stay 0 for
      * either argument.
      */
     public static int getKeyState(boolean eightDirections) {
-        return 0;
+        return keyBits() & ~0x00F00000;
     }
+
+    private static native int keyBits();
 
     /** The MIDP frame buffer of this port is RGB565. */
     public static int getColorDepth(int color) {

@@ -8,7 +8,7 @@ J2ME の 3D は MIDP には含まれず、互いに互換性の無い複数の A
 - ライブラリとホストでの回帰テストだけがあります。どのターゲットのビルドにも組み込んでいません。
 - Mascot Capsule のデータ（MBAC / MTRA / BMP）の読み込み、姿勢の計算、描画はあります（下記）。
 - M3G の `.m3g` ファイルの読み込みと、静的なシーンの描画はあります（下記）。
-- 3D の Java API（M3G、m3d / micro3D）はまだありません。
+- 3D の Java API は、au の `com.jblend.graphics.m3d` があります（`USE_KDDIP=true`、[profiles/README.md](../profiles/README.md)）。M3G と `com.mascotcapsule.micro3d.v3` の Java API はまだありません。
 - 実機での動作と速度は未測定です。Cortex-M33 向けのビルドが通ることと、コードの大きさ（`-O2` で描画層が約 5.5KB、Mascot Capsule のデータ処理が約 10KB、M3G の読み込みと描画が約 15KB）だけを確認しています。
 
 ## 共通層が受け持つ範囲

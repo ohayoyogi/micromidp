@@ -40,7 +40,13 @@ GRAPHICS_API_MODULE_DIR=$(GRAPHICS_API_DIR)/gxapi_native
 #
 SUBSYSTEM_GRAPHICSAPI_JAVA_FILES += \
     $(GRAPHICS_API_MODULE_DIR)/classes/javax/microedition/lcdui/Font.java \
-    $(GRAPHICS_API_MODULE_DIR)/classes/javax/microedition/lcdui/Graphics.java
+    $(GENERATED_DIR)/classes/javax/microedition/lcdui/Graphics.java
+
+# microMIDP: Graphics implements com.jblend.graphics.m3d.Graphics3D when the KDDI
+# profile is built (ENABLE_KDDIP), so it is preprocessed.
+$(GENERATED_DIR)/classes/javax/microedition/lcdui/Graphics.java: \
+    $(GRAPHICS_API_MODULE_DIR)/classes/javax/microedition/lcdui/Graphics.jpp
+	@$(call runjpp,$^,$@)
 
 # vpath for the library
 #

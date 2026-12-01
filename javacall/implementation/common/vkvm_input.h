@@ -38,6 +38,12 @@
  */
 void vkvm_send_key(javacall_key key, javacall_keypress_type type);
 
+/**
+ * Keys held now, in the bit layout of the KDDI profile's PhoneSystem.getKeyState():
+ * keys pressed through vkvm_send_key() and not yet released.
+ */
+unsigned int vkvm_key_bits(void);
+
 /** Press then release, for a source that has no notion of holding a key. */
 void vkvm_tap_key(javacall_key key);
 

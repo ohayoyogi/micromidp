@@ -37,8 +37,38 @@ CLDC VM + javacall     共有
 |---|---|
 | プロファイル識別 | 有効時、`microedition.profiles` に `KDDIP-3.0` が加わる。インストーラは必要なプロファイルの版が、列挙された版以下であれば受け入れるので、`KDDIP-1.0`、`2.0`、`2.5` の JAD も通る |
 | 無効時 | `microedition.profiles` は `MIDP-2.1 MIDP-2.0 MIDP-1.0` のまま |
-| クラスライブラリ | `com.kddi.system` の `PhoneSystem`、`PhoneState`、`DeviceController` と関連する例外・リスナのみ。これ以外の `com.kddi.*` と `com.jblend.*` は未実装 |
+| クラスライブラリ | `com.kddi.system` の `PhoneSystem`、`PhoneState`、`DeviceController` と関連する例外・リスナ。`com.jblend.graphics.m3d`（3D、下記）と `com.jblend.graphics.util.Calc`。これ以外の `com.kddi.*` と `com.jblend.*` は未実装 |
 | 端末機能 | LED、バイブ、バックライト制御、電池残量、電波強度は持たない。制御は無視し、状態は `NO_SUPPORT` を返す |
-| 未対応 | `PhoneSystem.getKeyState` は常に 0 を返す（キー入力へ接続していない）。`getID()` は仮の `0000` |
+| キーの状態 | `PhoneSystem.getKeyState` は、ターゲットのキー入力（`vkvm_send_key`）で押されていて、まだ離されていないキーをビットで返す。斜め方向は持たない |
+| 未対応 | `getID()` は仮の `0000` |
 
 プロファイルの列挙は `midp/src/configuration/configuration_xml/share/profiles_midp.xml` と `profiles_kddip.xml` にあり、`lib.gmk` が `USE_KDDIP` で選びます。
+
+### `com.jblend.graphics.m3d`（3D）
+
+EZplus Phase 3 の 3D API です。
+中のエンジンは HI 社の MascotCapsule V3 で、データ（MBAC / MTRA / 8 bit BMP）の読み込みと描画は、ほかの 3D API と共通の `javacall/implementation/soft3d/` を使います（[3D 描画の共通層](../docs/SOFT3D.md)）。
+根拠と調査の経緯は [#45](https://github.com/ohayoyogi/micromidp/issues/45) にあります。
+
+公開クラスのシグネチャと定数は、Phase 3 のクラスライブラリと一致します（`javap` で照合）。
+`javax.microedition.lcdui.Graphics` は、KDDIP を有効にしたビルドでだけ `Graphics3D` を実装します（`Graphics.jpp` の `ENABLE_KDDIP`）。
+描画は `Graphics` の描画先（画面か `Image`）に直接行います。
+
+| 項目 | 状態 |
+|---|---|
+| `Figure`、`ActionTable`、`Texture` | 描画する。パターン、アクション（フレームは 16.16 固定小数点）、合成方法、透過色、ライティング |
+| `PrimitiveArray`、`Primitive[]` | 描画する。点・線は 1 画素の大きさ、三角形・四角形、面ごと・頂点ごとの色、テクスチャ座標、法線 |
+| `Camera` | 平行投影（倍率、幅と高さ）、透視投影（視野角、幅と高さ） |
+| `Lights`、`RenderContext3D` | 環境光と平行光 1 つ、画面中心、クリップ領域、ライティングと半透明の有効化 |
+| `PointSprite`、`PointSpriteArray`、`CommandList` | 値は保持するが、描画しない |
+| トゥーンシェーディング、スフィアマップ | 設定は保持するが、描画に反映しない |
+
+Javadoc で決めきれず、推定で決めた点は次のとおりです。
+
+- `AffineTrans3D` の `rotate`、`scale`、`translate` は、`multiply(t)` と同じく右から掛ける
+- 視野角は描画先の横幅に対する角度。`setPerspectiveWH` の幅と高さはモデル座標の単位
+- `Lights.setDirectionLight` の向きは光が進む向きで、ワールド座標
+- `drawFigure` などは `update` の値にかかわらずその場で描く。`update` と `flush()` は、深度バッファを初期化する区切りだけを決める。エンジンは `flush()` でまとめて描くので、遅延描画と `flush()` の間に描いた 2D は、エンジンでは 3D の下、ここでは 3D の上に来る
+
+実際の Phase 3 のアプリ 1 本（3D アクションゲーム）を Linux（armhf）の検証用フロントエンドで動かし、タイトル、メニュー、3D の本編（モデル、アクション、点の粒子）が描かれることを確かめました。
+そのアプリは `com.kddi.media` と `com.jblend.net.HttpUrlEncoder` も使うので、確認では手元に無音のスタブを置きました（リポジトリには含めない）。
