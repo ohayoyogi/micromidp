@@ -7,15 +7,16 @@ J2ME の 3D は MIDP には含まれず、互いに互換性の無い複数の A
 
 - ライブラリとホストでの回帰テストだけがあります。どのターゲットのビルドにも組み込んでいません。
 - Mascot Capsule のデータ（MBAC / MTRA / BMP）の読み込み、姿勢の計算、描画はあります（下記）。
+- M3G の `.m3g` ファイルの読み込みと、静的なシーンの描画はあります（下記）。
 - 3D の Java API（M3G、m3d / micro3D）はまだありません。
-- 実機での動作と速度は未測定です。Cortex-M33 向けのビルドが通ることと、コードの大きさ（`-O2` で描画層が約 5.5KB、Mascot Capsule のデータ処理が約 10KB）だけを確認しています。
+- 実機での動作と速度は未測定です。Cortex-M33 向けのビルドが通ることと、コードの大きさ（`-O2` で描画層が約 5.5KB、Mascot Capsule のデータ処理が約 10KB、M3G の読み込みと描画が約 15KB）だけを確認しています。
 
 ## 共通層が受け持つ範囲
 
 | API | データの形式 | 共通層との関係 |
 |---|---|---|
-| JSR-184（M3G、`javax.microedition.m3g`） | `.m3g`、float、シーングラフ | API とローダーは別に作る |
-| au EZplus の `com.jblend.graphics.m3d` | 未確認（[#45](https://github.com/ohayoyogi/micromidp/issues/45)） | 同上 |
+| JSR-184（M3G、`javax.microedition.m3g`） | `.m3g`、float、シーングラフ | ローダーと描画は `m3g.c`、API は別に作る |
+| au EZplus の `com.jblend.graphics.m3d` | 未確認（[#45](https://github.com/ohayoyogi/micromidp/issues/45)） | ローダーと描画は `micro3d.c`、API は別に作る |
 | Mascot Capsule V3（`com.mascotcapsule.micro3d.v3`） | MBAC / MTRA、固定小数点 | 同上 |
 
 上の API の層は、自分のオブジェクトをクリップ空間の三角形に変換し、照明を計算した頂点色とテクスチャ座標を付けて共通層に渡します。
@@ -86,6 +87,40 @@ make -C tools/soft3d m3dview
 tools/soft3d/m3dview -t TEX.bmp -a ACT.mtra -f 10 out.ppm FIGURE.mbac
 ```
 
+## M3G のファイル（`m3g.c`）
+
+`javacall/implementation/soft3d/m3g.c`（`vkvm_m3g.h`）は JSR-184 の `.m3g` ファイルを読み、`m3g_render.c` がそのシーンを共通層で描きます。
+どちらも JSR-184 1.0 のファイル形式の仕様と API の定数から書きました。
+zlib で圧縮したセクションは、RFC 1950 と RFC 1951 から書いた `inflate.c`（`vkvm_inflate.h`）で展開します。
+
+読み込みでは次のことを確かめ、どれかに反するファイルは拒否します。
+
+- ファイル識別子、版 1.0、ヘッダの TotalFileSize とファイルの大きさの一致
+- セクションごとの Adler-32、圧縮したセクションの展開後の大きさ
+- 参照が前方のオブジェクトを指し、型が仕様のとおりであること
+- オブジェクトの長さと、読んだデータの長さの一致
+
+仕様が定めるオブジェクトの型はすべて読みます。
+外部参照（型 255）を含むファイルは `VKVM_M3D_ERR_UNSUPPORTED` で拒否します。
+頂点配列は差分符号化にも対応し、`Image2D` は幅と高さが 2 のべき乗なら RGB565 のテクスチャに変換します。
+
+描画（`vkvm_m3g_render_world`）が扱うものは次のとおりです。
+
+- `World` の有効なカメラ（透視、平行、任意の行列）と `Background` の色での消去
+- `Group` の階層と、ノードの描画の有効・無効と alpha factor
+- `Mesh` の三角形ストリップ（`MorphingMesh` と `SkinnedMesh` は変形しない基本の形だけ）
+- ライト（環境光、平行光、点光源、スポット）と `Material`（スペキュラ、頂点色の追跡）
+- `PolygonMode` のカリング、頂点の回り方、フラットシェーディング
+- `CompositingMode` の深度テスト、深度の書き込み、色の書き込み
+- レイヤーの順序：レイヤーごとに、不透明なものを先に、合成するものを後に描く
+- テクスチャはユニット 0 だけ。テクスチャの変換行列、繰り返しと端の固定
+
+まだ扱わないものと、近似しているものは次のとおりです。
+
+- アニメーション（`AnimationController`、`AnimationTrack`、`KeyframeSequence`）、`Fog`、`Sprite3D`、モーフィングとスキニングの変形、ライトの scope
+- 合成の `ALPHA` は三角形ごとの 1 つのアルファ（3 頂点の平均）で描く。`ALPHA_ADD` は単純な加算、`MODULATE` と `MODULATE_X2` は置き換えになる
+- テクスチャのアルファ、alpha threshold、テクスチャ関数の `ADD`・`BLEND`・`DECAL` の区別（どれも頂点色との乗算になる）
+
 ## テスト
 
 ```sh
@@ -105,6 +140,9 @@ tools/soft3d/soft3d-test -o DIR  # 各場面を PPM 画像として DIR に書�
 - Mascot Capsule のデータ：テストの中の小さなエンコーダで MBAC（版 3 と 5）、MTRA（ボーンの動き 7 種類）、BMP（2 種類のヘッダ、2 種類の行の順）を書き、すべての値が読み戻せることを確かめる
 - 壊れたデータ：同じファイルを途中で切ったものはすべて拒否し、ビットを壊したもの 12,000 個でも範囲外を読み書きしない（サニタイザ付きで実行）
 - 閉じた立方体を描き、カリングで裏面だけが減ることを確かめる
+- inflate：Python の zlib で作った固定ハフマンと動的ハフマンのストリームを展開し、ビットを壊したストリームを正しいデータとして受け取らない
+- M3G：テストの中の小さなライタで `.m3g` を書き、圧縮の有無の両方で値が読み戻せることを確かめる。途中で切ったもの、ビットを壊したもの、後方を指さない参照、型の違う参照、足りないアリーナを拒否する
+- M3G の描画：照明した立方体、テクスチャの向き、レイヤー 1 の半透明の板を描き、画素の色を計算値と比べる
 
 CI では、`checks` の `soft3d` ジョブが同じテストを実行します。
 
@@ -112,4 +150,5 @@ CI では、`checks` の `soft3d` ジョブが同じテストを実行します�
 
 - ターゲットへの組み込み（どの構成で有効にするか、バッファをどこに置くか）
 - 実機での速度とメモリの測定
-- M3G または m3d / micro3D の API 層とローダー（対象アプリが決まった段階で選ぶ）
+- M3G の Java API（`javax.microedition.m3g`）と、アニメーション、`Sprite3D`、`Fog`
+- M3G の描画の近似（合成、テクスチャのアルファ）を仕様どおりにする
