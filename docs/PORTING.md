@@ -1,201 +1,130 @@
-# 新しいターゲットを足す
+# 移植層とターゲットの追加
 
-最初に、足したいものがターゲットなのかボードなのかを決めます。
+新しい基板やプラットフォームを microMIDP へ追加するための設計ガイドです。
 
-| | 足すもの | 例 |
+最初に、追加する対象が「ボード」か「ターゲット」かを切り分けます。
+
+| 区分 | 追加する範囲 | 例 |
 |---|---|---|
-| ボード / プラットフォーム | `targets/<ターゲット>/boards/*.h` 1 ファイル | RP2350B-MINI-A、ESP32-S3-Nano |
-| ターゲット | 以下のすべて | `rp2350` / `esp32s3` / `libretro` |
+| ボード（既存 SDK 上の新基板） | `targets/<ターゲット>/boards/*.h`（および必要に応じ `.cmake` 等） | RP2350B-MINI-A、ESP32-S3-Nano |
+| ターゲット（新しい SDK / OS 土台） | 下表の構成一式 | `rp2350` / `esp32s3` / `libretro` |
 
-同じ SDK の上に載るものはボードです。
-RP2350 のボードが 3 枚あってもターゲットは 1 つで、`javacall/configuration/` と phoneME のビルド設定も共有します。
-新しいターゲットが必要になるのは、移植層が載る土台（Pico SDK、ESP-IDF、libretro API）が変わるときだけです。
+同じ SDK の上に載る場合はボードの追加で済みます。`javacall/configuration/` と phoneME のビルド設定はターゲット単位で共有されます。新しいターゲットが必要になるのは、移植層が載る土台（Pico SDK、ESP-IDF、libretro API など）が変わるときだけです。
 
-以下はターゲットを足す場合の説明です。
+以下では、新しいターゲットを追加する場合の構造と注意点を説明します。
 
-## 共通コードが持つもの：MIDP の起動手順
+## 共通コードとターゲット固有コードの境界
 
-MIDP の起動手順は `targets/common/vkvm_ams.c` が持っており、新しいターゲットで書く必要はありません。
+MIDP の起動手順は `targets/common/vkvm_ams.c` に集約されており、各ターゲットで再実装する必要はありません。
 
-| | |
+| 関数 | 役割 |
 |---|---|
-| `vkvm_ams_load_properties()` | プロパティ DB の読み込みとプール指定。セッションごとに呼ぶ |
-| `vkvm_ams_seed_manager()` | AMS のアイコン 12 個を suite ストアへ |
-| `vkvm_ams_argv_install()` / `_manager()` / `_suite()` | runMidlet に渡す引数 |
+| `vkvm_ams_load_properties()` | プロパティ DB の読み込みとプール指定（セッションごとに呼ぶ） |
+| `vkvm_ams_seed_manager()` | AMS のアイコン 12 個を suite ストアへ配置 |
+| `vkvm_ams_argv_install()` / `_manager()` / `_suite()` | `runMidlet` に渡す引数配列の組み立て |
 
-一方、メインループは共有していません。
-マイコンは `main()` を持ってセッション終了までブロックし、libretro コアは 1 フレームに 1 回呼ばれて戻ります。
-どちらかの形に合わせると、もう一方にスケジューラを書く必要があり、共有で減る重複よりもコードが増えます。
-そのため、ループは各ターゲットが持ちます（40 行ほど）。
+一方、メインループは共有していません。マイコンは `main()` を所有してセッション終了までブロックするのに対し、libretro コアは 1 フレームごとに呼ばれて戻るため、各ターゲットが固有のループ（約 40 行）を持ちます。
 
-共有する javacall 実装は `javacall/implementation/` に置き、ターゲット固有の機能とツールチェーンの差は `javacall/configuration/` で選択します。
+共通の javacall 実装は `javacall/implementation/` に置き、ターゲット固有の機能やツールチェーンの差は `javacall/configuration/` で選択します。
 
-RP2350、ESP32-S3、Linux、PS Vita は、CLDC の VM 本体を `arch = c`（C インタプリタ）構成でビルドします。
-これらの構成には生成アセンブリもコンパイラも無く、VM 側にターゲット依存がありません。
-例外は Windows MSVC 版（`javacall_i386_vc`、`arch = i386`）で、VM は動的コンパイラを含みます（[JIT.md](JIT.md)）。
+RP2350、ESP32-S3、Linux、PS Vita は CLDC の VM 本体を `arch = c`（C インタプリタ）構成でビルドするため、VM 側にターゲット依存のアセンブリは入りません。例外は Windows MSVC 版（`javacall_i386_vc`、`arch = i386`）で、VM に動的コンパイラを含みます（[JIT.md](JIT.md)）。
 
-## 3 つのディレクトリは、それぞれ別の軸で分かれている
+## ディレクトリ構成の 3 つの軸
 
-3 つのディレクトリで、同じ名前が並ぶとは限りません。
-配置の例を示します。
+次の 3 つのディレクトリはそれぞれ異なる軸で分割されており、ディレクトリ名が一致するとは限りません。
 
-```
+```text
 javacall/configuration   linux  vita  windows-mingw  esp32s3  rp2350
 cldc/build               javacall_esp32s3  javacall_c_linux  javacall_vita  javacall_rp2350
 targets                  esp32s3  libretro                                  rp2350  (+common)
 ```
 
-どれも個別には正しく、分ける軸が異なります。
-
-| ディレクトリ | 分ける軸 | 例 |
+| ディレクトリ | 分割の軸 | 例 |
 |---|---|---|
-| `javacall/configuration/` | OS とツールチェーン | Linux・Vita・MinGW・MCU の port を分ける |
-| `cldc/build/javacall_*` | phoneME 側の機種 | Windows は上流の `javacall_i386_vc` を使う |
-| `targets/` | 移植層が何の上に載るか | Pico SDK / ESP-IDF / libretro API |
+| `javacall/configuration/` | OS とツールチェーン（javacall の port） | Linux・Vita・MinGW・MCU の port を分ける |
+| `cldc/build/javacall_*` | phoneME 側の機種構成 | Windows MSVC は上流の `javacall_i386_vc` を使用 |
+| `targets/` | 移植層が載る実行基盤 | Pico SDK / ESP-IDF / libretro API |
 
-探しているものが見つからないときは、別の軸のディレクトリを見ている可能性があります。
-たとえば libretro は、Linux または Vita の javacall port の上で動くフロントエンドです。
-MSVC の設定は `javacall/configuration/phoneMEFeature/win32_x86/`、MinGW の設定は `javacall/configuration/windows-mingw/` にあります。
+たとえば libretro は Linux または Vita の javacall port の上で動くフロントエンドです。Windows は MSVC の設定が `javacall/configuration/phoneMEFeature/win32_x86/`、MinGW の設定が `javacall/configuration/windows-mingw/` に分かれています。
 
-## 書くもの
+## 新しいターゲットで追加するファイル
 
-| 場所 | 中身 | 目安 |
+| 場所 | 役割 | 目安 |
 |---|---|---|
-| `javacall/configuration/<名前>/` | javacall の port。ターゲット 1 つにつき 1 つ作る | 約 160 行 |
-| `cldc/build/javacall_<名前>/`、`pcsl/` | phoneME 側の設定 | 約 200 行 |
-| `targets/<名前>/` | 画面・入力・保存を実際の周辺機器につなぐコード | 作業の大半 |
-| `targets/common/` | 全ターゲットで共有。`vkvm_ams.c` が MIDP の起動手順を持つ | 書かない |
-| `scripts/build-phoneme-<ターゲット>.sh` | 4 段のビルド | 既存をコピーして値を変える |
+| `javacall/configuration/<名前>/` | javacall の port（ターゲットにつき 1 つ） | 約 160 行 |
+| `cldc/build/javacall_<名前>/`、`pcsl/` | phoneME 側のビルド設定 | 約 200 行 |
+| `targets/<名前>/` | 画面・入力・保存・ループを周辺機器へつなぐ本体 | 作業の大半 |
+| `targets/common/` | 全ターゲット共有（`vkvm_ams.c` 等） | 原則変更しない |
+| `scripts/build-phoneme-<ターゲット>.sh` | 4 段階ビルドスクリプト | 既存スクリプトを複製して調整 |
 
-`javacall/implementation/` は原則として変更しません。
-変更するのは、そのターゲットに無いもの（スレッド、`dirent`、フレームバッファ）を条件付きで外すときだけで、既存の例が `VKVM_NO_THREADS` / `VKVM_NO_DIRENT` / `VKVM_NO_FRAMEBUFFER` です。
+`javacall/implementation/` は原則変更しません。変更するのはターゲットに存在しない機能（スレッド、`dirent`、フレームバッファ等）を条件付きで除外するときのみで、既存の例が `VKVM_NO_THREADS` / `VKVM_NO_DIRENT` / `VKVM_NO_FRAMEBUFFER` です。
 
-### configuration と implementation の違い
+### `configuration/` と `implementation/` の使い分け
 
-`javacall/configuration/<名前>/` が表すのは javacall の port で、特定の OS 向けの製品ではありません。
-
-port は、OS とツールチェーンが何を提供するかで決まります。
-そのため port はフロントエンドに依存せず、同じ port から runMidlet も libretro コアもビルドできます。
-
-port の設定を決める根拠は、OS とツールチェーンが提供するものに限ります。
-実行時にフロントエンドが何をするかを根拠にすると、その port は別のフロントエンドから使えなくなります。
-例として、`configuration/vita` の `-DVKVM_NO_FRAMEBUFFER` の根拠は「VitaSDK に `linux/fb.h` も `sys/mman.h` も無いのでコンパイルできない」というツールチェーンの事実です。
-Linux は `/dev/fb0` を持つので `present_fb.c` をビルドし、libretro コアは実行時に出力先を差し替えます。
-同じ port で 2 つのフロントエンドが動き、フラグは不要です。
-実行時の事情を根拠に `-DVKVM_NO_FRAMEBUFFER` を入れていた場合、Linux ではどちらか一方しかビルドできなくなります。
-
-| | 単位 | 増やすとき |
+| ディレクトリ | 単位 | 追加するタイミング |
 |---|---|---|
-| `javacall/configuration/` | port 1 つ（= ターゲット 1 つ） | 新しい機種を足すとき |
-| `javacall/implementation/` | 機能 1 つ | 新しい機能を書くとき |
+| `javacall/configuration/` | port 1 つ（= ターゲット 1 つ） | 新しい機種・ツールチェーンを追加するとき |
+| `javacall/implementation/` | 機能 1 つ | 新しい共有機能を実装するとき |
 
-`implementation/common/` と `implementation/midp/` は、linux・vita・rp2350・esp32s3 がそのまま共有しています。
-機種名でディレクトリを増やす場所ではありません。
+- `javacall/configuration/<名前>/` は「OS とツールチェーンが何を提供するか」で決まる port であり、フロントエンドには依存しません。同じ Linux port から `runMidlet` と libretro コアの両方をビルドできます。
+- たとえば `configuration/vita` で `-DVKVM_NO_FRAMEBUFFER` を指定する根拠は「VitaSDK に `linux/fb.h` も `sys/mman.h` もない」というツールチェーンの事実です。Linux は `/dev/fb0` を持つため `present_fb.c` を通常通りビルドし、libretro コアは実行時に出力先を差し替えます。
+- `implementation/` 配下の条件フラグは、フロントエンド側の Makefile ではなく、必ず `configuration/<ターゲット>/environment.gmk` に記述します（フロントエンドの Makefile に書いても `implementation/common/` のビルドに届きません）。
 
-この 2 つを取り違えると、定義したフラグが読まれないまま無視されます。
-`VKVM_NO_FRAMEBUFFER` のような javacall の条件は、libretro の Makefile ではなく `configuration/<ターゲット>/environment.gmk` から渡します。
-フロントエンドの Makefile にだけ書いた定義は `implementation/common/` のビルドに届きません。
-`implementation/` の下のファイルを条件で外すフラグは、`configuration/<ターゲット>/environment.gmk` に書きます。
+### フロントエンドが `configuration/` の軸にならない理由（slave mode）
 
-### フロントエンドが configuration の軸にならない理由
+すべての主要ターゲットは `SUBSYSTEM_EVENTS_MODULES=slave_mode` を採用しています。`javacall/build/common.gmk:102` がこの指定を見て、`implementation/share/events/events_slave_mode.c` を差し込みます。
 
-libretro、runMidlet、Windows のフロントエンドは `configuration/` に現れません。
-Linux では libretro コアと runMidlet が同じ `build/linux/<arch>/` を使います。
+slave mode では VM がメインループを所有せず、`javanotify_vm_timeslice()` が 1 スライス実行して次の待機時間を返します。これにより、`libretro` は `retro_run` から、`runMidlet` は自前ループから呼ぶだけの違いに収まり、ループの差が javacall へ漏れません。
 
-これは slave mode を選んでいるために成り立っています。
-メインループをどちらが持つかは javacall の設定です。
+新しいフロントエンドを追加する際は、まず slave mode で動かせるかを確認してください（master mode はこのリポジトリで実績がありません）。
 
-```sh
-SUBSYSTEM_EVENTS_MODULES=slave_mode    # 5 ターゲットすべてがこれ
-```
+## phoneME 側に追加するファイル
 
-`javacall/build/common.gmk:102` がこの値を見て、`implementation/share/events/events_slave_mode.c` を各ターゲットの `events.c` と差し替えます（`FILTER_OBJECTS+=events.obj`）。
-master mode を選んだターゲットがあれば、フロントエンドの違いが javacall まで届きます。
+phoneME 本体がターゲット軸を持っているため、所定のディレクトリに配置します。
 
-slave mode では VM がループを持ちません。
-`javanotify_vm_timeslice()` が 1 スライス実行して戻り、次に呼ぶまでの時間を返します。
-そのため違いは次の点だけになり、ループは `targets/` の中に収まります。
-
-- libretro コアは `retro_run` から 1 回呼ぶ（`targets/libretro/src/libretro_core.c` 冒頭）
-- runMidlet は自分のループから呼ぶ
-
-ループの持ちかたはフロントエンドごとに異なりますが、slave mode によってその違いが javacall に届きません。
-
-新しいフロントエンドを足すときは、slave mode で動かせるかを確認します。
-動かせるなら `configuration/` に足すものはありません。
-動かせない場合は、`configuration/` に項目を足す前に設計を見直します（master mode はこのツリーのどのターゲットも使っておらず、動作実績がありません）。
-
-Windows の MinGW ビルドは `javacall/configuration/windows-mingw/` を使い、`scripts/build-phoneme-windows-mingw.sh` がスタックと libretro コアをビルドします。
-MSVC の単体フロントエンドは `javacall/configuration/phoneMEFeature/win32_x86/` を使います。
-port はフロントエンドの名前ではなく、OS とツールチェーンが提供する機能で選びます。
-
-## phoneME 側に足すファイル
-
-phoneME 自身がターゲットの軸を持っているので、置き場所は決まっています。
-上流にも `javacall_arm_ads`、`javacall_i386_vc` などが最初から並んでいます。
-
-```
+```text
 cldc/build/javacall_<名前>/
-│   ├── Makefile                     （上流のコピーでよい）
-│   └── javacall_<名前>.cfg          ★ここにターゲットのフラグを書く
+├── Makefile                          (上流のコピーで可)
+└── javacall_<名前>.cfg               (ターゲット固有フラグを記述)
 pcsl/types/javacall_<cpu>_gcc/
-│   └── java_types_md.h              （型定義。ILP32 なら既存のコピーでよい）
+└── java_types_md.h                   (型定義。ILP32 なら既存のコピーで可)
 pcsl/makefiles/platforms/javacall_<cpu>_gcc.gmk
 ```
 
 これらは通常のソースとして直接編集し、同じ PR でビルドスクリプトと文書も更新します。
 
-## ビルドの 4 段
+## ビルドの 4 段階
 
-どのターゲットも同じ順序です。
-`scripts/build-phoneme-rp2350.sh` が最も読みやすい例です。
+どのターゲットも同じ順序でビルドします（`scripts/build-phoneme-rp2350.sh` が参考になります）。
 
-```
-1. javacall   この移植の C をターゲットのツールチェーンでコンパイル
-2. pcsl       phoneME の下回り
-3. CLDC       ★生成器はホストで、VM はターゲットでビルドする（下記）
-4. MIDP       libjvm.a ができる。ここまでが「VM」
+```text
+1. javacall   移植層の C ソースをターゲットのツールチェーンでコンパイル
+2. pcsl       phoneME の下層ライブラリ
+3. CLDC       ホスト用生成器（romgen / loopgen）とターゲット用 VM を別々にビルド
+4. MIDP       libjvm.a を生成
 ```
 
 ## つまずきやすい箇所
 
-### 生成器はホストで動き、32bit である必要がある
+### 生成器はホスト上で 32-bit として実行する必要がある
 
-CLDC のビルドは途中で `romgen` を実行します。
-`romgen` はクラスをビルド時に解析して ROM イメージ（`.rodata` に置く定数イメージ）を作るプログラムで、ターゲットではなくビルドマシンの上で動きます。
+CLDC のビルド中に実行される `romgen` は、クラスを解析して ROM イメージ（`.rodata` 定数）を生成するホスト側プログラムです。CLDC HI のオブジェクトモデルが 32-bit 固定（参照を `int` に格納し、VM ソースに `_LP64` 分岐がない）のため、`romgen` も 32-bit でビルドしてホスト上で実行する必要があります（ホスト別の設定は [BUILDING.md](BUILDING.md) を参照）。
 
-`romgen` は 32bit でビルドする必要があります。
-CLDC HI のオブジェクトモデルは 32bit 固定で（参照を `int` に格納し、VM ソースに `_LP64` の分岐は無い）、`romgen` はそのモデルのままイメージを組み立てるためです。
-詳細と対処は README の「必要なもの」を参照してください。
+そのため、各ビルドスクリプトは CLDC を 2 回呼び出します（1 回目がホスト用 `romgen`、2 回目がターゲット用 `_product`）。
 
-そのため、各スクリプトは CLDC のビルドを 2 回呼びます。
-1 回目は `romgen` をホスト用に、2 回目は `_product` をターゲット用にビルドし、`GCC_PREFIX` は両者で異なります。
+### ビルドオプションを追加したらターゲットへの到達を検証する
 
-### ビルドオプションを足したら、ターゲットに届いたことを確かめる
+CMake オプションがビルドスクリプトから転送されていなくてもビルド自体は警告なしで成功し、既定値のまま動作してしまいます。オプションを追加する際は次の 2 か所を揃え、`scripts/check-options.sh`（`scripts/check.sh` から自動実行）で検査します。
 
-オプションがターゲットに届かなくても、ビルドは失敗しません。
-ビルドは成功し、基板の既定値で動き、指定していない構成の結果を報告します。
-ビルドから見るとオプションは何も要求されていないので、警告も出ません。
-
-したがって、オプションを足したら受け渡しを検証します。
-設定の受け渡しは `scripts/check-options.sh` とプリプロセス結果で確認します。
-
-#### 変更する 2 か所
-
-| | |
+| 変更箇所 | 内容 |
 |---|---|
-| `targets/<機種>/CMakeLists.txt` | `option()` か `set(... CACHE ...)` で宣言し、`target_compile_definitions` で渡す |
-| `scripts/build-<機種>.sh` | 転送リストに追加し、`scripts/check-options.sh` で CMake の宣言との対応を検査する |
+| `targets/<機種>/CMakeLists.txt` | `option()` または `set(... CACHE ...)` で宣言し、`target_compile_definitions` で渡す |
+| `scripts/build-<機種>.sh` | 転送リストへ追加（意図的に渡さない場合は `scripts/check-options.sh` の `KNOWN_UNFORWARDED` に理由付きで登録） |
 
-`scripts/check-options.sh` がこの 2 つを突き合わせます（`scripts/check.sh` から呼ばれます）。
-意図的に渡さないものは、そのスクリプトの `KNOWN_UNFORWARDED` に理由を付けて書きます。
-
-#### 実機に書き込まずに確認する
-
-ビルド自身の定義でプリプロセスすると、マクロが最終的にどの値に解決されたかが分かります。
+実機に書き込まずにマクロの実効値を確認するには、ビルドが生成した `flags.make` を使ってプリプロセスします。
 
 ```sh
-# リポジトリのルートで。F はそのボードの flags.make
+# リポジトリのルートで実行（F は対象ボードの flags.make）
 F=build/rp2350-pico2/CMakeFiles/micromidp.dir/flags.make
 eval "C=( $(sed -n 's/^C_FLAGS = //p'    $F) )"
 eval "D=( $(sed -n 's/^C_DEFINES = //p'  $F) )"
@@ -204,62 +133,40 @@ arm-none-eabi-gcc -E -dM "${C[@]}" "${D[@]}" "${I[@]}" targets/rp2350/src/main.c
     grep -E '^#define (VKVM_HEAP_KB|VKVM_POOL_KB|VKVM_HAS_AUDIO) '
 ```
 
-各行は上のように `eval` で読み込み、`-D` を個別に拾い直すことはしません。
-`VKVM_BOARD_HEADER` は引用符を含むので、`grep -o '\-D[^ ]*'` のように拾うと基板ヘッダが読まれず、実際には定義されているマクロが未定義と表示されます。
+- `VKVM_BOARD_HEADER` の引用符を崩さないため、`-D` を個別抽出せず行ごと `eval` します。
+- SDK ヘッダがエラーを出さないよう `C_FLAGS` も一緒に渡します。include パスは絶対パスのため `cd` は不要です。
 
-`C_FLAGS` も渡します。
-省略しても結果は出ますが、SDK のヘッダが `#error no SW_SPIN_TRY_LOCK ...` を出力するので、失敗したように見えます。
-
-include パスは CMake が絶対パスで書くため、ビルドディレクトリへ移動する必要はありません。
-
-#### 失敗の型と検出できる場所
-
-| 型 | 検出できる場所 |
+| 失敗パターン | 検出できる場所 |
 |---|---|
-| ヘッダが値を上書きする | コンパイラの再定義警告。上のプリプロセスでも見える |
-| スクリプトが値を渡さない | `check-options.sh` だけ。CMake の側では整合して見える |
-| CMake が自身の既定値を消す | 同名のキャッシュエントリを作ると通常変数が消える。基板ファイルが既定値を持つものに `set(... CACHE ...)` を書かない |
+| ヘッダが値を上書きする | コンパイラの再定義警告、または上のプリプロセス出力 |
+| スクリプトが値を渡さない | `scripts/check-options.sh` |
+| CMake が既定値を消す | 基板ファイルが既定を持つ変数に `set(... CACHE ...)` を書かない |
 
-最後の確認手段は起動時のバナーです（`targets/rp2350/src/main.c` の `build_banner`）。
-バナーは CMake が渡した値ではなくマクロの実効値を表示するので、上の 3 つすべてを検出できます。
-ただし実機に書き込まないと読めないので、最初に使う手段ではありません。
+実機起動時のバナー（`targets/rp2350/src/main.c` の `build_banner`）もマクロの実効値を出力するため、最終確認として利用できます。
 
-### `make` はコンパイルフラグの変化を追わない
+### `make` のフラグ変更と `vkvm_flag_guard`
 
-別のフラグでビルドし直すと、古いフラグのオブジェクトが混ざったライブラリができます。
-このライブラリはリンクも実行も通り、実行ごとに異なる結果を出します。
-`scripts/lib/build-guard.sh` の `vkvm_flag_guard` が、フラグの署名が変わったときに出力先を消します。
-新しいスクリプトでも `vkvm_flag_guard` を呼びます。
+`make` はコンパイルフラグの変化を追跡しないため、異なるフラグで再ビルドすると古いオブジェクトが混在したライブラリが作られる恐れがあります。新しいビルドスクリプトでも `scripts/lib/build-guard.sh` の `vkvm_flag_guard` を必ず呼び出してください。
 
-### MIDP は CLDC のフラグを継承しない
+### MIDP のフラグ継承とアーキテクチャ検査
 
-MIDP にフラグを渡さないと、リンク時に `conflicting CPU architectures 17/2` が出ます（数字だけで、ファイル名は出ません）。
-`vkvm_check_arch` が、アーカイブ内のアーキテクチャが 1 種類であることを検査します。
+MIDP は CLDC のフラグを自動継承しません。欠落するとリンク時に `conflicting CPU architectures 17/2` のようなエラーが出るため、`vkvm_check_arch` でアーカイブ内のアーキテクチャ一致を検査します。
 
 ### `EXTRA_CFLAGS` をコマンドラインで渡さない
 
-コマンドラインで `EXTRA_CFLAGS` を渡すと、MIDP のビルドファイル内の `EXTRA_CFLAGS +=`（インクルードパスの指定を含む）がすべて上書きされます。
-症状はヘッダが見つからないというエラーで、フラグの問題には見えません。
-代わりに `MICROMIDP_TARGET_CFLAGS` を使います（受け口は `midp/build/common/makefiles/javacall.gmk` にあります）。
+コマンドライン引数で `EXTRA_CFLAGS` を渡すと、MIDP ビルドファイル内の `EXTRA_CFLAGS +=`（インクルードパスを含む）が上書きされてヘッダ欠損エラーになります。代わりに `MICROMIDP_TARGET_CFLAGS` を使用してください（受け口は `midp/build/common/makefiles/javacall.gmk`）。
 
-### `TARGET_CPU` は変えない
+### `TARGET_CPU` を安易に変えない
 
-`gcc.gmk` が知らない `TARGET_CPU` の値を渡すと、ツールチェーンの位置が 2004 年当時のパスに固定されます。
-また `TARGET_CPU` はどの AMS 実装をビルドするかも決めているので、変えると画面も AMS も含まないバイナリがリンクに成功したままでき、VM は 1 タイムスライスで終了します。
-ツールチェーンは `GNU_TOOLS_DIR` で指定します（`gcc.gmk` は `TARGET_CPU` より先にこちらを見ます）。
+`gcc.gmk` が認識しない `TARGET_CPU` を指定するとツールチェーンパスが古い既定値に固定され、さらに AMS 実装の選択もずれて画面も AMS もないバイナリがリンク成功してしまいます。ツールチェーンの指定には `GNU_TOOLS_DIR` を使用してください。
 
-### 標準ライブラリが足りないターゲット
+### 標準ライブラリが足りない組み込みターゲット
 
-組み込みターゲットで必要なのは `libjvm.a` だけです。
-`runMidlet`（単体実行ファイル）のリンクは `-lpthread` や `-lnsl` が無いため失敗しますが、組み込みでは使いません。
-各スクリプトが `-k` や `|| true` を付けているのはこのためで、成否はアーカイブの有無で判定します。
+組み込みターゲットで必要なのは `libjvm.a` のみです。単体実行ファイル `runMidlet` のリンクは `-lpthread` や `-lnsl` 不足で失敗しますが想定内のため、各スクリプトは `-k` や `|| true` を付け、成否はアーカイブの生成有無で判定します。
 
-## 診断の出力
+## 診断出力の設計方針
 
-新しいターゲットのコードを書くときは、診断を画面で読める形にします。
-実機確認を、ログを見られない利用者に依頼することがあるためです。
-特に、静止している画面が正常なのかハングなのかを区別できる、動く要素を用意します。
-RP2350 では LED の明滅がこの役割を持ちます。
+新しいターゲットでは、シリアルログを見られない環境でも状態を判別できるよう、画面または LED による診断手段を用意してください。特に「静止しているが正常」と「ハング」を区別できる動く要素（RP2350 の LED 明滅やローディング画面のアニメーションなど）を入れることを推奨します。
 
 ## オプションの文字入力ダイアログ
 

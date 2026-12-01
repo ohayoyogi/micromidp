@@ -1,16 +1,13 @@
 # 音声サブシステム仕様書
 
-micromidp の J2ME MMAPI 音声合成、I2S 出力、Core 1 オフロードのアーキテクチャおよびハードウェア設計仕様です。
-
-実機での検証状況は [STATUS.md](STATUS.md)、各ボードの対応可否は [FEATURES.md](FEATURES.md) を参照してください。
-
----
+microMIDP の J2ME MMAPI 音声合成、I2S 出力、Core 1 オフロードのアーキテクチャおよびハードウェア設計仕様です。
+実機での確認状況は [STATUS.md](STATUS.md)、各ボードの対応可否は [FEATURES.md](FEATURES.md) を参照してください。
 
 ## 1. 全体アーキテクチャ（3 層分離設計）
 
 音声サブシステムは、MIDlet の描画やイベント処理をブロックせずに MIDI とトーン列を合成するため、3 層に分かれています。
 
-```
+```text
      MIDlet (javax.microedition.media)
                    │
                    ▼
@@ -27,38 +24,36 @@ micromidp の J2ME MMAPI 音声合成、I2S 出力、Core 1 オフロードの�
 └─────────────────────────────────────────┘
 ```
 
-各層は公開ヘッダだけを介してつながり、 `targets/common/audio_synth.c`（`vkvm_audio_synth_start()`）が初期化します。
+各層は公開ヘッダのみを介してつながり、`targets/common/audio_synth.c`（`vkvm_audio_synth_start()`）が初期化します。
 
 | レイヤ | 主要実装ファイル | 責務と依存関係 | 主な動作コンテキスト |
 |---|---|---|---|
 | **Layer 1**<br>MMAPI 状態機械 | `javacall/implementation/jsr135_mmapi/multimedia.c` | phoneME との JSR-135 結合。`Player` 状態遷移、イベント通知、バッファリング管理 | Core 0（VM スライスループ） |
-| **Layer 2**<br>ソフトウェア音源 | `javacall/implementation/jsr135_mmapi/synth.c`<br>`tools/synth/midi2wav.c` | SMF 解析、トーン列解析、波形合成（PCM 生成）。ホストとマイコンで同じコードを使う | Core 1（合成バッファ生成時） |
+| **Layer 2**<br>ソフトウェア音源 | `javacall/implementation/jsr135_mmapi/synth.c`<br>`tools/synth/midi2wav.c` | SMF 解析、トーン列解析、波形合成（PCM 生成）。ホストとマイコンで同一コードを使用 | Core 1（合成バッファ生成時） |
 | **Layer 3**<br>出力 HAL | `targets/rp2350/src/audio.c`<br>`targets/esp32s3/main/audio.c`<br>`targets/libretro/src/audio.c` | I2S クロック出力、DMA ストリーミング転送、Core 1 駆動、排他制御 | Core 1 / DMA コントローラ |
-
----
 
 ## 2. 設計規則とマルチコア排他制御
 
-処理を Core 1 に移すにあたり、デッドロックとメモリ破壊を防ぐため、次の規則を設けています。
+処理を Core 1 へ移すにあたり、デッドロックとメモリ破壊を防ぐため、次の 6 つの規則を設けています。
 
 ### 規則 1: Core 1 から MIDP API を呼び出さない
 
 Core 1 からは `javanotify_*`、`javacall_*`、`midp_*` などの VM 側 API を呼び出しません。
 
-- 理由: micromidp は組み込み環境向けにシングルスレッド構成（`VKVM_NO_THREADS`）でビルドされており、`javacall/implementation/common/events.c` 内の `vkvm_mutex_lock(m)` は `((void)(m), 0)` と定義され何もしません。また、VM ヒープは Mark-Sweep-Compact 方式（`ObjectHeap.hpp`）を採用しており、GC 発生時にオブジェクトのアドレスが移動するため、複数コアからの同時アクセスを前提としていません。
-- 代わりの仕組み: Core 1 から Core 0 への状態通知（楽曲終了など）には、ロックフリーの SPSC（Single-Producer Single-Consumer）リングバッファであるメールボックス（`vkvm_mailbox_post()`）を使用します。Core 0 はメインスライスループ内で `vkvm_mailbox_drain()` を呼び出してメッセージを取り出し、安全に `javanotify_*` を実行します。
+- **理由**: microMIDP は組み込み環境向けにシングルスレッド構成（`VKVM_NO_THREADS`）でビルドされており、`javacall/implementation/common/events.c` 内の `vkvm_mutex_lock(m)` は `((void)(m), 0)` と定義され何もしません。また、VM ヒープは Mark-Sweep-Compact 方式（`ObjectHeap.hpp`）で GC 時にオブジェクトのアドレスが移動するため、複数コアからの同時アクセスを前提としていません。
+- **代替機構**: Core 1 から Core 0 への状態通知（楽曲終了など）には、ロックフリーの SPSC（Single-Producer Single-Consumer）リングバッファであるメールボックス（`vkvm_mailbox_post()`）を使用します。Core 0 はメインスライスループ内で `vkvm_mailbox_drain()` を呼び出してメッセージを取り出し、安全に `javanotify_*` を実行します。
 
 ### 規則 2: Java バイト配列への生ポインタを保持しない
 
-MMAPI 経由で渡される音声データバッファは Java ヒープ上に配置されています。GC が実行されるとメモリ番地が移動するため、ネイティブ側ではポインタを保持しません。`vkvm_synth_load_midi()` はデータをネイティブ側の領域へコピーしてから処理します。
+MMAPI 経由で渡される音声データバッファは Java ヒープ上に配置されており、GC で番地が移動するためネイティブ側でポインタを保持しません。`vkvm_synth_load_midi()` はデータをネイティブ領域へコピーしてから処理します。
 
 ### 規則 3: 動的 `malloc` を使わない
 
-ヒープ断片化とメモリ不足によるパニックを防止するため、音声サブシステムは動的メモリ確保（`malloc`）を行いません。必要なワークエリアは呼び出し側から固定長アリーナ（静的バッファ）として渡します。
+ヒープ断片化とメモリ不足によるパニックを防ぐため、音声サブシステムは動的メモリ確保（`malloc`）を行いません。必要なワークエリアは呼び出し側から固定長アリーナ（静的バッファ）として渡します。
 
 ### 規則 4: RP2350 におけるフラッシュ実行の排他制御（Core 1 Lockout）
 
-Pico SDK の仕様（`hardware/flash.h:111`）では、フラッシュの消去・書き込み中に別のコアがフラッシュ上のコードを実行すると、致命的なエラー（fatal）になります。micromidp は RMS（Record Management System）の保存に littlefs 経由でフラッシュ書き込み（`flash_range_program` / `flash_range_erase`）を行います。
+Pico SDK の仕様（`hardware/flash.h:111`）では、フラッシュの消去・書き込み中に別のコアがフラッシュ上のコードを実行すると致命的なエラー（fatal）になります。microMIDP は RMS（Record Management System）の保存に littlefs 経由でフラッシュ書き込み（`flash_range_program` / `flash_range_erase`）を行います。
 
 ```mermaid
 sequenceDiagram
@@ -81,44 +76,42 @@ sequenceDiagram
     end
 ```
 
-- Lockout の仕組み:
+- **Lockout の仕組み**:
   1. Core 1 の起動エントリで `multicore_lockout_victim_init()` を呼び出し、Lockout 要求を受け付ける状態にします。
-  2. `vkvm_core1_start()` は、Core 1 が Lockout 要求を受け付けられる状態になるまで待ってから戻ります。これで、起動直後のフラッシュ書き込みと競合する期間を無くしています。
+  2. `vkvm_core1_start()` は、Core 1 が Lockout 要求を受け付けられる状態になるまで待ってから戻ることで、起動直後のフラッシュ書き込みとの競合期間をなくしています。
   3. `targets/rp2350/src/lfs_flash.c` による書き込み・消去はすべて `flash_safe_execute()` を経由します。SDK のハンドラ（`multicore_lockout_handler`、SRAM 配置）が Core 1 を割り込みで捕獲し、書き込み完了までスピン待機させます。
-- 影響: セクタ消去中、Core 1 は一時停止します。音声 DMA バッファは 2 ブロック（約 23 ms 分）のため、消去に数十 ms 要するフラッシュ素子では瞬間的なアンダーラン（音切れ）が生じる場合があります（後述の測定値参照）。
+- **影響**: セクタ消去中は Core 1 が一時停止します。音声 DMA バッファは 2 ブロック（約 23 ms 分）のため、消去に数十 ms 要するフラッシュ素子では瞬間的なアンダーラン（音切れ）が生じる場合があります（後述の実測値を参照）。
 
 ### 規則 5: 音声非搭載・アンプ未接続時の耐性
 
-アンプが配線されていない基板や、音声を無効にした構成でも、システムは停止しません。`vkvm_audio_open()` が `-1` を返した場合は音量ゼロのデバイスとして扱い、MMAPI の `Player` は例外を投げずに無音状態で正常に進行します。
+アンプが配線されていない基板や、音声を無効にした構成でもシステムは停止しません。`vkvm_audio_open()` が `-1` を返した場合は音量ゼロのデバイスとして扱い、MMAPI の `Player` は例外を投げずに無音状態で正常に進行します。
 
-### 規則 6: 音切れを数える
+### 規則 6: 音切れを数値で記録する
 
 音切れの有無を数値で判定するため、`vkvm_audio_stats()` でアンダーラン（DMA 枯渇）回数を、`vkvm_core1_stats()` でオーバーラン（Core 1 ジョブ遅延）回数を常にカウントします。
 
----
-
 ## 3. ソフトウェア音源仕様（`synth.c`）
 
-PSG（Programmable Sound Generator）方式の、固定小数点で動くソフトウェアシンセサイザです。
+PSG（Programmable Sound Generator）方式の、固定小数点で動作するソフトウェアシンセサイザです。
 
 ### 基本仕様
 
-- 音源方式: 矩形波（パルス幅制御）、三角波、LFSR（線形帰還シフトレジスタ）擬似ノイズ。
-- 演算精度: 固定小数点演算のみ（浮動小数点数は使わない）。Cortex-M33（ARM）と Xtensa LX7（ESP32-S3）の双方でビット完全一致する出力を生成します。
-- サンプリングレート: 既定 22,050 Hz、16-bit モノラル / ステレオ。
-- メモリ使用量:
-  - コードサイズ: 4,993 バイト（旧実装の arm-none-eabi, `-O2 -mthumb` 実測値。ToneControl 対応後の再計測値ではない）。
+- **音源方式**: 矩形波（パルス幅制御）、三角波、LFSR（線形帰還シフトレジスタ）擬似ノイズ。
+- **演算精度**: 固定小数点演算のみ（浮動小数点数は不使用）。Cortex-M33（ARM）と Xtensa LX7（ESP32-S3）の双方でビット完全一致する出力を生成します。
+- **サンプリングレート**: 既定 22,050 Hz、16-bit モノラル / ステレオ。
+- **メモリ使用量**:
+  - コードサイズ: 4,993 バイト（旧実装の `arm-none-eabi`、`-O2 -mthumb` 実測値。ToneControl 対応後の再計測値ではありません）。
   - BSS / DATA: 0 バイト。
-  - アリーナサイズ: 共通の静的予約は 15,360 バイト（従来の 11,264 バイトから 4,096 バイト増加）。ToneControl 対応後に `vkvm_synth_arena_size(8)` を実行した値は、64-bit ホストで 14,576 バイト、32-bit ターゲットビルドで 14,448 バイトである。いずれも 8,192 バイトのクリップ固定枠を含む。
-- 演奏時間: `vkvm_synth_duration_ms()` は `-1`（`Player.TIME_UNKNOWN`）を返します。SMF の総演奏時間を求めるには全トラックの走査が必要で、VM スライスの中で上限の無い遅延が生じるためです。
+  - アリーナサイズ: 共通の静的予約は 15,360 バイト（従来の 11,264 バイトから 4,096 バイト増加）。ToneControl 対応後に `vkvm_synth_arena_size(8)` を実行した値は、64-bit ホストで 14,576 バイト、32-bit ターゲットビルドで 14,448 バイトです（いずれも 8,192 バイトのクリップ固定枠を含む）。
+- **演奏時間**: `vkvm_synth_duration_ms()` は `-1`（`Player.TIME_UNKNOWN`）を返します。SMF の総演奏時間を求めるには全トラックの走査が必要で、VM スライス内で上限のない遅延が生じるためです。
 
 ### ドラム・打楽器（MIDI チャンネル 10）のエンベロープ設計
 
-MIDI のドラムトラックは note-on と note-off が隙間なく配置されることが多く、持続音として処理するとホワイトノイズが鳴り続ける問題が生じます（実測ゼロクロス率 0.45〜0.50）。このため、チャンネル 10 は note-off を無視してワンショット減衰を行います。
+MIDI のドラムトラックは note-on と note-off が隙間なく配置されることが多く、持続音として処理するとホワイトノイズが鳴り続ける問題が生じます（実測ゼロクロス率 0.45〜0.50）。そのため、チャンネル 10 は note-off を無視してワンショット減衰を行います。
 
 | 楽器分類 | MIDI ノート番号 | 合成波形 | 減衰時間（ワンショット） | 設計意図 |
 |---|---|---|---|---|
-| バスドラム（Kick） | 35〜41, 43, 45, 47 | 約 65 Hz 三角波 | 急峻減衰 | 小型スピーカーでの「サー」というヒスノイズ化を防止 |
+| バスドラム（Kick） | 35〜41, 43, 45, 47 | 約 65 Hz 三角波 | 急峻減衰 | 小型スピーカーでのヒスノイズ化を防止 |
 | ハイハット | 42, 44, 46 等 | LFSR ノイズ | 70 ms | 歯切れの良い金属打音 |
 | シンバル | 49, 51, 57 等 | LFSR ノイズ | 320 ms | 余韻を持たせたクラッシュ |
 | スネア・その他 | 38, 40 等 | LFSR ノイズ | 140 ms | 標準的なパーカッション |
@@ -127,41 +120,39 @@ MIDI のドラムトラックは note-on と note-off が隙間なく配置さ�
 
 ### SMF（Standard MIDI File）および ToneControl 対応表
 
-| 規格 | 対応機能 | 非対応・拒否理由 |
+| 規格 | 対応機能 | 非対応・制限事項 |
 |---|---|---|
-| SMF (JSR-135) | format 0, format 1、ランニングステータス、テンポ変更メタイベント、CC7（Volume）、プログラムチェンジ、全音消音（All Notes Off） | format 2 / SMPTE 分解能: 使用するアプリを確認しておらず、パーサ単純化のためエラーとして拒否。<br>ピッチベンド / アフタータッチ: 未対応。 |
-| ToneControl | VERSION (-2)、TEMPO、RESOLUTION、SET_VOLUME、音符（ノート＋長さ）、休符、REPEAT、BLOCK_START / BLOCK_END / PLAY_BLOCK | クリップ長 8,192 バイトまで。ブロックは呼び出し位置より前の最後の完全な定義に束縛し、クリップ容量から求めた固定長の呼び出しスタックで処理する。構文エラー、未定義ブロック、範囲外の値は読み込まない。 |
+| SMF（JSR-135） | format 0 / format 1、ランニングステータス、テンポ変更メタイベント、CC7（Volume）、プログラムチェンジ、全音消音（All Notes Off） | format 2 / SMPTE 分解能はパーサ単純化のためエラーとして拒否。ピッチベンド・アフタータッチは未対応。 |
+| ToneControl | `VERSION (-2)`、`TEMPO`、`RESOLUTION`、`SET_VOLUME`、音符（ノート＋長さ）、休符、`REPEAT`、`BLOCK_START` / `BLOCK_END` / `PLAY_BLOCK` | クリップ長は 8,192 バイトまで。ブロックは呼び出し位置より前の最後の完全な定義に束縛し、固定長の呼び出しスタックで処理。構文エラー・未定義ブロック・範囲外の値は拒否。 |
 
-ToneControl のテンポ修飾値 `t` は毎分 `4t` 拍、分解能 `r` は全音符を `r` 分割する。音符または休符の長さ `d` に対するフレーム数は `sample_rate × d × 60 / (r × t)` で求め、分数の余りを次のイベントへ持ち越す。ToneControl の再生は単音であり、休符または次の音符へ移るときに直前の ToneControl 音を停止する。`Manager.playTone()` の音は別管理のため、これらの切り替えでは停止しない。
+ToneControl のテンポ修飾値 `t` は毎分 `4t` 拍、分解能 `r` は全音符を `r` 分割します。音符または休符の長さ `d` に対するフレーム数は `sample_rate × d × 60 / (r × t)` で求め、分数の余りを次のイベントへ持ち越します。ToneControl の再生は単音であり、休符または次の音符へ移るときに直前の ToneControl 音を停止します（`Manager.playTone()` の音は別管理のため停止しません）。
 
-ネイティブ層は `device://tone` のプレイヤーと `audio/x-tone-seq` の入力を ToneControl 対応として広告する。前者は端末ロケータ、後者は入力列の先頭バージョンで判別し、Java 側が `ToneControl` を取得できる制御ビットを返す。
+ネイティブ層は `device://tone` のプレイヤーと `audio/x-tone-seq` の入力を ToneControl 対応として通知します。前者は端末ロケータ、後者は入力列の先頭バージョンで判別し、Java 側が `ToneControl` を取得できる制御ビットを返します。
 
-ホスト回帰テストは `make -C tools/synth test` で実行し、ToneControl の構文、PCM の長さ、ブロック束縛、反復、無音制御列、再生状態を検査する。`make -C tools/synth sanitize` は AddressSanitizer と UndefinedBehaviorSanitizer による同じ検査である。これらはコンパイラ上の API・PCM 検査であり、実機の音響出力やスピーカー接続を保証しない。
-
----
+ホスト回帰テストは `make -C tools/synth test` で実行し、ToneControl の構文、PCM の長さ、ブロック束縛、反復、無音制御列、再生状態を検査します。`make -C tools/synth sanitize` は AddressSanitizer と UndefinedBehaviorSanitizer による同じ検査です。これらはホスト上の API・PCM 検査であり、実機の音響出力やスピーカー接続を保証するものではありません。
 
 ## 4. 機種別出力 HAL 実装
 
 ### RP2350（Raspberry Pi Pico 2 等）
 
-RP2350 には I2S ペリフェラルが無いため、PIO でクロックとデータを生成します。
+RP2350 には I2S ペリフェラルがないため、PIO でクロックとデータを生成します。
 
-- PIO 実装（`targets/rp2350/src/i2s.pio`）: 8 命令のステートマシン。side-set ピンとして BCLK と LRCLK をペア出力。
+- **PIO 実装（`targets/rp2350/src/i2s.pio`）**: 8 命令のステートマシンで、side-set ピンとして BCLK と LRCLK をペア出力します。
   > [!IMPORTANT]
-  > PIO の side-set の制約により、BCLK と LRCLK は隣接する GPIO に、この順で割り当てる必要があります。`rp2350b-mini-a` は 2.54mm ピッチで配線できる空きピンが偶数 GPIO だけで、隣り合う 2 本を取り出せないため、そのままでは I2S DAC を接続できません（ヘッダの偶数位置のパッドへ 1 本はんだ付けすれば接続できます。詳細は `targets/rp2350/boards/rp2350b-mini-a.h`）。
-- DMA 転送: 2 本の DMA チャンネルを相互にチェインし、CPU を介さずに転送を続ける。
-- バッファ: 256 フレーム × 2 ブロック（約 23 ms 分）。スロットは 32-bit（既定、BCLK = 64 × fs = 1.41 MHz）。
-- Core 1 ジョブ: プリエンプションの無い協調スケジューリングで、空き DMA ブロックへの波形の補充、キー入力のサンプリングとデバウンス、LED の明滅を担当する。
+  > PIO の side-set の制約により、BCLK と LRCLK は隣接する GPIO にこの順で割り当てる必要があります。`rp2350b-mini-a` は 2.54 mm ピッチで配線できる空きピンが偶数 GPIO のみのため、標準ヘッダのままでは I2S DAC を接続できません（偶数位置のパッドへ 1 本はんだ付けすれば接続可能です。詳細は `targets/rp2350/boards/rp2350b-mini-a.h`）。
+- **DMA 転送**: 2 本の DMA チャンネルを相互にチェインし、CPU を介さず転送を継続します。
+- **バッファ**: 256 フレーム × 2 ブロック（約 23 ms 分）。スロットは既定 32-bit（BCLK = 64 × fs = 1.41 MHz）。
+- **Core 1 ジョブ**: プリエンプションなしの協調スケジューリングで、空き DMA ブロックへの波形補充、キー入力のサンプリングとデバウンス、LED の明滅を担当します。
 
 ### ESP32-S3
 
-- 出力方式: ESP-IDF の `driver/i2s_std.h` を使用。
-- Core 1 タスク: 専用の FreeRTOS タスクを Core 1 に固定する。`i2s_channel_write()` のブロッキングで出力の時間間隔を合わせる。
-- DMA メモリの共有: 240x320 解像度描画時、内部 DMA SRAM をパネルステージングバッファと分け合います。
+- **出力方式**: ESP-IDF の `driver/i2s_std.h` を使用します。
+- **Core 1 タスク**: 専用の FreeRTOS タスクを Core 1 に固定し、`i2s_channel_write()` のブロッキングで出力の間隔を合わせます。
+- **DMA メモリの共有**: 240×320 描画時は、内部 DMA SRAM をパネルステージングバッファと分け合います。
 
 ### libretro（デスクトップ / ポータブル環境）
 
-Core 1 の無い環境では、`vkvm_core1_start()` が `-1` を返し、単一スレッドで動きます。フロントエンドの描画ループ（`retro_run()`）の周期で `vkvm_audio_pump()` を呼び、PCM データを同期的に取り出します。
+Core 1 のない環境では `vkvm_core1_start()` が `-1` を返し、単一スレッドで動作します。フロントエンドの描画ループ（`retro_run()`）の周期で `vkvm_audio_pump()` を呼び、PCM データを同期的に取り出します。
 
 実際の出力先（ALSA、PulseAudio、ファイルへの録音など）はフロントエンドが選びます。
 RetroArch では `audio_driver` と `audio_device` の設定で選びます。
@@ -279,78 +270,60 @@ VKVM_BOARD=esp32s3-nano VKVM_SYNTH=mss MSS_DIR=/path/to/micro-smaf-synth scripts
 
 エンジンは `main/` のコンポーネントとしてビルドされ、コア 1 の音声タスクが描画します。アリーナは 64 KiB の内部 RAM です。表とドラムのサンプルはフラッシュからキャッシュ経由で読みます。micro-smaf-synth のプレイヤーでの実測（48 kHz ステレオ、16 ボイス、コア 1 のみ）は、平均 15〜36 %、最悪のチャンクで 27〜48 % でした。
 
-
----
-
 ## 5. phoneME / MMAPI 統合仕様と注意点
 
 `javacall/implementation/jsr135_mmapi/multimedia.c` で実装される JSR-135 ネイティブ層特有の挙動と注意点です。
 
-1. バッファアドレスの受け渡し（`javacall_media_get_buffer_address`）:
-   MIDP からバッファが渡されるのではなく、ネイティブ側が用意した内部バッファのアドレスを out 引数に書き込んで返します。MIDP は返されたアドレスに対して `KNI_GetRawArrayRegion` で直接データをコピーします。
-2. 所有権の維持（`clear_buffer`）:
-   MIDP は音声データのバッファリングが完了した直後に `clear_buffer` を呼び出します。これはバッファの返却通知で、再生のキャンセルではないので、ここでは音源の所有権を破棄しません。破棄は `close` または `destroy` で行います。
-3. ファイナライザと世代番号（`javacall_media_destroy`）:
-   `javacall_media_destroy` は Java のファイナライザからのみ呼び出されます（`KNIDirectPlayer.c:551`）。一方、Java 側の `Player.close()` は `javacall_media_close` までしか到達しません。リソースの枯渇を防ぐため `close` でデバイスを解放し、遅延して実行されたファイナライザが再利用された別プレイヤーを誤破棄しないよう、ハンドルには「配列インデックス＋世代番号」をエンコードして検証します。
-4. ループ再生（`setLoopCount(-1)`）:
-   MIDP の実装（`HighLevelPlayer.java:1790-1831`）は、楽曲終了時に `END_OF_MEDIA` イベントを受信すると、リスナー通知を行った後に Java 側から自律的に `doLoop()` を呼び出します。ネイティブ側でもループ再生を行うとループが二重になるため、ネイティブ層は 1 回の演奏が終わるたびに停止して `END_OF_MEDIA` を通知します。
-5. ポーリングの位置（`vkvm_media_poll`）:
-   Core 0 のメイン VM スライスループ内で毎スライス呼び出します。初期化・インストール画面のループ内にだけ置くと、アプリの実行中にイベントが配送されません。
-
----
+1. **バッファアドレスの受け渡し（`javacall_media_get_buffer_address`）**: MIDP からバッファが渡されるのではなく、ネイティブ側が用意した内部バッファのアドレスを out 引数に書き込んで返します。MIDP は返されたアドレスに対して `KNI_GetRawArrayRegion` でデータをコピーします。
+2. **所有権の維持（`clear_buffer`）**: MIDP は音声データのバッファリング完了直後に `clear_buffer` を呼び出します。これはバッファ返却通知であり再生キャンセルではないため、音源の所有権は破棄しません（破棄は `close` または `destroy` で行います）。
+3. **ファイナライザと世代番号（`javacall_media_destroy`）**: `javacall_media_destroy` は Java のファイナライザからのみ呼び出されます（`KNIDirectPlayer.c:551`）。一方 `Player.close()` は `javacall_media_close` までしか到達しません。リソース枯渇を防ぐため `close` でデバイスを解放し、遅延したファイナライザが再利用後の別プレイヤーを誤破棄しないよう、ハンドルに「配列インデックス＋世代番号」をエンコードして検証します。
+4. **ループ再生（`setLoopCount(-1)`）**: MIDP の実装（`HighLevelPlayer.java:1790-1831`）は、楽曲終了時に `END_OF_MEDIA` を受信してリスナー通知したあと Java 側から自律的に `doLoop()` を呼び出します。ネイティブ側でもループすると二重ループになるため、ネイティブ層は 1 回の演奏終了ごとに停止して `END_OF_MEDIA` を通知します。
+5. **ポーリングの位置（`vkvm_media_poll`）**: Core 0 のメイン VM スライスループ内で毎スライス呼び出します。初期化・インストール画面のループ内にだけ置くと、アプリ実行中にイベントが配送されません。
 
 ## 6. メモリ・フラッシュ資源と実測データ
 
 ### JSR-135 導入に伴うオーバーヘッド
 
-phoneME 同梱の標準 media サブシステム（`midp/src/media/reference/`）は、引数を検査するだけで音を出さないスタブです。音を出すには JSR-135 を組み込む必要があり、コードサイズと RAM 使用量が増えます。
+phoneME 同梱の標準 media サブシステム（`midp/src/media/reference/`）は引数を検査するだけで音を出さないスタブです。音を出すには JSR-135 の組み込みが必要で、コードサイズと RAM 使用量が増加します。
 
-| プラットフォーム | 項目 | JSR-135 無し | JSR-135 有り | 増分（オーバーヘッド） |
+| プラットフォーム | 項目 | JSR-135 なし | JSR-135 あり | 増分 |
 |---|---|---|---|---|
 | ESP32-S3 | プログラム全体 | 1,630 KB | 1,795 KB | +165 KB |
-| RP2350 (Pico 2) | テキスト領域（ROM） | 1,365,824 B | 1,524,992 B | +155 KB (+159,168 B) |
-| RP2350 (Pico 2) | BSS 領域（RAM） | 88,844 B | 114,524 B | +25 KB (+25,680 B) |
+| RP2350（Pico 2） | テキスト領域（ROM） | 1,365,824 B | 1,524,992 B | +155 KB（+159,168 B） |
+| RP2350（Pico 2） | BSS 領域（RAM） | 88,844 B | 114,524 B | +25 KB（+25,680 B） |
 
-※ 旧測定に基づく静的 RAM の追加要求量（約 44 KB）: JSR-135 BSS（25 KB）＋ シンセアリーナ（11 KB）＋ DMA バッファ（4 KB）＋ Core 1 スタック（4 KB）。ToneControl 対応後の予約アリーナは 15,360 バイトであり、この旧集計を更新したものではない。
+> 旧測定に基づく静的 RAM の追加要求量（約 44 KB）: JSR-135 BSS（25 KB）＋ シンセアリーナ（11 KB）＋ DMA バッファ（4 KB）＋ Core 1 スタック（4 KB）。ToneControl 対応後の予約アリーナは 15,360 バイトであり、この旧集計は再計算していません。
 
 ### フラッシュ配置境界（`VKVM_FS_OFFSET_KB`）の制約
 
-RP2350 では、単一の SPI フラッシュ上にプログラム領域と littlefs ファイルシステム領域を共存させています。境界アドレス（`VKVM_FS_OFFSET_KB`）より下にプログラム全体が収まる必要があります。
+RP2350 では単一の SPI フラッシュ上にプログラム領域と littlefs 領域を共存させており、境界アドレス（`VKVM_FS_OFFSET_KB`）より下にプログラム全体が収まる必要があります。
 
-- 4 MB 以上の基板（`pico2`, `pico-plus2`, `rp2350b-mini-a`）:
-  境界を 1,536 KB にしており、JSR-135 を組み込んだバイナリ（約 1,489 KB）が 47 KB の余裕を持って収まります。
-- 2 MB フラッシュの基板（`rp2350-usb-a`）:
-  境界を 1,536 KB にするとファイルシステム領域が 508 KB しか残らず、MIDP 標準スキン（636 KB）が入りません。このため、2 MB 機では音声機能をサポートできません（[FEATURES.md](FEATURES.md)）。
+- **4 MB 以上の基板（`pico2`, `pico-plus2`, `rp2350b-mini-a`）**: 境界を 1,536 KB に設定しており、JSR-135 込みのバイナリ（約 1,489 KB）が 47 KB の余裕を持って収まります。
+- **2 MB フラッシュの基板（`rp2350-usb-a`）**: 境界を 1,536 KB に上げるとファイルシステム領域が 508 KB しか残らず、MIDP 標準スキン（636 KB）が収まらないため音声は非対応です（[FEATURES.md](FEATURES.md)）。
 
 ### Pico 2 における実測動作データ
 
-Pico 2 実機（176x220、SPI クロック 62.5 MHz、MAX98357A 接続）で PlanetJump を連続してプレイしたときの測定値です。
+Pico 2 実機（176×220、SPI クロック 62.5 MHz、MAX98357A 接続）で PlanetJump を連続プレイしたときの実測値です。
 
 | 測定項目 | 実測値 | 備考 |
 |---|---|---|
 | 描画フレームレート | 24.2 fps | 4,007 フレーム / 165.9 秒 |
-| パネル描画占有率 | 44% | 静的 RAM が足りないため、半画面バッファで同期転送 |
+| パネル描画占有率 | 44% | 静的 RAM の制約により半画面バッファで同期転送 |
 | 音声アンダーラン数 | 3 回 / 3,579,648 フレーム | 約 162 秒間。RMS 書き込み（Core 1 Lockout）発生時 |
-| Core 1 オーバーラン数 | 9 回 / 170,325,627 パス | dropped = 0 |
+| Core 1 オーバーラン数 | 9 回 / 170,325,627 パス | `dropped = 0` |
 | スタック消費量 | Core 0: 7,500 / 32,768 B<br>Core 1: 840 / 4,096 B | `PICO_USE_STACK_GUARDS`（MSPLIM）有効 |
-
----
 
 ## 7. ハードウェア接続（MAX98357A I2S DAC）
 
-標準構成では、I2S 入力の D 級モノラルアンプモジュール MAX98357A を使います。
-
-### 配線仕様
+標準構成では、I2S 入力の D 級モノラルアンプモジュール MAX98357A を使用します。
 
 | MAX98357A ピン | 接続先・処理 | 備考 |
 |---|---|---|
-| LRC (WS) | マイコンの LRCLK ピン | ワードクロック（RP2350 では BCLK + 1 の GPIO） |
+| LRC（WS） | マイコンの LRCLK ピン | ワードクロック（RP2350 では `BCLK + 1` の GPIO） |
 | BCLK | マイコンの BCLK ピン | ビットクロック |
 | DIN | マイコンの DIN / DOUT ピン | シリアルオーディオデータ |
-| GAIN | GND に接続（12 dB） | 未接続（9 dB）では小型スピーカーの音量が不足する |
+| GAIN | GND に接続（12 dB） | 未接続（9 dB）では小型スピーカーの音量が不足 |
 | SD_MODE | プルアップ（左チャンネル） | 多くのモジュールは基板上でプルアップ済み |
 | VIN / GND | 3.3V または 5V / GND | 電源 |
 
-音が出ない場合は、ソフトウェアより先に、ブレッドボードやジャンパ線のピンずれを確認します。
-未接続の CMOS 入力ピンも高インピーダンスのためテスタでは中間電位を示すので、電圧ではなく、電源を切った状態での導通で配線を確かめます。
-手順は [ESP32-S3-Nano の「音が出ないときは、配線を導通で確かめる」](SETUP-ESP32S3-NANO.md#音が出ないときは配線を導通で確かめる) にあります。
+音が出ない場合は、ソフトウェアより先にブレッドボードやジャンパ線のピンずれを確認してください。未接続の CMOS 入力ピンも高インピーダンスのためテスタでは中間電位を示すので、電源を切った状態で導通確認を行います。手順は [ESP32-S3-Nano の「音が出ないときは、配線を導通で確かめる」](SETUP-ESP32S3-NANO.md#音が出ないときは配線を導通で確かめる) を参照してください。
