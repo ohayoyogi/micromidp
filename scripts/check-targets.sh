@@ -41,6 +41,7 @@ VKVM_PSRAM_DIV      RP2350 only: the QMI clock divider
 VKVM_FLASH_KB       RP2350 only: the .uf2 has to know
 VKVM_FS_KB          RP2350 only: littlefs geometry
 VKVM_HEAP_IN_PSRAM  RP2350 only: on the ESP32-S3 the allocator decides
+VKVM_MSS_RAM        RP2350 only: places micro-smaf-synth tables/loops in SRAM to avoid XIP cache misses
 VKVM_PIN_WALK       see vkvm_pinwalk
 '
 KNOWN_ESP32S3='

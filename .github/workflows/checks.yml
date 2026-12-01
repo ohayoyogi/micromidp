@@ -30,12 +30,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: 文書が指すファイルは実在するか
-        run: bash scripts/check-docs.sh
-      - name: ターゲット間の非対称
-        # Reports rather than fails: some asymmetry is correct and permanent. It is in the
-        # log so that a pull request that widens the gap shows it.
-        run: bash scripts/check-targets.sh
+      - name: リポジトリ整合性チェック（scripts/check.sh）
+        run: bash scripts/check.sh
 
   tonecontrol:
     runs-on: ubuntu-latest
@@ -46,3 +42,18 @@ jobs:
           fetch-depth: 1
       - name: ToneControl ホスト回帰テスト
         run: make -C tools/synth test
+      - name: libretro 入力単体テスト
+        run: make -C targets/libretro input-test
+
+  linuxdev-unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: 32-bit テスト用ヘッダ・ライブラリ導入
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-multilib
+      - name: linuxdev 単体テスト（host / i386）
+        run: make -C targets/linuxdev test
