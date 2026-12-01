@@ -149,6 +149,16 @@ elseif(NOT VKVM_BOOT_MODE STREQUAL "midlet")
 endif()
 message(STATUS "micromidp: boot mode ${VKVM_BOOT_MODE}")
 
+if(VKVM_JAPANESE_FONT_PROFILE)
+    if(NOT VKVM_JAPANESE_FONT_PROFILE STREQUAL "compact" AND
+       NOT VKVM_JAPANESE_FONT_PROFILE STREQUAL "standard" AND
+       NOT VKVM_JAPANESE_FONT_PROFILE STREQUAL "roomy")
+        message(FATAL_ERROR "VKVM_JAPANESE_FONT_PROFILE must be compact, standard, roomy, or empty")
+    endif()
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE
+        VKVM_JAPANESE_FONT_PROFILE="${VKVM_JAPANESE_FONT_PROFILE}")
+endif()
+
 # Reinstall even when the storage says it has been installed already. For a filesystem
 # that has ended up holding a suite store without the suites -- see list_storage().
 #

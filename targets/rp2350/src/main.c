@@ -46,6 +46,7 @@
 #include "vkvm_core1.h"
 #include "vkvm_media.h"
 #include "vkvm_watchdog.h"
+#include "vkvm_font.h"
 /* The board file, for VKVM_HEAP_KB and VKVM_POOL_KB. The drivers each pull this in for
  * their own pins; main.c needs it now that the VM's two sizes live there too. */
 #include "vkvm_pins.h"
@@ -70,6 +71,18 @@ extern void JVM_Initialize(void);
 /* Stringify, so the board file's numbers can reach argv and a property value. */
 #define VKVM_STR_(x) #x
 #define VKVM_STR(x)  VKVM_STR_(x)
+
+/* MCU builds have no environment. Install the one pack selected at compile time before
+ * MIDP initializes Font/FontMetrics, so the first Java query observes the native metrics. */
+static void load_compiled_font(void) {
+#ifdef VKVM_JAPANESE_FONT_PROFILE
+    if (vkvm_font_load_japanese(VKVM_JAPANESE_FONT_PROFILE)) {
+        printf("[vkvm] font: Japanese bitmap %s\n", VKVM_STR(VKVM_JAPANESE_FONT_PROFILE));
+    } else {
+        printf("[vkvm] font: compiled Japanese pack unavailable\n");
+    }
+#endif
+}
 
 /*
  * 176x220: a real Series 40 screen size, and the one StarRaid was clipped against at
@@ -614,6 +627,7 @@ int main(void) {
     /* The panel, in place of the built-in framebuffer sink. Must be installed before the
      * VM starts: MIDP asks for the screen once, on the way up. */
     vkvm_set_present(vkvm_lcd_present, NULL);
+    load_compiled_font();
 
     {
         char  suites[192];

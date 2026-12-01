@@ -13,6 +13,7 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+. "$HERE/scripts/lib/japanese-font.sh"
 
 export PATH="$HOME/.local/bin:$PATH"
 export PICO_SDK_PATH="${PICO_SDK_PATH:?clone raspberrypi/pico-sdk and point PICO_SDK_PATH at it}"
@@ -49,6 +50,55 @@ if [ -f "$JC_LIB" ]; then
         find "$HERE/javacall" -newer "$JC_LIB" \( -name '*.c' -o -name '*.h' \) -printf '        %p\n' 2>/dev/null | head -10 >&2
         exit 1
     fi
+fi
+
+FONT_METADATA="$JAVACALL_OUT/japanese-font-build.env"
+if [ -f "$FONT_METADATA" ]; then
+    archive_profile=$(sed -n 's/^profile=//p' "$FONT_METADATA")
+    archive_set=$(sed -n 's/^set=//p' "$FONT_METADATA")
+    archive_text=$(sed -n 's/^text=//p' "$FONT_METADATA")
+    archive_signature=$(sed -n 's/^signature=//p' "$FONT_METADATA")
+    requested_profile="${VKVM_JAPANESE_FONT_PROFILE:-}"
+    explicit_font_request=0
+    [ "${VKVM_JAPANESE_FONT_PROFILE+x}" = x ] && explicit_font_request=1
+    [ "${VKVM_JAPANESE_FONT_SET+x}" = x ] && explicit_font_request=1
+    [ "${VKVM_JAPANESE_FONT_TEXT_FILE+x}" = x ] && explicit_font_request=1
+    if [ "${VKVM_JAPANESE_FONT_PROFILE+x}" = x ] && [ "$requested_profile" = legacy ]; then
+        requested_profile=
+    fi
+    if [ "${VKVM_JAPANESE_FONT_PROFILE+x}" = x ] && [ "$requested_profile" != "$archive_profile" ]; then
+        echo "Japanese font profile mismatch: archive=$archive_profile requested=$requested_profile" >&2
+        exit 1
+    elif [ -z "$requested_profile" ]; then
+        VKVM_JAPANESE_FONT_PROFILE="$archive_profile"
+    fi
+    if [ "${VKVM_JAPANESE_FONT_SET+x}" = x ] && [ "${VKVM_JAPANESE_FONT_SET:-}" != "$archive_set" ]; then
+        echo "Japanese font coverage mismatch: archive=$archive_set requested=${VKVM_JAPANESE_FONT_SET:-}" >&2
+        exit 1
+    fi
+    if [ "${VKVM_JAPANESE_FONT_TEXT_FILE+x}" = x ] && [ "${VKVM_JAPANESE_FONT_TEXT_FILE:-}" != "$archive_text" ]; then
+        echo "Japanese font text coverage mismatch; rebuild the stack with the requested text file" >&2
+        exit 1
+    fi
+    VKVM_JAPANESE_FONT_SET="$archive_set"
+    VKVM_JAPANESE_FONT_TEXT_FILE="$archive_text"
+    VKVM_FONT_SIGNATURE="$archive_signature"
+    # A matching pathname is insufficient: the text file or source data may have
+    # changed after the stack archive was built. Recreate the selected pack and
+    # compare its content signature whenever the firmware caller supplied a font
+    # selector, so a stale archive cannot be labelled as the requested build.
+    if [ "$explicit_font_request" -eq 1 ] && [ -n "$archive_profile" ]; then
+        vkvm_prepare_japanese_font "$HERE" "rp2350"
+        if [ "$VKVM_FONT_SIGNATURE" != "$archive_signature" ]; then
+            echo "Japanese font content signature mismatch; rebuild the stack for the current sources" >&2
+            echo "  archive: $archive_signature" >&2
+            echo "  current: $VKVM_FONT_SIGNATURE" >&2
+            exit 1
+        fi
+        VKVM_FONT_SIGNATURE="$archive_signature"
+    fi
+else
+    VKVM_FONT_SIGNATURE=legacy
 fi
 
 BUILD="$HERE/build/rp2350-${VKVM_BOARD:-pico2}"
@@ -94,6 +144,9 @@ fi
 if [ -n "${VKVM_HEAP_IN_PSRAM:-}" ]; then
     CMAKE_ARGS+=(-DVKVM_HEAP_IN_PSRAM=ON)
 fi
+# Always write this cache value: switching from a Japanese build back to legacy must clear
+# the previous profile instead of silently reusing it from CMakeCache.txt.
+CMAKE_ARGS+=(-DVKVM_JAPANESE_FONT_PROFILE="${VKVM_JAPANESE_FONT_PROFILE:-}")
 #
 # EVERY BUILD OPTION GOES THROUGH THIS LIST, AND FORGETTING ONE IS SILENT.
 #
@@ -116,6 +169,12 @@ for v in VKVM_HEAP_KB VKVM_POOL_KB VKVM_PSRAM_DIV VKVM_BL_LEVEL \
 done
 cmake "${CMAKE_ARGS[@]}" "$HERE/targets/rp2350" > /dev/null
 cmake --build . -j"$(nproc)" > /dev/null
+{
+    printf 'profile=%s\n' "${VKVM_JAPANESE_FONT_PROFILE:-}"
+    printf 'set=%s\n' "${VKVM_JAPANESE_FONT_SET:-legacy}"
+    printf 'text=%s\n' "${VKVM_JAPANESE_FONT_TEXT_FILE:-}"
+    printf 'signature=%s\n' "${VKVM_FONT_SIGNATURE:-legacy}"
+} > "$BUILD/japanese-font-build.env"
 
 #
 # THE PROGRAM ON ITS OWN, AND THE NAME SAYS SO.

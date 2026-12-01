@@ -3,6 +3,7 @@ hang
 heap
 rms
 size
+fonttest
 starraid
 text
 audiotest

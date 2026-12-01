@@ -32,6 +32,17 @@ ROOT="${MICROMIDP_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 #
 BOARD="${VKVM_BOARD:-${1:-esp32s3-zero}}"
 
+JAPANESE_DEFS=""
+. "$ROOT/scripts/lib/japanese-font.sh"
+vkvm_prepare_japanese_font "$ROOT" "esp32s3-$BOARD"
+FONT_SET="${VKVM_FONT_SET:-legacy}"
+FONT_TEXT_FILE="${VKVM_JAPANESE_FONT_TEXT_FILE:-}"
+if [ -n "$VKVM_FONT_PROFILE" ]; then
+    FONT_ID=2; [ "$VKVM_FONT_PROFILE" = compact ] && FONT_ID=1; [ "$VKVM_FONT_PROFILE" = roomy ] && FONT_ID=3
+    FONT_REL_DIR="${VKVM_FONT_GENERATED_DIR#$ROOT/}"
+    JAPANESE_DEFS="-DVKVM_JAPANESE_FONT_PROFILE=\\\"${VKVM_FONT_PROFILE}\\\" -I/work/$FONT_REL_DIR -DVKVM_JAPANESE_FONT_HEADER=\\\"${VKVM_FONT_HEADER}\\\" -DVKVM_JAPANESE_FONT_PROFILE_ID=${FONT_ID}"
+fi
+
 #
 # The board may be given either way, because being given it and ignoring it is worse than
 # not accepting it at all. This script was called as
@@ -134,6 +145,8 @@ if [ "$BUILD_REV" != unknown ] && [ -n "$(git -C "$ROOT" status --porcelain 2>/d
     BUILD_REV="$BUILD_REV-dirty"
 fi
 FORCE="$FORCE -DVKVM_BUILD_REV=$BUILD_REV"
+# Always write this cache value: switching back to legacy must clear a prior profile.
+FORCE="$FORCE -DVKVM_JAPANESE_FONT_PROFILE=${VKVM_FONT_PROFILE:-}"
 
 #
 # WHEN THE ESP-IDF TARGET HAS TO BE SET AGAIN, AND WHEN IT MUST NOT BE.
@@ -202,10 +215,11 @@ vkvm_docker_deterministic_init "$IMAGE"
 # a broken source tree rather than a stale one. Fourth instance of the pattern in
 # scripts/lib/build-guard.sh.
 #
-vkvm_flag_guard "$PM/build-javacall-esp32s3" "esp32s3 xtensa-esp32s3-elf- -mlongcalls jsr135=on"
-vkvm_flag_guard "$PM/build-pcsl-esp32s3" "esp32s3 xtensa-esp32s3-elf- -mlongcalls jsr135=on"
-vkvm_flag_guard "$CLDC_BUILD" "esp32s3 xtensa-esp32s3-elf- -mlongcalls jsr135=on"
-vkvm_flag_guard "$MIDP_BUILD" "esp32s3 xtensa-esp32s3-elf- -mlongcalls jsr135=on"
+ESP_CXXFLAGS="${VKVM_EXTRA_CXXFLAGS:--Wno-error=narrowing}"
+vkvm_flag_guard "$PM/build-javacall-esp32s3" "esp32s3 xtensa-esp32s3-elf- -mlongcalls jsr135=on font=$VKVM_FONT_SIGNATURE cxx=$ESP_CXXFLAGS"
+vkvm_flag_guard "$PM/build-pcsl-esp32s3" "esp32s3 xtensa-esp32s3-elf- -mlongcalls jsr135=on font=$VKVM_FONT_SIGNATURE cxx=$ESP_CXXFLAGS"
+vkvm_flag_guard "$CLDC_BUILD" "esp32s3 xtensa-esp32s3-elf- -mlongcalls jsr135=on font=$VKVM_FONT_SIGNATURE cxx=$ESP_CXXFLAGS"
+vkvm_flag_guard "$MIDP_BUILD" "esp32s3 xtensa-esp32s3-elf- -mlongcalls jsr135=on font=$VKVM_FONT_SIGNATURE cxx=$ESP_CXXFLAGS"
 
 #
 # The CLDC generators are 32-bit host programs, and parts of the target build run them
@@ -277,7 +291,7 @@ esp() {
 
 echo "=== 1/4 javacall (esp32s3) ==="
 esp /work/javacall/configuration/esp32s3 \
-    "make GNU_TOOLS_BINDIR=xtensa-esp32s3-elf- SUBSYSTEM_EVENTS_MODULES=slave_mode"
+    "make GNU_TOOLS_BINDIR=xtensa-esp32s3-elf- SUBSYSTEM_EVENTS_MODULES=slave_mode VKVM_EXTRA_DEFS='$JAPANESE_DEFS'"
 
 echo
 echo "=== 2/4 pcsl (esp32s3) ==="
@@ -372,7 +386,8 @@ esp /work/midp/build/javacall \
           USE_JSR_135=true JSR_135_DIR=/work/jsr135 \
           ABSTRACTIONS_DIR=/work/abstractions \
           SUBSYSTEM_EVENTS_MODULES=slave_mode USE_DYNAMIC_PERMISSIONS=false \
-          GNU_TOOLS_BINDIR=xtensa-esp32s3-elf- || true"
+          GNU_TOOLS_BINDIR=xtensa-esp32s3-elf- \
+          EXTRA_CPPFLAGS='$JAPANESE_DEFS $ESP_CXXFLAGS' || true"
 
 if [ ! -f "$MIDP_BUILD/bin/xtensa/libjvm.a" ]; then
     echo "MIDP did not produce libjvm.a for xtensa" >&2
@@ -474,6 +489,12 @@ docker run --rm "${VKVM_DOCKER_ASLR_FLAGS[@]}" -v "$ROOT:/work" -u "$(id -u):$(i
              $SET_TARGET \
              idf.py -DSDKCONFIG_DEFAULTS='sdkconfig.defaults;boards/$BOARD.sdkconfig' \
                     -DVKVM_BOARD=$BOARD -DVKVM_BOOT_MODE=$BOOT -DVKVM_SCREEN=$SCREEN $FORCE build"
+
+{
+    printf 'profile=%s\n' "$VKVM_FONT_PROFILE"
+    printf 'set=%s\n' "${VKVM_FONT_SET:-legacy}"
+    printf 'signature=%s\n' "$VKVM_FONT_SIGNATURE"
+} > "$IDF_DIR/build/japanese-font-build.env"
 
 # Only once the build has actually succeeded: a stamp written after a failed set-target
 # would let the next run skip it and inherit the mess.

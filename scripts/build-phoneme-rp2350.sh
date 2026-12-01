@@ -39,6 +39,12 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# Reject an unknown profile before checking host toolchains so configuration errors are
+# deterministic even on a machine that cannot perform this target build.
+case "${VKVM_JAPANESE_FONT_PROFILE:-}" in
+    ''|legacy|compact|standard|roomy) ;;
+    *) echo "VKVM_JAPANESE_FONT_PROFILE must be compact, standard, roomy, or empty" >&2; exit 2 ;;
+esac
 PM="${1:-$HERE}"
 JDK8="${JDK8:?set JDK8 to a JDK 8 install; the MIDP sources need -source 1.3 -target 1.1, which only javac 8 still accepts}"
 VKVM_JSR135_EARLY="${VKVM_JSR135:-0}"
@@ -96,6 +102,15 @@ vkvm_reexec_deterministic "$0" "$@"
 VKVM_JSR135="${VKVM_JSR135:-0}"
 
 VKVM_TARGET_CFLAGS="-mcpu=cortex-m33 -mthumb -march=armv8-m.main+fp+dsp -mfloat-abi=softfp"
+VKVM_FONT_CPPFLAGS=""
+. "$HERE/scripts/lib/japanese-font.sh"
+vkvm_prepare_japanese_font "$HERE" "rp2350"
+VKVM_JAPANESE_FONT_SET="${VKVM_FONT_SET:-legacy}"
+VKVM_JAPANESE_FONT_TEXT_FILE="${VKVM_JAPANESE_FONT_TEXT_FILE:-}"
+if [ -n "$VKVM_FONT_PROFILE" ]; then
+    VKVM_FONT_CPPFLAGS="-I$VKVM_FONT_GENERATED_DIR -DVKVM_JAPANESE_FONT_HEADER=\\\"$VKVM_FONT_HEADER\\\" -DVKVM_JAPANESE_FONT_PROFILE=\\\"$VKVM_FONT_PROFILE\\\""
+    VKVM_TARGET_CFLAGS="$VKVM_TARGET_CFLAGS $VKVM_FONT_CPPFLAGS"
+fi
 #
 # JSR-135 IS IN THE SIGNATURE, and it is the fourth entry in the list of things that have to
 # be, for exactly the reason scripts/lib/build-guard.sh exists: MIDP generates its Java file
@@ -103,7 +118,7 @@ VKVM_TARGET_CFLAGS="-mcpu=cortex-m33 -mthumb -march=armv8-m.main+fp+dsp -mfloat-
 # Configuration.jpp against the old list, and the error is "ImageAccess: cannot find symbol"
 # inside a generated file -- which reads as broken source rather than as a stale directory.
 #
-VKVM_BUILD_SIG="rp2350 arm-none-eabi- $VKVM_TARGET_CFLAGS jsr135=$VKVM_JSR135"
+VKVM_BUILD_SIG="rp2350 arm-none-eabi- $VKVM_TARGET_CFLAGS font-provider=v2 jsr135=$VKVM_JSR135 font=$VKVM_FONT_SIGNATURE"
 vkvm_flag_guard "$JAVACALL_OUTPUT_DIR" "$VKVM_BUILD_SIG"
 vkvm_flag_guard "$PCSL_OUTPUT_DIR"     "$VKVM_BUILD_SIG"
 vkvm_flag_guard "$CLDC_BUILD"          "$VKVM_BUILD_SIG"
@@ -128,7 +143,7 @@ run() { ( cd "$1" && eval "$2" ); }
 echo "=== 1/4 javacall ==="
 run "$HERE/javacall/configuration/rp2350" \
     "make GNU_TOOLS_BINDIR=arm-none-eabi- SUBSYSTEM_EVENTS_MODULES=slave_mode \
-          VKVM_MMAPI_EVENTS=$VKVM_JSR135"
+          VKVM_MMAPI_EVENTS=$VKVM_JSR135 VKVM_EXTRA_DEFS='$VKVM_FONT_CPPFLAGS'"
 
 echo
 echo "=== 2/4 pcsl ==="
@@ -247,6 +262,27 @@ ls -l "$MIDP_BUILD/bin/armthumb/libjvm.a"
 vkvm_check_arch arm-none-eabi- \
     "$MIDP_BUILD/bin/armthumb/libjvm.a" \
     "$JAVACALL_OUTPUT_DIR/lib/libjavacall.a"
+
+if [ -n "$VKVM_FONT_PROFILE" ]; then
+    if ! arm-none-eabi-nm -g "$JAVACALL_OUTPUT_DIR/lib/libjavacall.a" |
+        awk '$2 ~ /^[RDB]$/ && $3 == "vkvm_japanese_font" { found=1 } END { exit !found }'; then
+        echo "Japanese font archive has no generated $VKVM_FONT_PROFILE bitmap pack" >&2
+        exit 1
+    fi
+fi
+
+# Firmware-only builds inherit the exact pack used by this archive. This prevents a
+# standard archive from being labelled roomy (or legacy) merely because the second command
+# received a different environment.
+FONT_METADATA="$JAVACALL_OUTPUT_DIR/japanese-font-build.env"
+tmp_metadata="$FONT_METADATA.tmp.$$"
+{
+    printf 'profile=%s\n' "$VKVM_FONT_PROFILE"
+    printf 'set=%s\n' "${VKVM_FONT_SET:-legacy}"
+    printf 'text=%s\n' "${VKVM_JAPANESE_FONT_TEXT_FILE:-}"
+    printf 'signature=%s\n' "$VKVM_FONT_SIGNATURE"
+} > "$tmp_metadata"
+mv -f "$tmp_metadata" "$FONT_METADATA"
 
 echo
 echo "done. MIDP_BUILD=$MIDP_BUILD  JAVACALL_OUT=$JAVACALL_OUTPUT_DIR"

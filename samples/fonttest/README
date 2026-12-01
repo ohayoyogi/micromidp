@@ -1,0 +1,10 @@
+FontTestMIDlet draws Japanese, halfwidth ASCII, punctuation, all Java font sizes,
+styles, and clipping anchors. It prints parseable [FONTTEST] metrics to stdout.
+Build this diagnostic explicitly; fonttest.jar is excluded from default install.
+
+The custom-subset input is `characters.txt`; pass the same file to
+`tools/japanese_font_generator.py` with `--set custom-utf8`. The probe
+distinguishes legacy equal-height results from the compact (width/line-height
+10/11, 12/12, 14/14), standard (12/12, 14/14, 16/16), and roomy
+(12/12, 16/16, 24/24) tuples. `ALLPASS measurementsOnly=true` covers only
+measured API contracts; it is not a visual-legibility result.

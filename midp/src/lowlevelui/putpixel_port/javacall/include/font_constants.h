@@ -27,9 +27,11 @@
 
 #include <javacall_platform_defs.h>
 
+/* microMIDP: only javacall ports provide the standard/OEM size bridge. */
+#define MICROMIDP_JAVACALL_FONT_SIZE_BRIDGE 1
+
 #define OEM_FONT_SIZE_SMALL JAVACALL_FONT_SIZE_SMALL
 #define OEM_FONT_SIZE_MEDIUM JAVACALL_FONT_SIZE_MEDIUM
 #define OEM_FONT_SIZE_LARGE JAVACALL_FONT_SIZE_LARGE
 
 #endif /* _FONT_CONSTANTS_H_ */
-

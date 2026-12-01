@@ -27,6 +27,7 @@
 | `pico-plus2` | RP2350B | 16 MB | 8 MB | 大容量フラッシュ・PSRAM 搭載 | [ボード定義](../targets/rp2350/boards/README.md) |
 | `rp2350b-mini-a` | RP2350B | 16 MB | 8 MB | PSRAM 搭載で 240x320 対応。I2S ピン配置に制約あり | [SETUP-RP2350B-MINI-A.md](SETUP-RP2350B-MINI-A.md) |
 | `esp32s3-nano` | ESP32-S3 | 16 MB | 8 MB | 240x320・音声・AMS を実機で確認済み。12 キーのピンは割り当て済み | [SETUP-ESP32S3-NANO.md](SETUP-ESP32S3-NANO.md) |
+| `esp32s3-nano-jp` | ESP32-S3 | 16 MB | 8 MB | `esp32s3-nano` と同じ基板。オプトイン full-JIS ビルド用の factory 2.5 MB / storage 2 MB 配置 | [SETUP-ESP32S3-NANO.md](SETUP-ESP32S3-NANO.md) |
 | `yd-esp32-23` | ESP32-S3 | 16 MB | 8 MB | N16R8 構成。240x320 対応 | [ESP32-S3](../targets/esp32s3/README.md) |
 | `esp32s3-zero` | ESP32-S3 | 4 MB | 2 MB | 小型基板。現行定義は 5 キー・音声なし。拡張候補は [構成案](ESP32S3-ZERO-PROPOSAL.md) を参照 | [ESP32-S3](../targets/esp32s3/README.md) |
 | `libretro` | ─ | ─ | ─ | PS Vita / PC 用。ホスト環境の資源を使用 | [libretro](../targets/libretro/README.md) |
@@ -42,6 +43,7 @@
 | 音声 | 音（`playTone` / トーン列 / MIDI） | ✅ 既定 OFF | ✕ | ○ | ✕ | ✅ | ○ | ✕ | ✅ |
 | 入力・UI | 12 キー（MCP23017、I²C） | ○ | ✕ | ○ | ✅ | ○ | ○ | ✕ | ─ |
 | | 日本語フォント（Unifont） | ○ | ✕ | ○ | ○ | ○ | ○ | ○ | ○ |
+| | 日本語 bitmap font（オプトイン） | ○ | ✕ | ○ | ○ | ○ | ○ | ○ | ○ |
 | 内部機構 | LED の明滅とキー入力を core 1 で処理 | ✅ | ○ | ○ | ○ | ✅ | ○ | ○ | ─ |
 | | インストール進捗の表示 | ○ | ○ | ○ | ○ | ✅ | ○ | ○ | ─ |
 

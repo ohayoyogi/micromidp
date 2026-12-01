@@ -1,37 +1,21 @@
 /*
- * Text.
+ * RGB565 text compositor for legacy glyph callbacks and native bitmap profiles.
  *
- * Four entry points, and implementing them takes text rendering away from MIDP entirely:
- * gxjport_draw_chars calls javacall_font_set_font first and gives up on anything but
- * JAVACALL_OK, falling back to MIDP's own 256-glyph bitmap font. That fallback is what
- * draws the Latin text in this port today.
+ * With no source installed, decline so MIDP retains its built-in Latin font.
+ * The legacy source API serves Unifont and Vita coverage glyphs at their own
+ * metrics. The bitmap backend resolves each size query independently; only
+ * set_font changes the descriptor used by the following draw. Measurement never
+ * rasterizes a glyph or changes this draw state.
  *
- * So the rule this file is built around: DECLINE UNLESS WE CAN ACTUALLY DO BETTER. With
- * no glyph source installed, set_font fails and MIDP keeps its own font -- readable
- * English -- rather than getting a font that renders half the characters as blanks. A
- * font that is worse than the fallback is not an improvement, and on a device the
- * difference is only visible in a photograph.
- *
- * The rendering is 1bpp glyphs composited into MIDP's RGB565 buffer with clipping. There
- * is no antialiasing and no kerning: Unifont is a bitmap font at one size, the Vita's
- * ScePvf will replace this whole file's glyph source rather than its compositor, and MIDP
- * screens are 176 pixels wide -- subpixel positioning would cost more than it buys.
- *
- * SIZES. Unifont is 16 pixels, full stop, so all three MIDP sizes report the same
- * metrics. Reporting that honestly is the point: claiming a smaller size and then drawing
- * 16 pixels would push text out of every box MIDP measured.
- *
- * AN EARLIER VERSION OF THIS COMMENT SAID MIDP'S OWN FONT HAS THREE SIZES. IT HAS ONE.
- * gxj_font_bitmap.c holds a single bitmap whose header is 09 0e 0b 03 00 -- 9 wide, 14
- * high, ascent 11 -- and the four FontBitmaps entries are CHARACTER RANGES, not sizes.
- * gx_get_fontinfo() takes a size argument and never reads it. So a MIDlet that lays out
- * with SIZE_SMALL gets the same rows either way, and this file is not the reason.
- * Measured with content/SizeMIDlet.java; the numbers are in docs/FONT.md.
+ * Coordinates passed to draw are the top of the line: MIDP has already applied
+ * BASELINE/BOTTOM and horizontal anchors. Bitmap style synthesis reserves its
+ * full overhang in both the reported advance and the clipped drawing bounds.
  */
 
 #include <javacall_font.h>
 
 #include "vkvm_font.h"
+#include "vkvm_font_bitmap.h"
 #include "font_ascii_data.h"
 
 /* The built-in ASCII font's cell, and the fallback when no source has been measured.
@@ -44,8 +28,44 @@
 
 static vkvm_glyph_fn glyph_fn;
 static void         *glyph_user;
+static const vkvm_font_bitmap_profile *draw_profile;
+static javacall_font_style draw_style;
+static unsigned char draw_scratch[256];
+
+int javacall_font_resolve_size(int requested, int free_size, int *rounded) {
+    int nominal = requested;
+    const vkvm_font_bitmap_profile *p;
+    if (!vkvm_font_japanese_enabled()) {
+        if (!free_size) {
+            if (requested == 8) { if (rounded) *rounded = 8; return 8; }
+            if (requested == 16) { if (rounded) *rounded = 16; return 16; }
+            if (rounded) *rounded = 0;
+            return 12;
+        }
+        if (rounded) *rounded = nominal <= JAVACALL_FONT_SIZE_SMALL ? 8 :
+                                nominal >= JAVACALL_FONT_SIZE_LARGE ? 16 : 0;
+        return nominal;
+    }
+    if (!free_size) {
+        const vkvm_font_bitmap_pack *pack = vkvm_font_bitmap_installed();
+        size_t slot = (requested == 8) ? 0 : (requested == 16 ? 2 : 1);
+        if (pack && slot < pack->profile_count) {
+            if (rounded) *rounded = requested;
+            return pack->profiles[slot].native_size;
+        }
+    }
+    p = vkvm_font_bitmap_resolve(nominal, NULL);
+    if (p && rounded) {
+        const vkvm_font_bitmap_pack *pack = vkvm_font_bitmap_installed();
+        size_t i = (size_t)(p - pack->profiles);
+        *rounded = (i == 0) ? 8 : (i == 2 ? 16 : 0);
+    }
+    return p ? p->native_size : nominal;
+}
 
 void vkvm_set_glyph_source(vkvm_glyph_fn fn, void *user) {
+    vkvm_font_install_bitmap(NULL);
+    draw_profile = NULL;
     glyph_fn   = fn;
     glyph_user = user;
 }
@@ -58,12 +78,12 @@ javacall_result javacall_font_set_font(javacall_font_face face,
                                        javacall_font_style style,
                                        javacall_font_size size) {
     (void) face;
-    (void) style;
-    (void) size;
+    draw_style = style;
+    draw_profile = vkvm_font_bitmap_find(size);
 
     /* The whole design hinges on this returning FAIL when there is nothing better than
      * MIDP's own font. See the file comment. */
-    return vkvm_have_glyph_source() ? JAVACALL_OK : JAVACALL_FAIL;
+    return (draw_profile || vkvm_have_glyph_source()) ? JAVACALL_OK : JAVACALL_FAIL;
 }
 
 javacall_result javacall_font_get_info(javacall_font_face face,
@@ -72,8 +92,16 @@ javacall_result javacall_font_get_info(javacall_font_face face,
                                        int *ascent, int *descent, int *leading) {
     (void) face;
     (void) style;
-    (void) size;
-
+    if (vkvm_font_japanese_enabled()) {
+        const vkvm_font_bitmap_profile *p = vkvm_font_bitmap_find(size);
+        int scale;
+        if (!p) return JAVACALL_FAIL;
+        scale = p->scale;
+        if (ascent) *ascent = p->strike->ascent * scale;
+        if (descent) *descent = p->strike->descent * scale;
+        if (leading) *leading = p->line_height - (p->strike->ascent + p->strike->descent) * scale;
+        return JAVACALL_OK;
+    }
     if (!vkvm_have_glyph_source()) {
         return JAVACALL_FAIL;
     }
@@ -87,12 +115,10 @@ int javacall_font_get_width(javacall_font_face face, javacall_font_style style,
                             const javacall_utf16 *text, int textLen) {
     int width = 0;
     int i;
+    const vkvm_font_bitmap_profile *profile = vkvm_font_bitmap_find(size);
 
     (void) face;
-    (void) style;
-    (void) size;
-
-    if (!vkvm_have_glyph_source() || text == NULL) {
+    if ((!vkvm_have_glyph_source() && !vkvm_font_japanese_enabled()) || text == NULL) {
         return 0;
     }
     for (i = 0; i < textLen; i++) {
@@ -110,7 +136,11 @@ int javacall_font_get_width(javacall_font_face face, javacall_font_style style,
          * Returning zero for it would make MIDP measure a string shorter than it draws,
          * and the overflow lands in whatever is to the right of the text.
          */
-        width += glyph_fn(text[i], &g, glyph_user) ? g.advance : 8;
+        if (vkvm_font_japanese_enabled()) {
+            width += vkvm_font_bitmap_advance(profile, text[i], style);
+        } else {
+            width += glyph_fn(text[i], &g, glyph_user) ? g.advance : 8;
+        }
     }
     return width;
 }
@@ -141,7 +171,7 @@ javacall_result javacall_font_draw(javacall_pixel color,
                                    const javacall_utf16 *text, int textLen) {
     int i;
 
-    if (!vkvm_have_glyph_source() || destBuffer == NULL || text == NULL) {
+    if ((!vkvm_have_glyph_source() && !vkvm_font_japanese_enabled()) || destBuffer == NULL || text == NULL) {
         return JAVACALL_FAIL;
     }
 
@@ -162,9 +192,12 @@ javacall_result javacall_font_draw(javacall_pixel color,
         vkvm_glyph g = { 0, 0, 0, 0, 0, NULL, 0 };   /* see javacall_font_get_width */
         int row;
 
-        if (!glyph_fn(text[i], &g, glyph_user)) {
+        int have = vkvm_font_japanese_enabled()
+            ? (draw_profile && vkvm_font_bitmap_lookup(draw_profile, text[i], draw_style, &g, draw_scratch, sizeof(draw_scratch)))
+            : (glyph_fn && glyph_fn(text[i], &g, glyph_user));
+        if (!have) {
             /* Nothing drawn, but the pen still moves -- see javacall_font_get_width. */
-            x += 8;
+            x += draw_profile ? draw_profile->strike->half_advance : 8;
             continue;
         }
 

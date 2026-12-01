@@ -56,6 +56,10 @@ CLDC_BUILD_DIR="$OUT/cldc"
 CLDC_DIST_DIR="$CLDC_BUILD_DIR/javacall_i386_mingw/dist"
 MIDP_OUTPUT_DIR="$OUT/midp"
 
+case "${VKVM_JAPANESE_FONT_PROFILE:-}" in
+    ""|legacy|compact|standard|roomy) ;;
+    *) echo "japanese-font: VKVM_JAPANESE_FONT_PROFILE must be empty, legacy, compact, standard, or roomy" >&2; exit 2 ;;
+esac
 if [ "${1:-}" = "--print-config" ]; then
     printf '%s\t%s\n' \
         CROSS_PREFIX "$CROSS_PREFIX" \
@@ -68,6 +72,25 @@ if [ "${1:-}" = "--print-config" ]; then
     exit 0
 fi
 
+FONT_DEFS=""
+WINDOWS_CPPFLAGS="-Wno-error=narrowing -Wno-narrowing"
+. "$ROOT/scripts/lib/japanese-font.sh"
+vkvm_prepare_japanese_font "$ROOT" "windows-mingw-i386"
+if [ -n "$VKVM_FONT_PROFILE" ]; then
+    FONT_ID=2
+    [ "$VKVM_FONT_PROFILE" = compact ] && FONT_ID=1
+    [ "$VKVM_FONT_PROFILE" = roomy ] && FONT_ID=3
+    FONT_DEFS="-I$VKVM_FONT_GENERATED_DIR -DVKVM_JAPANESE_FONT_HEADER=\\\"$VKVM_FONT_HEADER\\\" -DVKVM_JAPANESE_FONT_PROFILE_ID=$FONT_ID -DVKVM_JAPANESE_FONT_PROFILE=\\\"$VKVM_FONT_PROFILE\\\""
+fi
+
+. "$ROOT/scripts/lib/build-guard.sh"
+vkvm_reexec_deterministic "$0" "$@"
+WINDOWS_BUILD_SIG="windows-mingw-i386 $CROSS_PREFIX $FONT_DEFS font=$VKVM_FONT_SIGNATURE ${VKVM_EXTRA_DEFS:-} $JDK8 $("$JDK8/bin/javac" -version 2>&1)"
+WINDOWS_BUILD_SIG+=" $(sha256sum "$ROOT/scripts/build-phoneme-windows-mingw.sh" "$ROOT/javacall/configuration/windows-mingw/environment.gmk")"
+for dir in "$JAVACALL_OUTPUT_DIR" "$PCSL_OUTPUT_DIR" "$CLDC_BUILD_DIR" "$MIDP_OUTPUT_DIR"; do
+    vkvm_flag_guard "$dir" "$WINDOWS_BUILD_SIG"
+done
+
 export JDK_DIR="$JDK8" PATH="$JDK8/bin:$ROOT/scripts:$PATH"
 export JAVACALL_DIR="$PM/javacall" MICROMIDP_JAVACALL_DIR="$ROOT/javacall"
 export TOOLS_DIR="$PM/tools" JVM_DIR="$PM/cldc"
@@ -79,7 +102,8 @@ export SUBSYSTEM_EVENTS_MODULES=slave_mode USE_DYNAMIC_PERMISSIONS=false
 mkdir -p "$JAVACALL_OUTPUT_DIR" "$PCSL_OUTPUT_DIR" "$CLDC_BUILD_DIR" "$MIDP_OUTPUT_DIR"
 
 echo '=== 1/4 javacall ==='
-make -C "$ROOT/javacall/configuration/windows-mingw" GNU_TOOLS_BINDIR="$CROSS_PREFIX"
+env VKVM_EXTRA_DEFS="$FONT_DEFS ${VKVM_EXTRA_DEFS:-}" \
+    make -C "$ROOT/javacall/configuration/windows-mingw" GNU_TOOLS_BINDIR="$CROSS_PREFIX"
 
 echo '=== 2/4 PCSL ==='
 make -C "$PM/pcsl" PCSL_PLATFORM=javacall_i386_gcc GNU_TOOLS_BINDIR="$CROSS_PREFIX" \
@@ -121,6 +145,8 @@ make -C "$PM/midp/build/javacall" JAVACALL_PLATFORM=linux_i386_gcc \
     TARGET_CPU=i386 HOST_CPU=i386 USE_JSR_293=false \
     USE_JSR_135=true JSR_135_DIR="$PM/jsr135" ABSTRACTIONS_DIR="$PM/abstractions" \
     GNU_TOOLS_DIR=/usr GNU_TOOLS_BINDIR="$CROSS_PREFIX" \
+    EXTRA_CPPFLAGS="$WINDOWS_CPPFLAGS $FONT_DEFS ${EXTRA_CPPFLAGS:-}" \
+    MICROMIDP_TARGET_CFLAGS="$WINDOWS_CPPFLAGS $FONT_DEFS ${MICROMIDP_TARGET_CFLAGS:-}" \
     GCC_LIBS='-lws2_32 -lwinmm -lpthread -lm' \
     SUBSYSTEM_EVENTS_MODULES=slave_mode USE_DYNAMIC_PERMISSIONS=false
 
@@ -134,9 +160,14 @@ for f in "$JAVACALL_OUTPUT_DIR/lib/libjavacall.a" \
          "$MIDP_OUTPUT_DIR/bin/i386/libjvm.a"; do
     [ -f "$f" ] || { echo "missing: $f" >&2; exit 1; }
 done
-case "$(file -b "$MIDP_OUTPUT_DIR/bin/i386/runMidlet.exe" 2>/dev/null)" in
-    *"PE32 executable"*"80386"*) ;;
-    *) echo "runMidlet.exe is not a 32-bit PE binary" >&2; exit 1 ;;
+pe_description=$(file -b "$MIDP_OUTPUT_DIR/bin/i386/runMidlet.exe" 2>/dev/null)
+case "$pe_description" in
+    *"PE32 executable"*)
+        case "$pe_description" in
+            *80386*|*i386*) ;;
+            *) echo "runMidlet.exe is not an Intel 32-bit PE binary: $pe_description" >&2; exit 1 ;;
+        esac ;;
+    *) echo "runMidlet.exe is not a 32-bit PE binary: $pe_description" >&2; exit 1 ;;
 esac
 
 echo

@@ -1,0 +1,13 @@
+# Fonttest corpus. Keep this file in sync with the custom-subset generator input.
+# BMP characters only; combining marks and surrogate pairs are outside this probe.
+日本語表示
+日本語フォント診断本文半角注記
+画面
+基準
+漢字かなカナ
+あいうえおアイウエオ
+濁点半濁点ﾞﾟ長音ー
+句読点。、！？「」『』（）【】
+ABCabcXYZxyz 0123456789 !?.,:-_+/\\
+ｶﾀｶﾅ ｱｲｳｴｵ
+空白  終端

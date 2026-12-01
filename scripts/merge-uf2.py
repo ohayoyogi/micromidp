@@ -36,15 +36,21 @@ BLOCK = 512
 
 
 def read_uf2(path):
-    """Return [(address, payload_bytes, family)] from a .uf2."""
+    """Return [(raw_block, address, payload_bytes, family)] from a .uf2."""
     raw = open(path, 'rb').read()
+    if len(raw) % BLOCK:
+        raise SystemExit("%s: truncated UF2 block" % path)
     out = []
     for i in range(len(raw) // BLOCK):
         b = raw[i * BLOCK:(i + 1) * BLOCK]
         m0, m1, flags, addr, size, no, total, fam = struct.unpack('<IIIIIIII', b[:32])
         if m0 != MAGIC0 or m1 != MAGIC1:
             raise SystemExit("%s: block %d is not a UF2 block" % (path, i))
-        out.append((addr, b[32:32 + size], fam))
+        if size > 476 or 32 + size > 508:
+            raise SystemExit("%s: block %d has invalid payload size" % (path, i))
+        if struct.unpack_from('<I', b, 508)[0] != MAGIC_END:
+            raise SystemExit("%s: block %d has invalid end magic" % (path, i))
+        out.append((b, addr, b[32:32 + size], fam))
     return out
 
 
@@ -78,7 +84,7 @@ def main():
 
     img = open(img_path, 'rb').read()
     for i in range(0, len(img), PAYLOAD):
-        blocks.append((fs_addr + i, img[i:i + PAYLOAD].ljust(PAYLOAD, b'\xff'), family))
+        blocks.append((None, fs_addr + i, img[i:i + PAYLOAD].ljust(PAYLOAD, b'\xff'), family))
 
     #
     # Renumbered, because blockNo and numBlocks are how the ROM knows the download is
@@ -88,11 +94,18 @@ def main():
     #
     out = bytearray()
     total = len(blocks)
-    for i, (addr, data, fam) in enumerate(blocks):
-        out += struct.pack('<IIIIIIII', MAGIC0, MAGIC1, FLAG_FAMILY,
-                           addr, len(data), i, total, fam)
-        out += data.ljust(476, b'\x00')
-        out += struct.pack('<I', MAGIC_END)
+    for i, (raw, addr, data, fam) in enumerate(blocks):
+        if raw is not None:
+            # Preserve flags, file-size/family field, extension tags and all padding.
+            # Only block number and total count change when the filesystem is appended.
+            block = bytearray(raw)
+            struct.pack_into('<II', block, 20, i, total)
+            out += block
+        else:
+            out += struct.pack('<IIIIIIII', MAGIC0, MAGIC1, FLAG_FAMILY,
+                               addr, len(data), i, total, fam)
+            out += data.ljust(476, b'\x00')
+            out += struct.pack('<I', MAGIC_END)
     open(dst, 'wb').write(out)
 
     prog_blocks = total - (len(img) + PAYLOAD - 1) // PAYLOAD

@@ -1,0 +1,7 @@
+# Full-JIS distribution layout. The legacy Nano layout remains unchanged.
+# The 2.5MiB factory slot accommodates the linked roomy/full-jis0208 image;
+# storage moves by 64KiB and keeps its existing 2MiB capacity.
+nvs,      data, nvs,     0x9000,  0x6000
+phy_init, data, phy,     0xf000,  0x1000
+factory,  app,  factory, 0x10000, 0x280000
+storage,  data, spiffs,  0x290000, 0x200000

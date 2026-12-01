@@ -20,3 +20,4 @@ imeprobe.jar text-entry dialog diagnostic
 softkeyprobe.jar system soft key diagnostic
 feedbackprobe.jar vibration and backlight diagnostic
 canonplayer.jar  music player for the songs of micro-smaf-synth (MIDI; one SMAF entry as an extension); install it when listening
+fonttest.jar Japanese bitmap font, metrics and style diagnostic; run when validating font builds

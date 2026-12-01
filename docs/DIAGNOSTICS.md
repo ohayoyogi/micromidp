@@ -12,6 +12,7 @@
 | `samples/hello-midlet` / `hello-midlet.jar` | 最小の起動確認。ソフトキー判定には使わない | `0` |
 | `samples/text/src/TextMIDlet.java` / `text.jar` | キー押下・解放・リピート、左右 Command、文字・数字入力 | `#` または Right を 2 回 → Exit |
 | `samples/size/src/SizeMIDlet.java` / `size.jar` | 枠、RGB、正方形と円、Canvas 寸法 | `0`、通常画面では Exit も可 |
+| `samples/fonttest/src/FontTestMIDlet.java` / `fonttest.jar` | 日本語bitmapのS/M/L metrics、幅、anchor/clip、Canvas/Form描画 | Canvas/Form CommandのExit |
 | `samples/rms/src/RMSMIDlet.java` / `rms.jar` | 保存・close/reopen・次回起動時の読み戻し | Exit |
 | `samples/audiotest` / `audiotest.jar` | MIDI・playTone・トーン列と Player イベント | `0` または Exit（完了後も結果は画面に残る） |
 
@@ -174,7 +175,28 @@ Windows は F3 で 240×320 と 320×240 を切り替えます。Fullscreen の�
 通常 Canvas はバーを除いた値です。176×220 はその構成の実機か libretro で別途確認します。
 回転操作がない構成は回転非対応として記録し、画面サイズの合格で代用しません。`0` で終了します。数字キーがない場合は決定で通常画面へ戻し、Exit を選びます。
 
-## 3. 音声（AudioTest）
+## 3. 日本語フォント（FontTest）
+
+`fonttest.jar` は既定のインストール対象から除外している。必要なビルドでは
+`VKVM_CONTENT_INCLUDE="fonttest.jar"` を指定する。日本語packを使う場合は、対象profileと
+coverage setをCビルド前に固定する。例えばcustom subsetは
+`VKVM_JAPANESE_FONT_PROFILE=standard VKVM_JAPANESE_FONT_SET=custom-utf8`
+とし、`VKVM_JAPANESE_FONT_TEXT_FILE=samples/fonttest/characters.txt`を渡す。
+起動時に `[FONTTEST]` 行を記録し、
+`heightTuple`、`getSize()`、`getHeight()`、baseline、和文・ASCII・半角カナの
+`charWidth`/`stringWidth`、`charSum`との一致を別々に確認する。
+
+`heightTuple` が `11/12/14` ならcompact、`12/14/16` ならstandard、`12/16/24`
+ならroomyである。small/medium/largeが同じ値になる場合は`legacy`として記録し、
+日本語bitmapの合格とは分ける。`[FONTTEST] ALLPASS measurementsOnly=true` はenum、
+metrics、幅和、空文字幅の検査だけを示し、実機の視認性を自動的に合格とはしない。
+
+Canvasではplain/bold/italic+underlineの混在、offscreen Image、translate、setClip、
+TOP/LEFTとBOTTOM/RIGHT anchor、baseline線、右端clip、未収録U+E000のtofuを確認する。
+`日本語Form`/`画面Canvas` Commandで日本語ラベルと半角カナを表示し、Canvasへ戻れることを
+確認する。pause/resume後に例外がなく、Exitで安全に終了することも記録する。
+
+## 4. 音声（AudioTest）
 
 [機能対応表](FEATURES.md)と[音声仕様](AUDIO.md)で、音声を有効にしたビルド、配線、
 出力機器を確認します。**標準 Windows ビルドは `USE_JSR_135=false` で音声非対応です。**

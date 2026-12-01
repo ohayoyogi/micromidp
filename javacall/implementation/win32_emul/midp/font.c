@@ -336,3 +336,15 @@ int javacall_font_get_width(javacall_font_face     face,
     return result;
 }
 
+/* microMIDP: preserve the original size mapping on the native platform backend. */
+int javacall_font_resolve_size(int requested, int free_size, int *rounded) {
+    if (!free_size) {
+        if (requested == 8) { if (rounded != NULL) *rounded = 8; return 8; }
+        if (requested == 16) { if (rounded != NULL) *rounded = 16; return 16; }
+        if (rounded != NULL) *rounded = 0;
+        return 12;
+    }
+    if (rounded != NULL) *rounded = requested <= JAVACALL_FONT_SIZE_SMALL ? 8 :
+                                  requested >= JAVACALL_FONT_SIZE_LARGE ? 16 : 0;
+    return requested;
+}

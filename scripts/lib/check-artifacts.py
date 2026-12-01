@@ -23,6 +23,22 @@ SUFFIX = (".o", ".a", ".so", ".elf", ".bin", ".uf2", ".ppm", ".map", ".obj",
 
 # Known-good binaries, with the reason. An entry here is a claim someone made on purpose.
 KEEP = {}
+# Vendored, compressed bitmap source. These are immutable upstream inputs, not
+# build output; the generator records their hashes in its JSON manifest.
+KEEP.update({
+    "fonts/sources/mplus/mplus_j10r.bdf.gz": "PixelMplus BDF source",
+    "fonts/sources/mplus/mplus_j10r-iso-W5.bdf.gz": "PixelMplus ASCII source",
+    "fonts/sources/mplus/mplus_j10r-jisx0201.bdf.gz": "PixelMplus kana source",
+    "fonts/sources/shinonome/12/kanjic/font_src.bit.gz": "Shinonome 12 JIS source",
+    "fonts/sources/shinonome/12/latin1/font_src.bit.gz": "Shinonome 12 Latin source",
+    "fonts/sources/shinonome/12/hankaku/font_src_diff.bit.gz": "Shinonome 12 kana source",
+    "fonts/sources/shinonome/14/kanjic/font_src.bit.gz": "Shinonome 14 JIS source",
+    "fonts/sources/shinonome/14/latin1/font_src.bit.gz": "Shinonome 14 Latin source",
+    "fonts/sources/shinonome/14/hankaku/font_src_diff.bit.gz": "Shinonome 14 kana source",
+    "fonts/sources/shinonome/16/kanjic/font_src.bit.gz": "Shinonome 16 JIS source",
+    "fonts/sources/shinonome/16/latin1/font_src.bit.gz": "Shinonome 16 Latin source",
+    "fonts/sources/shinonome/16/hankaku/font_src_diff.bit.gz": "Shinonome 16 kana source",
+})
 PHONEME_BASE = "5a13f65cff07b2211b7b867c51ada4bb9c7d4f32"
 
 

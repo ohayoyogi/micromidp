@@ -69,6 +69,7 @@
 #include "vkvm_core1.h"
 #include "vkvm_splash.h"
 #include "vkvm_pins.h"
+#include "vkvm_font.h"
 
 /* Stringify, so the board's KB figures can reach the VM's own argument syntax. */
 #define VKVM_STR_(x) #x
@@ -79,6 +80,18 @@ extern void JVM_Initialize(void);
 
 #define STORAGE_ROOT "/spiffs"
 #define CONFIG_ROOT  "/spiffs/lib"
+
+/* ESP32-S3 has no host environment variable. Load the selected compiled pack before the
+ * first MIDP/Font initialization so Java observes the native profile metrics. */
+static void load_compiled_font(void) {
+#ifdef VKVM_JAPANESE_FONT_PROFILE
+    if (vkvm_font_load_japanese(VKVM_JAPANESE_FONT_PROFILE)) {
+        printf("[vkvm] font: Japanese bitmap %s\n", VKVM_STR(VKVM_JAPANESE_FONT_PROFILE));
+    } else {
+        printf("[vkvm] font: compiled Japanese pack unavailable\n");
+    }
+#endif
+}
 
 /*
  * The J2ME screen, from the build (-DVKVM_SCREEN=240x320) or the board's default.
@@ -711,6 +724,7 @@ void app_main(void) {
     /* The panel, in place of the serial fallback. Installed before the VM starts: MIDP
      * asks for the screen once, on the way up. */
     vkvm_set_present(vkvm_lcd_present, NULL);
+    load_compiled_font();
     vkvm_led_set_stage(VKVM_LED_RUNNING);
 
     /*

@@ -121,6 +121,12 @@ void vkvm_font_metrics(int *height, int *ascent, int *descent);
  */
 void vkvm_font_set_size(int px);
 
+/* Optional built-in Japanese bitmap source.  The argument is a build/runtime
+ * profile name (compact, standard, or roomy); NULL disables it. */
+int vkvm_font_load_japanese(const char *profile);
+int vkvm_font_japanese_enabled(void);
+void vkvm_font_japanese_metrics(int *height, int *ascent, int *descent);
+
 /**
  * Draw an ASCII string into an RGB565 buffer, using the installed glyph source.
  *

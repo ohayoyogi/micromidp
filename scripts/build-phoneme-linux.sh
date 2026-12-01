@@ -9,6 +9,7 @@ ROOT=$(cd "$ROOT" && pwd)
 PM="$ROOT"
 CONFIG_DIR="$ROOT/cldc/build/javacall_c_linux"
 
+FONT_DEFS=""
 case "${1:-}" in
     ''|--print-config) ;;
     *) echo "usage: $0 [--print-config] (RUNNER_ARCH=auto|armhf|i386)" >&2; exit 2 ;;
@@ -27,6 +28,15 @@ while IFS=$'\t' read -r key value; do
         *) echo "unexpected configuration key: $key" >&2; exit 1 ;;
     esac
 done <<< "$config"
+
+. "$ROOT/scripts/lib/japanese-font.sh"
+vkvm_prepare_japanese_font "$ROOT" "linux-$LINUX_ARCH"
+FONT_SET="${VKVM_FONT_SET:-legacy}"
+FONT_TEXT_FILE="${VKVM_JAPANESE_FONT_TEXT_FILE:-}"
+if [ -n "$VKVM_FONT_PROFILE" ]; then
+    FONT_ID=2; [ "$VKVM_FONT_PROFILE" = compact ] && FONT_ID=1; [ "$VKVM_FONT_PROFILE" = roomy ] && FONT_ID=3
+    FONT_DEFS="-I$VKVM_FONT_GENERATED_DIR -DVKVM_JAPANESE_FONT_HEADER=\\\"$VKVM_FONT_HEADER\\\" -DVKVM_JAPANESE_FONT_PROFILE_ID=$FONT_ID -DVKVM_JAPANESE_FONT_PROFILE=\\\"$VKVM_FONT_PROFILE\\\""
+fi
 
 [ "$(uname -s)" = Linux ] || { echo 'This script requires Linux.' >&2; exit 1; }
 # Arbitrary cross-host generators are out of scope: they execute during the build.
@@ -84,7 +94,7 @@ fi
 
 # Guard only architecture-specific build directories, never the dependency source.
 USE_JAPANESE_CONV="${USE_JAPANESE_CONV:-false}"
-signature="$(uname -m) $ROOT $CROSS_PREFIX $RUNNER_CFLAGS ${VKVM_EXTRA_DEFS:-} conv=$USE_JAPANESE_CONV $JDK8 $javac_version"
+signature="$(uname -m) $ROOT $CROSS_PREFIX $RUNNER_CFLAGS $FONT_DEFS font=$VKVM_FONT_SIGNATURE ${VKVM_EXTRA_DEFS:-} conv=$USE_JAPANESE_CONV $JDK8 $javac_version"
 signature+=" $("${CROSS_PREFIX}gcc" --version | head -1) $("${CROSS_PREFIX}g++" --version | head -1)"
 signature+=" $(sha256sum "$CONFIG_DIR/Makefile" "$CONFIG_DIR/javacall_c_linux.cfg" \
     "$ROOT/scripts/lib/linux-config.mk" "$ROOT/scripts/build-phoneme-linux.sh")"
@@ -110,7 +120,7 @@ make -B -C "$LINUX_OUT/preverifier" -f "$PM/preverifier/build/linux/Makefile" \
 PREVERIFY_NATIVE="$LINUX_OUT/preverifier/preverify"
 
 echo '=== 1/4 javacall ==='
-env CFLAGS="$RUNNER_CFLAGS" CXXFLAGS="$RUNNER_CFLAGS" CPPFLAGS="$RUNNER_CFLAGS" \
+env CFLAGS="$RUNNER_CFLAGS" CXXFLAGS="$RUNNER_CFLAGS" CPPFLAGS="$RUNNER_CFLAGS $FONT_DEFS" \
     LDFLAGS="$RUNNER_CFLAGS" make -C "$ROOT/javacall/configuration/linux" \
     GNU_TOOLS_BINDIR="$CROSS_PREFIX"
 
@@ -134,12 +144,12 @@ make -C "$PM/cldc/build/$CLDC_CONFIG" ENABLE_PCSL=true NO_STATIC_LINK=true \
 echo '=== 4/4 MIDP ==='
 # Command-line EXTRA_CFLAGS would discard upstream include paths. The dedicated
 # hook appends the ABI flags; LD_FLAGS is an environment value so make can append.
-env EXTRA_CPPFLAGS="$RUNNER_CFLAGS" LD_FLAGS="$RUNNER_CFLAGS" \
+env EXTRA_CPPFLAGS="$RUNNER_CFLAGS $FONT_DEFS" LD_FLAGS="$RUNNER_CFLAGS" \
     make -C "$PM/midp/build/javacall" JAVACALL_PLATFORM="linux_${RUNNER_CPU}_gcc" \
     TARGET_CPU="$RUNNER_CPU" HOST_CPU="$RUNNER_CPU" USE_JSR_293=false \
     USE_JSR_135=true JSR_135_DIR="$PM/jsr135" ABSTRACTIONS_DIR="$PM/abstractions" \
     USE_JAPANESE_CONV="$USE_JAPANESE_CONV" \
-    MICROMIDP_TARGET_CFLAGS="$RUNNER_CFLAGS" GNU_TOOLS_DIR=/usr \
+    MICROMIDP_TARGET_CFLAGS="$RUNNER_CFLAGS $FONT_DEFS" GNU_TOOLS_DIR=/usr \
     GNU_TOOLS_BINDIR="$CROSS_PREFIX" GCC_LIBS='-lpthread -lm' \
     SUBSYSTEM_EVENTS_MODULES=slave_mode USE_DYNAMIC_PERMISSIONS=false
 

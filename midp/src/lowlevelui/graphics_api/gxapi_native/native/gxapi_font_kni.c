@@ -34,6 +34,9 @@
 #include <gxapi_constants.h>
 #include "gxapi_intern_graphics.h"
 #include <font_constants.h>
+#ifdef MICROMIDP_JAVACALL_FONT_SIZE_BRIDGE
+#include <javacall_font.h>
+#endif
 
 /**
  * @file
@@ -60,14 +63,19 @@ KNIDECL(javax_microedition_lcdui_Font_init) {
     int style = (int)KNI_GetParameterAsInt(2);
     int face  = (int)KNI_GetParameterAsInt(1);
     int ascent, descent, leading;
+    int rounded_size;
 
     KNI_StartHandles(1);
     KNI_DeclareHandle(thisObject);
     
-    if (free_size == KNI_FALSE) {
-        /* size is one of the SIZE_XXX constants */
-        size = OEM_FONT_SIZE(size);
-    }
+    rounded_size = size;
+#ifdef MICROMIDP_JAVACALL_FONT_SIZE_BRIDGE
+    /* microMIDP: distinguish Java size enums from literal OEM pixels before mapping. */
+    size = javacall_font_resolve_size(size, free_size != KNI_FALSE, &rounded_size);
+#else
+    if (free_size == KNI_FALSE) size = OEM_FONT_SIZE(size);
+    rounded_size = LCDUI_FONT_SIZE(size);
+#endif
 
     KNI_GetParameterAsObject(0, thisObject);
 
@@ -78,7 +86,7 @@ KNIDECL(javax_microedition_lcdui_Font_init) {
     GET_FONT_PTR(thisObject)->baseline = (jint)ascent;
     GET_FONT_PTR(thisObject)->height = (jint)(ascent + descent + leading);
     GET_FONT_PTR(thisObject)->size = (jint)size;
-    GET_FONT_PTR(thisObject)->sizeRounded = (jint) LCDUI_FONT_SIZE(size);
+    GET_FONT_PTR(thisObject)->sizeRounded = (jint) rounded_size;
 
     SNI_END_RAW_POINTERS;
     

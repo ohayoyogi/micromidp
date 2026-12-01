@@ -46,6 +46,9 @@ SPECIFIC_DEFINITIONS += -mlongcalls -DESP32S3
 # No /dev/fb0 and no mmap. present_fb.c already has this knob for the Vita, which has the
 # same two absences for entirely different reasons; the application installs its own sink.
 SPECIFIC_DEFINITIONS += -DVKVM_NO_FRAMEBUFFER
+# Build entrypoints add generated-font include/define flags without replacing the
+# architecture and platform definitions above.
+SPECIFIC_DEFINITIONS += $(VKVM_EXTRA_DEFS)
 
 USE_COMMON=true
 COMMON_JC_IMPL_PATH = $(MICROMIDP_JAVACALL_DIR)/implementation

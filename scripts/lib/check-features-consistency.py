@@ -37,6 +37,8 @@ ALIAS_TO_CANONICAL = {
 }
 
 CANONICAL_TO_ALIAS = {v: k for k, v in ALIAS_TO_CANONICAL.items()}
+# Distribution presets reuse the physical Nano header and its capability column.
+CANONICAL_TO_ALIAS["esp32s3-nano-jp"] = "s3-nano"
 
 
 def parse_macro_defines(path):

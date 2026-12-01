@@ -60,6 +60,9 @@ extern "C" {
 
 typedef int javacall_font_size;
 
+/* Internal size bridge: free_size distinguishes OEM pixels from Java enums. */
+int javacall_font_resolve_size(int requested, int free_size, int *rounded);
+
 /** 
  * Define the following constants in javacall_platform_defs.h:
  * JAVACALL_FONT_SIZE_SMALL
@@ -224,4 +227,3 @@ int javacall_font_get_width(javacall_font_face      face,
 #endif
 
 #endif
-

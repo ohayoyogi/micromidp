@@ -46,6 +46,9 @@ SPECIFIC_DEFINITIONS += -mfloat-abi=softfp -DRP2350 -DVKVM_NO_DIRENT -DVKVM_NO_T
 
 # No /dev/fb0 and no mmap, the same as the Vita and the ESP32-S3.
 SPECIFIC_DEFINITIONS += -DVKVM_NO_FRAMEBUFFER
+# Build entrypoints may add generated-font include/define flags without replacing
+# the target's architecture and platform definitions above.
+SPECIFIC_DEFINITIONS += $(VKVM_EXTRA_DEFS)
 
 USE_COMMON=true
 COMMON_JC_IMPL_PATH = $(MICROMIDP_JAVACALL_DIR)/implementation

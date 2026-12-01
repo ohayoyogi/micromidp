@@ -11,6 +11,7 @@ microMIDPで試す・開発するゲームと診断アプリの入口です。1�
 | `heap` | `heap.jar` | `src/HeapMIDlet.java` | ヒープ診断 | 同上 |
 | `rms` | `rms.jar` | `src/RMSMIDlet.java` | RecordStore 保存診断 | 同上（既定除外） |
 | `size` | `size.jar` | `src/SizeMIDlet.java` | Canvas 寸法・色・図形診断 | 同上（既定除外） |
+| `fonttest` | `fonttest.jar` | `src/FontTestMIDlet.java` | 日本語bitmap fontのS/M/L metrics・幅・描画診断 | 同上（既定除外） |
 | `starraid` | `starraid.jar` | `src/StarRaidMIDlet.java` | ゲーム | 同上 |
 | `feedbackprobe` | `feedbackprobe.jar` | `src/FeedbackProbeMIDlet.java` | 振動・バックライト診断 | 同上（既定除外） |
 | `softkeyprobe` | `softkeyprobe.jar` | `src/SoftkeyProbeMIDlet.java` | OS ソフトキーバー診断 | 同上（既定除外） |

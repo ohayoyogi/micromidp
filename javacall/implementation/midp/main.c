@@ -34,6 +34,7 @@
 
 #include "vkvm_net.h"
 #include "vkvm_font.h"
+#include "../common/font_japanese_pack.h"
 #include "vkvm_input.h"
 #include "vkvm_lifecycle.h"
 #include "vkvm_platform.h"
@@ -239,8 +240,17 @@ int main(int argc, char *argv[]) {
      * font, which is readable English and no Japanese -- see vkvm_font.h for why that is
      * the right default rather than a limitation to work around. */
     {
+        const char *jp = getenv("VKVM_JAPANESE_FONT");
         const char *hex = getenv("VKVM_FONT_HEX");
-        if (hex != NULL && *hex != '\0') {
+        if (jp != NULL && *jp != '\0') {
+            vkvm_font_install_bitmap(vkvm_font_japanese_default_pack(jp));
+            stage(vkvm_font_load_japanese(jp) ? "Japanese bitmap font loaded" : "Japanese bitmap font disabled");
+#ifdef VKVM_JAPANESE_FONT_PROFILE
+        } else if (vkvm_font_install_bitmap(vkvm_font_japanese_default_pack(VKVM_JAPANESE_FONT_PROFILE)),
+                   vkvm_font_load_japanese(VKVM_JAPANESE_FONT_PROFILE)) {
+            stage("Japanese bitmap font loaded from build profile");
+#endif
+        } else if (hex != NULL && *hex != '\0') {
             stage(vkvm_font_load_unifont(hex) ? "font loaded" : "font NOT loaded");
         }
     }

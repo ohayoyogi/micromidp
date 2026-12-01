@@ -44,6 +44,7 @@
 #include "keypad.h"
 #include "vkvm_net.h"
 #include "vkvm_font.h"
+#include "font_japanese_pack.h"
 #include "vkvm_input.h"
 #include "vkvm_javacall.h"
 #include "vkvm_platform.h"
@@ -1094,7 +1095,7 @@ static const struct retro_variable CORE_OPTIONS[] = {
     { "micromidp_heap",
       "Java heap; 2 MB|4 MB|1 MB|768 KB|512 KB|8 MB" },
     { "micromidp_font",
-      "Text font; system|Unifont (8x16, fixed pitch)|MIDP built-in (Latin only)" },
+      "Text font; system|Japanese-compact|Japanese-standard|Japanese-roomy|Unifont (8x16, fixed pitch)|MIDP built-in (Latin only)" },
     { "micromidp_screen",
       "Screen size (applies on load); 176x210|128x128|128x160|176x220|240x320|240x260|320x240" },
     { "micromidp_fontsize",
@@ -1499,6 +1500,7 @@ bool retro_load_game(const struct retro_game_info *info) {
         struct retro_variable v;
         int want_system  = 1;
         int want_unifont = 0;
+        const char *japanese_profile = NULL;
 
         /*
          * A way back to the font that is known to work.
@@ -1516,11 +1518,28 @@ bool retro_load_game(const struct retro_game_info *info) {
             } else if (strncmp(v.value, "Unifont", 7) == 0) {
                 want_system = 0;
                 want_unifont = 1;
+            } else if (strncmp(v.value, "Japanese-compact", 16) == 0) {
+                want_system = 0;
+                japanese_profile = "compact";
+            } else if (strncmp(v.value, "Japanese-standard", 17) == 0) {
+                want_system = 0;
+                japanese_profile = "standard";
+            } else if (strncmp(v.value, "Japanese-roomy", 14) == 0) {
+                want_system = 0;
+                japanese_profile = "roomy";
             }
         }
 
         join(fontpath, sizeof(fontpath), config, "unifont.hex");
-        if (want_unifont) {
+        if (japanese_profile != NULL) {
+            core_log(RETRO_LOG_INFO, "[micromidp] font: Japanese bitmap %s\n", japanese_profile);
+            vkvm_font_install_bitmap(vkvm_font_japanese_default_pack(japanese_profile));
+            if (!vkvm_font_load_japanese(japanese_profile)) {
+                core_log(RETRO_LOG_ERROR,
+                         "[micromidp] Japanese bitmap profile %s is not in this build\n",
+                         japanese_profile);
+            }
+        } else if (want_unifont) {
             /*
              * The era's dimensions exactly: 8x16 half-width, 16x16 full-width, fixed pitch.
              * That is what the 16-dot fonts on those handsets were, so a MIDlet that places
