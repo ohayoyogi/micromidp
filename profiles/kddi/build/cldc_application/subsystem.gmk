@@ -1,0 +1,25 @@
+# KDDI profile (KDDIP) module. Enabled with USE_KDDIP=true KDDIP_DIR=<this directory>.
+#
+# The module layout follows jsr135/: Java sources under src/cldc_application/classes,
+# native sources under src/cldc_application/native, ROM settings in kddip_rom.cfg.
+# The profile identification is in
+# midp/src/configuration/configuration_xml/share/profiles_kddip.xml.
+
+KDDIP_SRC_DIR = $(KDDIP_DIR)/src/cldc_application
+KDDIP_BUILD_DIR = $(KDDIP_DIR)/build/cldc_application
+
+EXTRA_CFLAGS += -DENABLE_KDDIP=1
+
+SUBSYSTEM_KDDIP_JAVA_FILES = \
+	$(addprefix $(KDDIP_SRC_DIR)/classes/com/kddi/system/, \
+		DeviceController.java \
+		DeviceNotSupportedException.java \
+		FlipStateListener.java \
+		OperationModeListener.java \
+		PhoneState.java \
+		PhoneSystem.java)
+SUBSYSTEM_KDDIP_NATIVE_FILES =
+SUBSYSTEM_KDDIP_EXTRA_INCLUDES =
+
+ROMGEN_INCLUDE_PATHS += $(KDDIP_BUILD_DIR)
+ROMGEN_CFG_FILES     += kddip_rom.cfg

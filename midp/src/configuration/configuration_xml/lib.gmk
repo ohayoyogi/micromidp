@@ -150,6 +150,13 @@ else
 INT_XML_FILES += $(INT_COMMON_XML_DIR)/properties.xml 
 endif
 
+# Profiles the installer accepts. KDDIP is listed only when the KDDI profile is built in.
+ifeq ($(USE_KDDIP), true)
+INT_XML_FILES += $(INT_COMMON_XML_DIR)/profiles_kddip.xml
+else
+INT_XML_FILES += $(INT_COMMON_XML_DIR)/profiles_midp.xml
+endif
+
 SUBSYSTEM_CONFIGURATION_SKIN_XML_FILE = $(INT_XML_DIR)/skin.xml
 
 # Skin description input file

@@ -93,8 +93,13 @@ if ! "$probe_dir/probe"; then
 fi
 
 # Guard only architecture-specific build directories, never the dependency source.
-USE_JAPANESE_CONV="${USE_JAPANESE_CONV:-false}"
-signature="$(uname -m) $ROOT $CROSS_PREFIX $RUNNER_CFLAGS $FONT_DEFS font=$VKVM_FONT_SIGNATURE ${VKVM_EXTRA_DEFS:-} conv=$USE_JAPANESE_CONV $JDK8 $javac_version"
+USE_KDDIP="${USE_KDDIP:-false}"
+if [ "$USE_KDDIP" = "true" ]; then
+    USE_JAPANESE_CONV=true
+else
+    USE_JAPANESE_CONV="${USE_JAPANESE_CONV:-false}"
+fi
+signature="$(uname -m) $ROOT $CROSS_PREFIX $RUNNER_CFLAGS $FONT_DEFS font=$VKVM_FONT_SIGNATURE ${VKVM_EXTRA_DEFS:-} conv=$USE_JAPANESE_CONV kddip=$USE_KDDIP $JDK8 $javac_version"
 signature+=" $("${CROSS_PREFIX}gcc" --version | head -1) $("${CROSS_PREFIX}g++" --version | head -1)"
 signature+=" $(sha256sum "$CONFIG_DIR/Makefile" "$CONFIG_DIR/javacall_c_linux.cfg" \
     "$ROOT/scripts/lib/linux-config.mk" "$ROOT/scripts/build-phoneme-linux.sh")"
@@ -149,6 +154,7 @@ env EXTRA_CPPFLAGS="$RUNNER_CFLAGS $FONT_DEFS" LD_FLAGS="$RUNNER_CFLAGS" \
     TARGET_CPU="$RUNNER_CPU" HOST_CPU="$RUNNER_CPU" USE_JSR_293=false \
     USE_JSR_135=true JSR_135_DIR="$PM/jsr135" ABSTRACTIONS_DIR="$PM/abstractions" \
     USE_JAPANESE_CONV="$USE_JAPANESE_CONV" \
+    USE_KDDIP="$USE_KDDIP" KDDIP_DIR="$PM/profiles/kddi" \
     MICROMIDP_TARGET_CFLAGS="$RUNNER_CFLAGS $FONT_DEFS" GNU_TOOLS_DIR=/usr \
     GNU_TOOLS_BINDIR="$CROSS_PREFIX" GCC_LIBS='-lpthread -lm' \
     SUBSYSTEM_EVENTS_MODULES=slave_mode USE_DYNAMIC_PERMISSIONS=false

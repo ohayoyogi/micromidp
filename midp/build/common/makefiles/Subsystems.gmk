@@ -94,6 +94,11 @@ include $(SUBSYSTEM_DIR)/core/$(SUBSYSTEM_MAKE_FILE)
 # that will be used through out the whole system
 #####################################################################
 
+# microMIDP: KDDI profile requires Shift_JIS/EUC-JP charset converters.
+ifeq ($(USE_KDDIP), true)
+override USE_JAPANESE_CONV = true
+endif
+
 include $(SUBSYSTEM_DIR)/i18n/$(SUBSYSTEM_MAKE_FILE)
 
 #####################################################################
@@ -467,6 +472,14 @@ else
 JSROP_JSR135_DIR = $(PROJECT_JSR_135_DIR)
 endif
 include $(JSROP_JSR135_DIR)/build/cldc_application/$(SUBSYSTEM_MAKE_FILE)
+endif
+
+#####################################################################
+# KDDI profile
+# Description: KDDIP (com.kddi.*), see profiles/kddi
+#####################################################################
+ifeq ($(USE_KDDIP), true)
+include $(KDDIP_DIR)/build/cldc_application/$(SUBSYSTEM_MAKE_FILE)
 endif
 
 #####################################################################

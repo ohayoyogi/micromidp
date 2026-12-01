@@ -177,14 +177,6 @@
 		Scope="system"
 		Callout="getLocalHostName"
 		Comment="The local hostname."/>
-  <property Key="microedition.profiles" 
-		Value="MIDP-2.1 MIDP-2.0 MIDP-1.0"
-		Scope="system"
-		Comment="Profile information. The installer refuses any suite whose
-		         MicroEdition-Profile it cannot match here, so a list of one
-		         rejects everything not built for exactly MIDP-2.1 -- including
-		         every MIDP 1.0 and 2.0 application, which this profile is
-		         backward compatible with."/>
   <property Key="microedition.locale" 
 		Value="en-US"
 		Scope="system"
