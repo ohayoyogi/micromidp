@@ -48,6 +48,10 @@
 #include <midpMIDletProxyList.h>
 #include <midpEvents.h>
 #include <suitestore_task_manager.h>
+#if ENABLE_KDDIP
+#include <suitestore_intern.h>
+#include <suitestore_installer.h>
+#endif
 #include <midpError.h>
 #include <midp_run_vm.h>
 #include <midp_check_events.h>
@@ -99,6 +103,62 @@
 static JvmPathChar getCharPathSeparator();
 static MIDP_ERROR getClassPathPlus(SuiteIdType storageName,
     JvmPathChar** userClassPath, char* classPathExt);
+
+#if ENABLE_KDDIP
+static jboolean suite_uses_shift_jis;
+
+PCSL_DEFINE_STATIC_ASCII_STRING_LITERAL_START(profile_key)
+    {'M','i','c','r','o','E','d','i','t','i','o','n','-','P','r','o','f','i','l','e','\0'}
+PCSL_DEFINE_STATIC_ASCII_STRING_LITERAL_END(profile_key);
+
+static jboolean is_kddi_suite(SuiteIdType suiteId) {
+    pcsl_string profile = PCSL_STRING_NULL;
+    jboolean found = KNI_FALSE;
+
+    if (suiteId <= UNUSED_SUITE_ID) {
+        return KNI_FALSE;
+    }
+
+    if (midp_get_suite_property(suiteId, &profile_key, &profile) == ALL_OK) {
+        const jchar *value = pcsl_string_get_utf16_data(&profile);
+        jsize length = pcsl_string_length(&profile);
+        jsize i;
+
+        if (value != NULL) {
+            for (i = 0; i + 6 < length; i++) {
+                if ((i == 0 || value[i - 1] == ' ' || value[i - 1] == '\t') &&
+                    value[i] == 'K' && value[i + 1] == 'D' && value[i + 2] == 'D' &&
+                    value[i + 3] == 'I' && value[i + 4] == 'P' && value[i + 5] == '-') {
+                    found = KNI_TRUE;
+                    break;
+                }
+            }
+            pcsl_string_release_utf16_data(value, &profile);
+        }
+    }
+    pcsl_string_free(&profile);
+
+    if (!found) {
+        /* microMIDP: a KJX can declare MIDP-1.0 while still targeting EZplus. */
+        char *error;
+        MidpInstallInfo info = read_install_info(&error, suiteId);
+        jsize length = pcsl_string_length(&info.jadUrl_s);
+
+        if (length >= 4) {
+            const jchar *url = pcsl_string_get_utf16_data(&info.jadUrl_s);
+            if (url != NULL) {
+                const jchar *extension = url + length - 4;
+                found = extension[0] == '.' && (extension[1] | 0x20) == 'k' &&
+                        (extension[2] | 0x20) == 'j' && (extension[3] | 0x20) == 'x';
+                pcsl_string_release_utf16_data(url, &info.jadUrl_s);
+            }
+        }
+        midp_free_install_info(&info);
+        storageFreeError(error);
+    }
+    return found;
+}
+#endif
 
 #if VERIFY_ONCE
 static MIDP_ERROR getClassPathForVerifyOnce(
@@ -275,6 +335,11 @@ JVMSPI_GetSystemProperty(const char* prop_name) {
     char *result = (char *)getSystemProperty(prop_name);
 
     if (result == NULL && prop_name != NULL) {
+#if ENABLE_KDDIP
+        if (suite_uses_shift_jis && strcmp(prop_name, "microedition.encoding") == 0) {
+            return (char *)"Shift_JIS";
+        }
+#endif
         if (strcmp(prop_name, TIMEZONE_PROP_NAME) == 0) {
             /* Get the local timezone from the native platform */
             result = getLocalTimeZone();
@@ -599,6 +664,9 @@ midpFinalizeUI(void) {
  */
 static void
 midpFinalizeVM(void) {
+#if ENABLE_KDDIP
+    suite_uses_shift_jis = KNI_FALSE;
+#endif
     midpFinalizeUI();
 
     pushclose();
@@ -834,6 +902,9 @@ midp_run_midlet_with_args_cp(SuiteIdType suiteId,
          *
          * Arguments to MIDlets are pass in the command state.
          */
+#if ENABLE_KDDIP
+        suite_uses_shift_jis = is_kddi_suite(commandState->suiteId);
+#endif
         vmStatus = midpRunVm(classPath, MIDP_MAIN, 0, NULL);
 
         measureStack(KNI_FALSE);

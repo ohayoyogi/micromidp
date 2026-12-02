@@ -50,6 +50,7 @@
 #include "vkvm_lifecycle.h"
 #include "vkvm_log.h"
 #include "vkvm_media.h"
+#include "vkvm_input.h"
 #include "vkvm_net.h"
 #include "vkvm_platform.h"
 #include "vkvm_video.h"
@@ -524,6 +525,8 @@ static int start_session(int argc, char **argv) {
         ldev_notify("error cannot load properties from %s", props_path);
         return 0;
     }
+    /* The finished VM cannot receive releases for keys held at shutdown. */
+    vkvm_clear_key_bits();
     JVM_Initialize();
     javanotify_start_java_with_arbitrary_args(argc, argv);
     vm_active = 1;
@@ -866,9 +869,9 @@ static void on_key(ldev_key key, ldev_key_state st, int source, int code, void *
             ldev_log("key %s has no MIDP equivalent; dropped\n", ldev_key_name(key));
             return;
         }
-        javanotify_key_event((javacall_key) jkey,
-                             st == LDEV_DOWN ? JAVACALL_KEYPRESSED :
-                             st == LDEV_UP   ? JAVACALL_KEYRELEASED : JAVACALL_KEYREPEATED);
+        vkvm_send_key((javacall_key) jkey,
+                      st == LDEV_DOWN ? JAVACALL_KEYPRESSED :
+                      st == LDEV_UP   ? JAVACALL_KEYRELEASED : JAVACALL_KEYREPEATED);
     }
     apply_actions(act & ~LDEV_ACT_FORWARD, ldev_key_name(key));
 }

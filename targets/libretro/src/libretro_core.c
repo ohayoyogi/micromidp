@@ -836,7 +836,7 @@ static void watch_installer(const char *text) {
                 while (*at == ' ') {
                     at++;
                 }
-                if (*at >= '0' && *at <= '9') {
+                if (*at >= '1' && *at <= '9') {
                     size_t n = 0;
                     while (at[n] >= '0' && at[n] <= '9' && n < sizeof(suite_id) - 1) {
                         suite_id[n] = at[n];
@@ -1055,8 +1055,8 @@ void retro_get_system_info(struct retro_system_info *info) {
     info->library_version  = CORE_VERSION;
     info->valid_extensions = "jar|jad|kjx";
     /* The content is opened by path, not handed over as a buffer: MIDP installs from a
-     * URL and reads the jar itself. block_extract keeps the frontend from unpacking a
-     * jar it thinks is an archive. */
+     * URL and reads the file itself. block_extract keeps the frontend from unpacking a
+     * JAR or KJX. */
     info->need_fullpath    = true;
     info->block_extract    = true;
 }
@@ -1387,11 +1387,7 @@ bool retro_load_game(const struct retro_game_info *info) {
     /*
      * The content, its size, and its first four bytes.
      *
-     * The magic is worth a line of log because MIDP reports every unreadable archive the
-     * same way -- CORRUPT_JAR -- whether the file was truncated, was never a zip, or is a
-     * zip inside a wrapper. A jar starts "PK\x03\x04". Anything else is not a jar,
-     * however it is named: KDDI's .kjx containers, for instance, put their own header in
-     * front of one.
+     * Show the container before installation so the log distinguishes a JAR from a KJX.
      */
     if (!manager_mode) {
         unsigned char magic[4] = { 0, 0, 0, 0 };
@@ -1406,7 +1402,7 @@ bool retro_load_game(const struct retro_game_info *info) {
                  info->path, file_size(info->path),
                  magic[0], magic[1], magic[2], magic[3],
                  (magic[0] == 'P' && magic[1] == 'K' && magic[2] == 3 && magic[3] == 4)
-                     ? " = zip" : " = NOT a zip");
+                     ? " = zip" : (memcmp(magic, "KJX", 3) == 0 ? " = KJX" : ""));
     }
     {
         FILE *jf;
@@ -1736,10 +1732,8 @@ void retro_run(void) {
             vm_shutdown_requested = 0;
             /*
              * The installer finishing is not the same as the install working: it exits
-             * either way. _suites.dat is MIDP's index and only exists once a suite is
-             * really there, so it is the honest test -- and without it the next session
-             * starts, says "Suite number out of range", and exits, which reads as the
-             * MIDlet failing rather than as the install having failed a moment earlier.
+             * either way. The suite store may already contain games, so require the
+             * installer to report the ID it installed in this session.
              */
             char suites[MAX_PATH_LEN];
             char jar[MAX_PATH_LEN];
@@ -1752,35 +1746,25 @@ void retro_run(void) {
                      "[micromidp] install finished: _suites.dat %ld bytes, "
                      "stored jar %ld bytes\n", n, file_size(jar));
 
-            if (n < 0) {
+            vkvm_log_set_watch(NULL);
+            if (n < 0 || suite_id[0] == '\0') {
                 fail("INSTALL FAILED", "see the log for the reason:", log_path);
                 draw_loading_screen();
                 break;
             }
             core_log(RETRO_LOG_INFO, "[micromidp] installed\n");
-            vkvm_log_set_watch(NULL);
-            if (suite_id[0] != '\0') {
-                index_write(content_key, suite_id);
-            } else {
-                core_log(RETRO_LOG_WARN,
-                         "[micromidp] the installer did not report an ID; this suite will "
-                         "be reinstalled next time\n");
-            }
+            index_write(content_key, suite_id);
             state = STATE_START;
             state_message = "STARTING";
             frames_in_state = 0;
-        state_started_ms = now_ms();
             state_started_ms = now_ms();
-    state_started_ms = now_ms();
         } else if (state_started_ms != 0 &&
                    now_ms() - state_started_ms > INSTALL_TIMEOUT_MS) {
             core_log(RETRO_LOG_ERROR, "[micromidp] install did not finish\n");
             state = STATE_FAILED;
             state_message = "INSTALL FAILED";
             frames_in_state = 0;
-        state_started_ms = now_ms();
             state_started_ms = now_ms();
-    state_started_ms = now_ms();
         }
         draw_loading_screen();
         break;

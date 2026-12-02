@@ -69,7 +69,9 @@ public class CommonDS extends BasicDS implements SourceStream {
         }
 
         // #ifndef ENABLE_CDC [
-        if (is instanceof com.sun.cldc.io.ResourceInputStream) {
+        // microMIDP: a byte-array stream has an exact size for native media buffering.
+        if (is instanceof com.sun.cldc.io.ResourceInputStream ||
+            is instanceof java.io.ByteArrayInputStream) {
             try {
                 contentLength = is.available();
             } catch (IOException e) {

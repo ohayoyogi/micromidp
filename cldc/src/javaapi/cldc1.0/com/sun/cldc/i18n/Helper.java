@@ -38,11 +38,6 @@ import java.io.*;
 public class Helper {
 
     /**
-     * The name of the default character encoding
-     */
-    private static String defaultEncoding;
-
-    /**
      * Default path to the J2ME classes
      */
     private static String defaultMEPath;
@@ -51,17 +46,17 @@ public class Helper {
      * Class initializer
      */
     static {
-        /* Get the default encoding name */
-        defaultEncoding = System.getProperty("microedition.encoding");
-        if (defaultEncoding == null) {
-            defaultEncoding = "ISO8859_1";
-        }
-
         /*  Get the default encoding name */
         defaultMEPath = System.getProperty("com.sun.cldc.i18n.Helper.i18npath");
         if (defaultMEPath == null) {
             defaultMEPath = "com.sun.cldc.i18n.j2me";
         }
+    }
+
+    private static String getDefaultEncoding() {
+        // microMIDP: the ROM image may be initialized before a suite is selected.
+        String encoding = System.getProperty("microedition.encoding");
+        return encoding == null ? "ISO8859_1" : encoding;
     }
 
 /*------------------------------------------------------------------------------*/
@@ -75,6 +70,7 @@ public class Helper {
      * @return                 A new reader for the stream
      */
     public static Reader getStreamReader(InputStream is) {
+        String defaultEncoding = getDefaultEncoding();
         try {
             return getStreamReader(is, defaultEncoding);
         } catch(UnsupportedEncodingException x) {
@@ -176,6 +172,7 @@ public class Helper {
      * @return                 A new writer for the stream
      */
     public static Writer getStreamWriter(OutputStream os) {
+        String defaultEncoding = getDefaultEncoding();
         try {
             return getStreamWriter(os, defaultEncoding);
         } catch(UnsupportedEncodingException x) {
@@ -238,6 +235,7 @@ public class Helper {
      * @return                 A new char array
      */
     public static char[] byteToCharArray(byte[] buffer, int offset, int length) {
+        String defaultEncoding = getDefaultEncoding();
         try {
             return byteToCharArray(buffer, offset, length, defaultEncoding);
         } catch(UnsupportedEncodingException x) {
@@ -258,6 +256,7 @@ public class Helper {
      * @return                 A new byte array
      */
     public static byte[] charToByteArray(char[] buffer, int offset, int length) {
+        String defaultEncoding = getDefaultEncoding();
         try {
             return charToByteArray(buffer, offset, length, defaultEncoding);
         } catch(UnsupportedEncodingException x) {

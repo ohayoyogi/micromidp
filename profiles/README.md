@@ -1,7 +1,7 @@
 # プロファイル
 
-このディレクトリは空です。現在動作しているプロファイルは MIDP 2.0 のみであり、MIDP 2.0 は phoneME 本体に含まれています。
-MIDP 以外の Java API プロファイルを追加する際の配置先として用意しています。
+phoneME の MIDP に追加するプロファイルを置きます。
+`kddi/` は旧 EZplus アプリが使う KDDIP の一部を実装しています。
 
 ## 機種とプロファイルを別軸に分ける理由
 
@@ -32,15 +32,17 @@ CLDC VM + javacall     共有
 
 `jsr135/` と同じ形の追加モジュールで、既定では無効です。
 有効にするには、MIDP のビルドに `USE_KDDIP=true KDDIP_DIR=<profiles/kddi のパス>` を渡します（`USE_KDDIP=true` のときは `USE_JAPANESE_CONV=true` も自動的に有効になります）。
+Linux では `USE_KDDIP=true scripts/build-phoneme-linux.sh` で有効にします。[KJX の取り込みと実行](../docs/KJX.md)
 
 | 項目 | 内容 |
 |---|---|
 | プロファイル識別 | 有効時、`microedition.profiles` に `KDDIP-3.0` が加わる。インストーラは必要なプロファイルの版が、列挙された版以下であれば受け入れるので、`KDDIP-1.0`、`2.0`、`2.5` の JAD も通る |
 | 無効時 | `microedition.profiles` は `MIDP-2.1 MIDP-2.0 MIDP-1.0` のまま |
-| クラスライブラリ | `com.kddi.system` の `PhoneSystem`、`PhoneState`、`DeviceController` と関連する例外・リスナ。`com.jblend.graphics.m3d`（3D、下記）と `com.jblend.graphics.util.Calc`。これ以外の `com.kddi.*` と `com.jblend.*` は未実装 |
+| クラスライブラリ | `com.kddi.system` の `PhoneSystem`、`PhoneState`、`DeviceController` と関連する例外・リスナ。`com.jblend.graphics.m3d`（3D、下記）と `com.jblend.graphics.util.Calc` |
+| メディア API | `MediaPlayerBox` と `MediaResource` による SMAF のバックグラウンド再生。繰り返し回数の指定、停止、破棄に対応 |
 | 端末機能 | LED、バイブ、バックライト制御、電池残量、電波強度は持たない。制御は無視し、状態は `NO_SUPPORT` を返す |
 | キーの状態 | `PhoneSystem.getKeyState` は、ターゲットのキー入力（`vkvm_send_key`）で押されていて、まだ離されていないキーをビットで返す。斜め方向は持たない |
-| 未対応 | `getID()` は仮の `0000` |
+| 未対応 | `getID()` は仮の `0000`。メディアの前景再生、イベント通知、SMAF 以外の KDDI 音声形式は未実装 |
 
 プロファイルの列挙は `midp/src/configuration/configuration_xml/share/profiles_midp.xml` と `profiles_kddip.xml` にあり、`lib.gmk` が `USE_KDDIP` で選びます。
 

@@ -88,8 +88,23 @@ class Parse(unittest.TestCase):
         self.assertTrue(any("no MIDlet-Jar-Size" in w for w in result.warnings))
         self.assertIn(b"MIDlet-Jar-Size:", result.normalized_jad())
 
+    def test_jar_url_points_to_extracted_sibling(self):
+        jad = with_size(make_jar()) + "MIDlet-Jar-URL: Download.jar\r\n"
+        result = kjx.parse(make_kjx(jad, jad_name="Different.jad"))
+        with tempfile.TemporaryDirectory() as directory:
+            jad_path, jar_path = kjx.extract(result, Path(directory))
+            attrs = dict(kjx.parse_attributes(jad_path.read_text(encoding="utf-8")))
+            self.assertEqual(attrs["MIDlet-Jar-URL"], jar_path.name)
+
+    def test_missing_jar_url_is_added(self):
+        attrs = kjx.parse_attributes(JAD_TEXT)
+        no_url = "".join(f"{key}: {value}\r\n" for key, value in attrs if key != "MIDlet-Jar-URL")
+        result = kjx.parse(make_kjx(no_url))
+        self.assertIn(b"MIDlet-Jar-URL: Game.jar\r\n", result.normalized_jad())
+
     def test_normalized_jad_is_utf8_and_keeps_attributes(self):
-        result = kjx.parse(make_kjx(with_size(make_jar())))
+        jad = with_size(make_jar()) + "MIDlet-Jar-URL: Game.jar\r\n"
+        result = kjx.parse(make_kjx(jad))
         text = result.normalized_jad().decode("utf-8")
         self.assertIn("MIDlet-X-Note: 全角", text)
         self.assertEqual([k for k, _ in kjx.parse_attributes(text)],
@@ -175,7 +190,7 @@ class Rejects(unittest.TestCase):
         data = make_kjx(with_size(make_jar()))
         self.check(data[:2], "unsupported", "NOT_KJX")
         self.check(data[:4], "corrupt", "TRUNCATED")
-        jad_end = len(make_kjx(with_size(make_jar()), jar=b"")) 
+        jad_end = len(make_kjx(with_size(make_jar()), jar=b""))
         self.check(data[:jad_end], "corrupt", "TRUNCATED")
 
     def test_jad_length_larger_than_file(self):

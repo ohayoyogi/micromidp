@@ -43,7 +43,7 @@ for name,enc,codec in (("SJIS","SJIS","cp932"),("MS932","MS932","cp932"),("Shift
         for l in list(range(0x81,0xA0))+list(range(0xE0,0xFD)):
             for t in range(0x40,0xFD):
                 if t==0x7F: continue
-                try: s=bytes([l,t]).decode('cp932'); 
+                try: s=bytes([l,t]).decode('cp932');
                 except: continue
                 if len(s)==1: chars.append((bytes([l,t]),s))
         for b in range(0x20,0x7F): chars.append((bytes([b]),chr(b)))

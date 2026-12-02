@@ -20,6 +20,9 @@ SUBSYSTEM_KDDIP_JAVA_FILES = \
 		OperationModeListener.java \
 		PhoneState.java \
 		PhoneSystem.java) \
+	$(addprefix $(KDDIP_SRC_DIR)/classes/com/kddi/media/, \
+		MediaPlayerBox.java \
+		MediaResource.java) \
 	$(addprefix $(KDDIP_SRC_DIR)/classes/com/jblend/graphics/m3d/, \
 		ActionTable.java \
 		AffineTrans3D.java \

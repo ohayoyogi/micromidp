@@ -38,6 +38,10 @@ unsigned int vkvm_key_bits(void) {
     return key_bits;
 }
 
+void vkvm_clear_key_bits(void) {
+    key_bits = 0;
+}
+
 void vkvm_send_key(javacall_key key, javacall_keypress_type type) {
     uint32_t bit = kddi_bit(key);
     if (type == JAVACALL_KEYRELEASED) {
@@ -49,7 +53,7 @@ void vkvm_send_key(javacall_key key, javacall_keypress_type type) {
 }
 
 void vkvm_tap_key(javacall_key key) {
-    javanotify_key_event(key, JAVACALL_KEYPRESSED);
+    vkvm_send_key(key, JAVACALL_KEYPRESSED);
 
     /*
      * A gap between press and release.
@@ -62,7 +66,7 @@ void vkvm_tap_key(javacall_key key) {
      */
     vkvm_sleep_ms(30);
 
-    javanotify_key_event(key, JAVACALL_KEYRELEASED);
+    vkvm_send_key(key, JAVACALL_KEYRELEASED);
 }
 
 void vkvm_send_pen(int x, int y, javacall_penevent_type type) {

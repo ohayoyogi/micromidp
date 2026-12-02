@@ -44,6 +44,9 @@ void vkvm_send_key(javacall_key key, javacall_keypress_type type);
  */
 unsigned int vkvm_key_bits(void);
 
+/** Forget held keys when starting a VM session, without posting input events. */
+void vkvm_clear_key_bits(void);
+
 /** Press then release, for a source that has no notion of holding a key. */
 void vkvm_tap_key(javacall_key key);
 

@@ -114,9 +114,11 @@ make -C targets/libretro platform=win                         # → micromidp_li
 ### RetroArch で JAR を読み込む
 
 1. 「コアをロード」で `cores/micromidp_libretro.dll`（Linux では `.so`）を選択します。
-2. 「コンテンツをロード」で `*.jar` または `*.jad` を選択します（JAR を省略してコアを起動すると AMS が立ち上がります）。
+2. 「コンテンツをロード」で `*.kjx`、`*.jar` または `*.jad` を選択します。コンテンツを省略すると AMS が起動します。
 
-`*.jar` が一覧に出ない場合は、`info/micromidp_libretro.info` を RetroArch の Core Info ディレクトリへ配置したあと、RetroArch を終了して `info/core_info.cache` を削除し再起動してください（配布パッケージには自動更新用の `info/core_info.refresh` を同梱しています）。
+KJX はコアから直接インストールできます。KDDI 独自 API を使うアプリには KDDIP が必要です。[KJX の取り込みと実行](../../docs/KJX.md)
+
+コンテンツが一覧に出ない場合は、`info/micromidp_libretro.info` を RetroArch の Core Info ディレクトリへ配置したあと、RetroArch を終了して `info/core_info.cache` を削除し再起動してください（配布パッケージには自動更新用の `info/core_info.refresh` を同梱しています）。
 
 ## 検証用 MIDlet とデスクトップ実行
 

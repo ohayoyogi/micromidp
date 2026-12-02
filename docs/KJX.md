@@ -1,25 +1,74 @@
-# KJX コンテナの取り込み
+# KJX の取り込みと実行
 
 KDDI の旧 EZplus 向けアプリは、JAD と JAR を 1 つにまとめた `.kjx` として配布されました。
 `tools/kjx.py` は、この `.kjx` を検証し、JAD と JAR に分けて取り出します。
 標準ライブラリだけで動くため、Python 3.8 以降があれば使えます。
 
-この段階で実現しているのは、コンテナの解析と取り出しです。
-取り出した JAR が起動するかどうかは別の問題で、KDDI 独自 API と `KDDIP` プロファイルへの対応は未実装です（[対応状況](STATUS.md)）。
-実際の KJX ファイルでの動作は確認していません。テストに使っているのは、この文書の構造から作った自作のファイルだけです。
+KDDI 独自 API を使うアプリの実行には、KDDIP を有効にしたランタイムが必要です。
+SMAF 音声を再生するには、micro-smaf-synth を組み込んだフロントエンドを使います。
 
-## 使い方
+## RetroArch で直接開く
+
+microMIDP コアをロードし、「コンテンツをロード」から `.kjx` を選びます。
+コアは内蔵 JAD を Shift_JIS（CP932）で読み、内蔵 JAR を通常の MIDP インストーラで登録します。
+Python や事前の変換は不要です。JAD の属性はアプリから参照でき、JAR のマニフェストは書き換えません。
+
+KDDIP を有効にしたランタイムでは、KJX からインストールしたアプリと、KDDIP プロファイルを宣言するアプリの既定文字コードを Shift_JIS（CP932）にします。JAD のプロファイルが MIDP-1.0 のアプリにも KJX から起動した場合は適用します。アプリが文字コードを指定した場合は、その指定を使います。
+
+## JAD と JAR を取り出す
 
 ```sh
-python3 tools/kjx.py info Game.kjx
-python3 tools/kjx.py extract Game.kjx out/
+uv run --no-project python tools/kjx.py info Game.kjx
+uv run --no-project python tools/kjx.py extract Game.kjx out/
 ```
 
 `info` はヘッダ、JAD の属性、警告を JSON で表示します。
 `extract` は `out/` に UTF-8 の `Game.jad` と、正規化した `Game.jar` を書き出します。
 既存のファイルは上書きせず、エラーにします。
 
-PC 側の入口は次の 3 つです。どれも同じ検証と正規化を通ります。
+## Linux ランタイムのビルド
+
+JDK 8 と 32 ビット ABI 用のツールチェーンを用意します。必要なパッケージは [Linux スタック](LINUX.md) を参照してください。
+
+```sh
+export LINUX_BUILD_ROOT="$PWD/build/linux-kddip"
+JDK8=/path/to/jdk8 USE_KDDIP=true scripts/build-phoneme-linux.sh
+scripts/fetch-micro-smaf-synth.sh
+make -C targets/linuxdev VKVM_SYNTH=mss runtime
+```
+
+例えば x86_64 の Linux では、実行ファイルと設定が `build/linuxdev/i386/runtime/` に生成されます。
+Wayland 対応が有効なビルドなら、次のように抽出済み JAR を起動できます。
+
+```sh
+cd build/linuxdev/i386/runtime
+./micromidp-linuxdev --display wayland /path/to/out/Game.jar
+```
+
+フレームバッファを使う端末と仮想パネルでの起動方法は [Linux 端末フロントエンド](LINUX-DEVICE.md) を参照してください。
+日本語の描画には、Unifont の HEX ファイルを `lib/unifont.hex` に置くか、`--font` で指定します。
+
+### 確認したアプリの依存関係
+
+各 JAR のクラス参照を調べた結果、4 本とも `com.kddi.media.MediaPlayerBox` と
+`com.kddi.media.MediaResource` を使っていました。これらのクラスでは、メモリ上の SMAF データを
+既存の MMAPI 経由で再生します。押下中のキーを読む `PhoneSystem.getKeyState(false)` は、
+Linux のキー入力から更新するビットマスクを返します。
+
+検証用の 4 本のうち、JAD の表記は MIDP-1.0 が 1 本、KDDIP-3.0 が 3 本で、CLDC はすべて 1.0 です。JAD の表記が MIDP-1.0 でも、KDDI の API を使うアプリには KDDIP が必要です。
+
+### Linux での動作確認
+
+2026-12-01 に Linux i386 の仮想パネル（240×320、Unifont、micro-smaf-synth）で、
+4 本とも新規インストールから起動し、キーを操作して本編の画面を確認しました。
+インストール済み JAR の SHA-256 は、各 KJX から抽出した JAR と一致しました。
+4 本とも WAV 出力に非ゼロの PCM サンプルが含まれました。
+
+音楽が無効な状態で始まるアプリでは、設定を有効にしてから再生を確認します。
+
+## その他の取り込み方法
+
+次の入口も同じ KJX の検証と正規化を使います。
 
 | 用途 | 使い方 |
 |---|---|
@@ -27,24 +76,23 @@ PC 側の入口は次の 3 つです。どれも同じ検証と正規化を通�
 | 同梱コンテンツ | `samples/prebuilt/` に `.kjx` を置いて `scripts/build-content.sh` を実行する |
 | Windows で試す | `scripts/run-phoneme-windows.ps1 -Action Install -Content 〈ファイル〉`（`.kjx` `.jar` `.jad`） |
 
-マイコンのファームウェアは `.kjx` を読みません。変換は PC 側で済ませ、JAR だけを書き込みます。
+マイコン用イメージの生成では PC 側で変換し、JAR を書き込みます。
 `make-image.py` は MIDP 2.0 の JAR しか受け付けないため、`MicroEdition-Profile` が KDDI のプロファイルの JAR は、取り出した後の検査で拒否されます。
 
 ## JAD の属性を JAR に統合する理由
 
-マイコン用イメージの経路と、`build-content.sh` の経路は、JAR だけをインストールします。
+Linux フロントエンドなどに抽出済み JAR を渡す場合、インストーラは JAR のマニフェストを読みます。
 JAD にしかない属性（`MIDlet-X-*` など）は、JAR のマニフェストに書かれていない限りアプリから見えません。
 `extract` と `make-image.py` は、JAD の属性を JAR のマニフェストの主セクションへ書き込んだ JAR を出力します。
 
 - 同名の属性は JAD の値で置き換えます。
 - `MIDlet-Jar-URL` と `MIDlet-Jar-Size` は JAR 自身を指す属性なので、統合しません。
 - マニフェスト以外のエントリと、マニフェストの主セクション以外はそのまま残します。
-- 出力する JAD の `MIDlet-Jar-Size` は、統合後の JAR の大きさです。`MIDlet-Jar-URL` は元の値のまま残るので、JAD 経由でのインストールには使えません。
+- 出力する JAD の `MIDlet-Jar-Size` と `MIDlet-Jar-URL` は、統合後の JAR の大きさと、同じディレクトリに出力した JAR の名前に設定します。
 
 Linux（armhf）の `runMidlet` で、属性を表示する確認用 MIDlet を使って確かめました。
 JAD の URL でインストールすると、JAD にしかない属性が読めます。JAR の URL だけでインストールすると読めず（`null`）、同名の属性はマニフェストの値になります。
 `kjx.py` で統合した JAR を JAR の URL でインストールした場合は、JAD にしかない属性が読め、同名の属性は JAD の値になります。
-確認に使ったのは自作の MIDlet と自作の KJX で、実際の KJX ではありません。
 
 ## 終了コード
 
@@ -71,7 +119,7 @@ JAD の URL でインストールすると、JAD にしかない属性が読め�
 | JAD 本体 | JAD の長さ |
 | JAR | ファイルの残り全部 |
 
-## 検証と正規化
+## `tools/kjx.py` の検証と正規化
 
 - 各長さがファイルの範囲内であることを確認します。
 - ファイル名は Shift_JIS（CP932）として復号し、区切り文字（`/` `\` `:`）、`.`、`..`、制御文字を含む名前を拒否します。JAD 名は `.jad` で終わる必要があります。
@@ -84,6 +132,5 @@ JAD の URL でインストールすると、JAD にしかない属性が読め�
 ## 未対応・未検証
 
 - **配布用チェックサム**：位置と算法を裏づける資料が無いため、検証しません。
-- **形式の差**：`start_jad_pos` の意味、複数の JAD やリソースを含む形式など、サンプルごとの差は確認できていません。実際の KJX を扱うときは、利用条件を確認したうえで `info` の出力をサンプルごとに記録してください。
-- **libretro の直接読み込み**：入力受付は拡張子 `kjx` を許可していますが、C 側にこの解析はありません。`extract` で取り出した JAR を渡してください。
-- **Windows のスクリプト**：`-Content` は Windows で実行して確認していません。
+- `start_jad_pos` の意味や、複数の JAD を含む形式は未確認です。
+- Windows 実機の RetroArch と、マイコン実機での実行は未検証です。

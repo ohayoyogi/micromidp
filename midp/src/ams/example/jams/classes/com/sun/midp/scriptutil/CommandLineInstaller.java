@@ -28,6 +28,7 @@ package com.sun.midp.scriptutil;
 
 import javax.microedition.midlet.MIDlet;
 import com.sun.midp.installer.*;
+import com.sun.midp.io.FileUrl;
 import com.sun.midp.configurator.Constants;
 import com.sun.midp.main.Configuration;
 
@@ -115,13 +116,21 @@ public class CommandLineInstaller extends MIDlet implements InstallListener,
 
         // If a scheme is omitted, handle the url
         // as a file on the local file system.
-        final String scheme = Installer.getUrlScheme(url, "file");
+        int len = url.length();
+        String extension = len >= 4 ? url.substring(len - 4) : "";
+        boolean kjx = ".kjx".equalsIgnoreCase(extension);
+        final String scheme = Installer.getUrlScheme(
+                kjx ? FileUrl.encodeFilePath(url) : url, "file");
 
-        for (int i = 0; i < supportedUrlTypes.length << 1; i++, i++) {
-            if (supportedUrlTypes[i].equals(scheme)) {
-                installerClassName = "com.sun.midp.installer." +
-                    supportedUrlTypes[i+1];
-                break;
+        if ("file".equals(scheme) && kjx) {
+            installer = new KjxInstaller();
+        } else {
+            for (int i = 0; i < supportedUrlTypes.length; i += 2) {
+                if (supportedUrlTypes[i].equals(scheme)) {
+                    installerClassName = "com.sun.midp.installer." +
+                        supportedUrlTypes[i+1];
+                    break;
+                }
             }
         }
 
@@ -173,9 +182,7 @@ public class CommandLineInstaller extends MIDlet implements InstallListener,
 
         // install the suite
         int lastInstalledMIDletId;
-        int len = url.length();
-        boolean jarOnly = (len >= 4 &&
-            ".jar".equalsIgnoreCase(url.substring(len - 4, len)));
+        boolean jarOnly = ".jar".equalsIgnoreCase(extension);
 
         try {
             if (jarOnly) {

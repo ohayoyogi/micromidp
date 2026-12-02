@@ -148,16 +148,22 @@ class Kjx:
         return merge_jad_into_jar(self.jar, self.attributes)
 
     def normalized_jad(self) -> bytes:
-        """The JAD as UTF-8 with CRLF lines and MIDlet-Jar-Size set to installable_jar()."""
+        """The extracted JAD, with metadata pointing at its sibling JAR."""
         size = len(self.installable_jar())
+        extracted_jar = self.jad_name[:-4] + ".jar"
         lines = []
-        seen = False
+        seen_size = False
+        seen_url = False
         for key, value in self.attributes:
             if key == "MIDlet-Jar-Size":
-                value, seen = str(size), True
+                value, seen_size = str(size), True
+            elif key == "MIDlet-Jar-URL":
+                value, seen_url = extracted_jar, True
             lines.append(f"{key}: {value}")
-        if not seen:
+        if not seen_size:
             lines.append(f"MIDlet-Jar-Size: {size}")
+        if not seen_url:
+            lines.append(f"MIDlet-Jar-URL: {extracted_jar}")
         return ("\r\n".join(lines) + "\r\n").encode("utf-8")
 
     def summary(self) -> dict:

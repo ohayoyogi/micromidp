@@ -1,6 +1,6 @@
 display_name = "micromidp (J2ME)"
 authors = "micromidp contributors"
-supported_extensions = "jar|jad"
+supported_extensions = "jar|jad|kjx"
 corename = "micromidp"
 manufacturer = "micromidp"
 categories = "Emulator"
