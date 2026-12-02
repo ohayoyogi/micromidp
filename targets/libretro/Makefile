@@ -128,8 +128,8 @@ override CPPFLAGS += -DVKVM_AUDIO_RATE=$(AUDIO_RATE)
 VKVM_SYNTH ?= psg
 MSS_OBJS :=
 ifeq ($(VKVM_SYNTH),mss)
-  ifneq ($(platform),unix)
-    $(error VKVM_SYNTH=mss is wired for platform=unix only)
+  ifeq ($(filter unix win,$(platform)),)
+    $(error VKVM_SYNTH=mss requires platform=unix or platform=win)
   endif
   MSS_DIR ?= $(ROOT)/third_party/micro-smaf-synth
   ifeq ($(wildcard $(MSS_DIR)/mss.mk),)
@@ -141,8 +141,12 @@ ifeq ($(VKVM_SYNTH),mss)
   # in multimedia.c can hand over.
   VKVM_SYNTH_VOICES ?= 16
   VKVM_SYNTH_ARENA_BYTES ?= 262144
-  override CPPFLAGS += -DVKVM_SYNTH_MSS=1 -DVKVM_MSS_PROFILE_FILE=1 -DVKVM_SYNTH_VOICES=$(VKVM_SYNTH_VOICES) \
+  override CPPFLAGS += -DVKVM_SYNTH_MSS=1 -DVKVM_SYNTH_VOICES=$(VKVM_SYNTH_VOICES) \
       -DVKVM_SYNTH_ARENA_BYTES=$(VKVM_SYNTH_ARENA_BYTES) -I$(MSS_INCLUDE_DIR)
+  # External profiles use POSIX allocation. The Windows core uses the built-in bank.
+  ifeq ($(platform),unix)
+    override CPPFLAGS += -DVKVM_MSS_PROFILE_FILE=1
+  endif
   HEADERS_MSS := $(MSS_INCLUDE_DIR)/mss/mss.h
   MSS_OBJS := $(OBJ_DIR)/common/synth_mss.o \
       $(patsubst %.c,$(OBJ_DIR)/mss/%.o,$(notdir $(MSS_SOURCES)))

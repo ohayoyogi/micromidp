@@ -15,6 +15,8 @@ Python や事前の変換は不要です。JAD の属性はアプリから参照
 
 KDDIP を有効にしたランタイムでは、KJX からインストールしたアプリと、KDDIP プロファイルを宣言するアプリの既定文字コードを Shift_JIS（CP932）にします。JAD のプロファイルが MIDP-1.0 のアプリにも KJX から起動した場合は適用します。アプリが文字コードを指定した場合は、その指定を使います。
 
+Windows の 32 ビット版 RetroArch で使う DLL は、[Windows 用 libretro の手順](../targets/libretro/README.md) でビルドできます。
+
 ## JAD と JAR を取り出す
 
 ```sh

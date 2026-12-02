@@ -106,6 +106,15 @@ JDK8=/path/to/jdk8 ./scripts/build-phoneme-windows-mingw.sh   # スタック一�
 make -C targets/libretro platform=win                         # → micromidp_libretro.dll
 ```
 
+KDDIP と SMAF を有効にして Windows の 32 ビット版 RetroArch で使う DLL を作ります。
+
+```sh
+JDK8=/path/to/jdk8 USE_KDDIP=true scripts/build-phoneme-windows-mingw.sh
+scripts/fetch-micro-smaf-synth.sh
+make -C targets/libretro platform=win VKVM_SYNTH=mss \
+    WINDOWS_OUT="$PWD/build/windows-mingw/i386-kddip"
+```
+
 - **MSVC ビルドとの違い**: Windows 上の MSVC ビルド（`scripts/build-phoneme-windows.sh` / `.ps1`）は上流の `phoneMEFeature/win32_x86` を使う `runMidlet.exe` 向けです。こちらは MCU ターゲットと同じ `javacall/implementation/` をビルドする libretro コア向けです。
 - **ツールチェーン**: `gcc-mingw-w64-i686-posix` と `g++-mingw-w64-i686-posix` が必要です（`net_posix` が pthread を使うため win32 スレッド版では最終リンクに失敗します）。
 - **単一 DLL 化**: `-static` で libgcc・libstdc++・winpthread を取り込み、実行時依存を `KERNEL32` / `WS2_32` / `msvcrt` のみに抑えています。

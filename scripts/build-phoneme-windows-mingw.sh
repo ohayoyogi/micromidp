@@ -19,7 +19,12 @@ set -euo pipefail
 ROOT="${MICROMIDP_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 ROOT=$(cd "$ROOT" && pwd)
 PM="$ROOT"
-OUT="${WINDOWS_MINGW_BUILD_ROOT:-$ROOT/build/windows-mingw/i386}"
+USE_KDDIP="${USE_KDDIP:-false}"
+variant=i386
+if [ "$USE_KDDIP" = true ]; then
+    variant=i386-kddip
+fi
+OUT="${WINDOWS_MINGW_BUILD_ROOT:-$ROOT/build/windows-mingw/$variant}"
 
 #
 # The posix-threads MinGW, not the win32-threads one.
@@ -144,6 +149,7 @@ echo '=== 4/4 MIDP ==='
 make -C "$PM/midp/build/javacall" JAVACALL_PLATFORM=linux_i386_gcc \
     TARGET_CPU=i386 HOST_CPU=i386 USE_JSR_293=false \
     USE_JSR_135=true JSR_135_DIR="$PM/jsr135" ABSTRACTIONS_DIR="$PM/abstractions" \
+    USE_KDDIP="$USE_KDDIP" KDDIP_DIR="$PM/profiles/kddi" \
     GNU_TOOLS_DIR=/usr GNU_TOOLS_BINDIR="$CROSS_PREFIX" \
     EXTRA_CPPFLAGS="$WINDOWS_CPPFLAGS $FONT_DEFS ${EXTRA_CPPFLAGS:-}" \
     MICROMIDP_TARGET_CFLAGS="$WINDOWS_CPPFLAGS $FONT_DEFS ${MICROMIDP_TARGET_CFLAGS:-}" \
@@ -172,4 +178,4 @@ esac
 
 echo
 echo "built windows-mingw i386 stack: $OUT"
-echo "For the libretro core: make -C targets/libretro platform=win"
+echo "For the libretro core: make -C targets/libretro platform=win WINDOWS_OUT=$OUT"
