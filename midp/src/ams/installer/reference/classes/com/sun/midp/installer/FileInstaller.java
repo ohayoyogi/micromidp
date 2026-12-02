@@ -26,6 +26,7 @@
 
 package com.sun.midp.installer;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import javax.microedition.io.ConnectionNotFoundException;
@@ -33,6 +34,12 @@ import javax.microedition.io.Connector;
 import javax.microedition.io.InputConnection;
 import com.sun.midp.io.j2me.storage.RandomAccessStream;
 import com.sun.midp.io.FileUrl;
+import com.sun.midp.jarutil.JarReader;
+import com.sun.midp.midlet.MIDletSuite;
+import com.sun.midp.midletsuite.MIDletSuiteCorruptedException;
+import com.sun.midp.midletsuite.MIDletSuiteImpl;
+import com.sun.midp.midletsuite.MIDletSuiteStorage;
+import com.sun.midp.midletsuite.MIDletSuiteLockedException;
 
 /**
  * An Installer allowing to install a midlet suite from a file.
@@ -48,6 +55,82 @@ public class FileInstaller extends Installer {
      */
     public FileInstaller() {
         super();                
+    }
+
+    /** Finds a standalone local JAR that is already installed with the same contents. */
+    public static int findInstalledJar(String url) throws IOException,
+            MIDletSuiteCorruptedException, MIDletSuiteLockedException {
+        String path = FileUrl.decodeFilePath(getUrlPath(FileUrl.encodeFilePath(url)));
+        byte[] manifest = JarReader.readJarEntry(path, MIDletSuite.JAR_MANIFEST);
+        if (manifest == null) {
+            return MIDletSuite.UNUSED_SUITE_ID;
+        }
+
+        ManifestProperties properties = new ManifestProperties();
+        properties.load(new ByteArrayInputStream(manifest));
+        String name = properties.getProperty(MIDletSuite.SUITE_NAME_PROP);
+        String vendor = properties.getProperty(MIDletSuite.VENDOR_PROP);
+        String version = properties.getProperty(MIDletSuite.VERSION_PROP);
+        if (name == null || vendor == null || version == null) {
+            return MIDletSuite.UNUSED_SUITE_ID;
+        }
+
+        MIDletSuiteStorage storage = MIDletSuiteStorage.getMIDletSuiteStorage();
+        int id = storage.getSuiteID(vendor, name);
+        if (id == MIDletSuite.UNUSED_SUITE_ID) {
+            return id;
+        }
+        MIDletSuiteImpl suite = storage.getMIDletSuite(id, false);
+        if (suite == null) {
+            return MIDletSuite.UNUSED_SUITE_ID;
+        }
+        try {
+            String installedPath = storage.getMidletSuiteJarPath(id);
+            String jadUrl = suite.getInstallInfo().getJadUrl();
+            // microMIDP: a descriptor-installed suite may supply extra properties.
+            if (installedPath != null && (jadUrl == null || jadUrl.length() == 0) &&
+                    version.equals(suite.getProperty(MIDletSuite.VERSION_PROP)) &&
+                    sameArchive(path, installedPath)) {
+                return id;
+            }
+            return MIDletSuite.UNUSED_SUITE_ID;
+        } finally {
+            suite.close();
+        }
+    }
+
+    private static boolean sameArchive(String first, String second) throws IOException {
+        RandomAccessStream left = new RandomAccessStream();
+        RandomAccessStream right = new RandomAccessStream();
+        left.connect(first, Connector.READ);
+        try {
+            right.connect(second, Connector.READ);
+            try {
+                if (left.getSizeOf() != right.getSizeOf()) {
+                    return false;
+                }
+                byte[] leftBytes = new byte[4096];
+                byte[] rightBytes = new byte[leftBytes.length];
+                for (;;) {
+                    int length = left.readBytes(leftBytes, 0, leftBytes.length);
+                    if (length != right.readBytes(rightBytes, 0, rightBytes.length)) {
+                        return false;
+                    }
+                    if (length <= 0) {
+                        return length == -1;
+                    }
+                    for (int i = 0; i < length; i++) {
+                        if (leftBytes[i] != rightBytes[i]) {
+                            return false;
+                        }
+                    }
+                }
+            } finally {
+                right.disconnect();
+            }
+        } finally {
+            left.disconnect();
+        }
     }
 
     /**

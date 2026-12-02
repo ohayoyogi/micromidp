@@ -26,11 +26,14 @@
 
 package com.sun.midp.scriptutil;
 
+import java.io.IOException;
 import javax.microedition.midlet.MIDlet;
 import com.sun.midp.installer.*;
 import com.sun.midp.io.FileUrl;
 import com.sun.midp.configurator.Constants;
 import com.sun.midp.main.Configuration;
+import com.sun.midp.midlet.MIDletSuite;
+import com.sun.midp.midletsuite.MIDletSuiteCorruptedException;
 
 /**
  * A command-line installer. Allows to install midlet either from
@@ -41,7 +44,7 @@ import com.sun.midp.main.Configuration;
  *   <li>arg-0: currently must be "I" == install
  *   (for consistency with GraphicalInstaller)</li>
  *   <li>arg-1: URL of the midlet suite to install
- *   <li>arg-2: a storage ID where to save the suite's jar file
+ *   <li>arg-2: a storage ID, or "reuse" to open an identical installed JAR
  */
 public class CommandLineInstaller extends MIDlet implements InstallListener,
         Runnable {
@@ -76,7 +79,7 @@ public class CommandLineInstaller extends MIDlet implements InstallListener,
     /** Prints a message about the midlet usage. */
     private void showUsage() {
         System.out.println("Usage: ./runMidlet internal " +
-                           "CommandLineInstaller I <url> [storageId]");
+                           "CommandLineInstaller I <url> [storageId|reuse]");
     }
 
     /** Installs a new MIDlet suite. */
@@ -106,7 +109,8 @@ public class CommandLineInstaller extends MIDlet implements InstallListener,
 
         int storageId = Constants.INTERNAL_STORAGE_ID;
         String strStorageId = getAppProperty("arg-2");
-        if (strStorageId != null) {
+        boolean reuse = "reuse".equals(strStorageId);
+        if (strStorageId != null && !reuse) {
             try {
                 storageId = Integer.parseInt(strStorageId);
             } catch (NumberFormatException nfe) {
@@ -119,8 +123,9 @@ public class CommandLineInstaller extends MIDlet implements InstallListener,
         int len = url.length();
         String extension = len >= 4 ? url.substring(len - 4) : "";
         boolean kjx = ".kjx".equalsIgnoreCase(extension);
+        boolean jarOnly = ".jar".equalsIgnoreCase(extension);
         final String scheme = Installer.getUrlScheme(
-                kjx ? FileUrl.encodeFilePath(url) : url, "file");
+                kjx || reuse ? FileUrl.encodeFilePath(url) : url, "file");
 
         if ("file".equals(scheme) && kjx) {
             installer = new KjxInstaller();
@@ -182,9 +187,23 @@ public class CommandLineInstaller extends MIDlet implements InstallListener,
 
         // install the suite
         int lastInstalledMIDletId;
-        boolean jarOnly = ".jar".equalsIgnoreCase(extension);
-
         try {
+            if (reuse && jarOnly && "file".equals(scheme) &&
+                    (domain == null || domain.length() == 0)) {
+                int installedId = MIDletSuite.UNUSED_SUITE_ID;
+                try {
+                    installedId = FileInstaller.findInstalledJar(url);
+                } catch (IOException ignored) {
+                    // The installer reports validation failures and can recover the suite.
+                } catch (MIDletSuiteCorruptedException ignored) {
+                    // A damaged suite has to go through the installer.
+                }
+                if (installedId != MIDletSuite.UNUSED_SUITE_ID) {
+                    System.out.println("The suite is already installed, ID: " + installedId);
+                    notifyDestroyed();
+                    return;
+                }
+            }
             if (jarOnly) {
                 lastInstalledMIDletId = installer.installJar(url, null,
                     storageId, false, false, this);

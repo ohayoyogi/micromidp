@@ -79,10 +79,12 @@ size_t vkvm_audio_pump(short *out, size_t frames);
 #include <javacall_lifecycle.h>
 #include <javacall_properties.h>
 
+#include <inttypes.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
@@ -563,31 +565,6 @@ static int make_dirs(const char *path) {
     return 0;
 }
 
-/* The content's file name without directory or extension, used as the storage name. */
-static void content_stem(const char *path, char *out, size_t cap) {
-    const char *base = path;
-    const char *p;
-    size_t n;
-
-    for (p = path; *p != '\0'; p++) {
-        if (*p == '/' || *p == '\\' || *p == ':') {
-            base = p + 1;
-        }
-    }
-    n = strlen(base);
-    for (p = base + n; p > base; p--) {
-        if (*(p - 1) == '.') {
-            n = (size_t) ((p - 1) - base);
-            break;
-        }
-    }
-    if (n >= cap) {
-        n = cap - 1;
-    }
-    memcpy(out, base, n);
-    out[n] = '\0';
-}
-
 /* --------------------------------------------------------------- running the VM */
 
 /*
@@ -737,10 +714,58 @@ static char *heap_arg(void) {
  * reason it is safe to keep a cache of something another program can delete.
  */
 static char index_path[MAX_PATH_LEN];
-static char content_key[128];
+static char content_key[sizeof("v3:0123456789abcdef")];
 static char suite_id[24];       /* empty = not known, install first */
 static int  manager_mode;
 static char manager_jad[MAX_PATH_LEN];
+
+static uint64_t hash_bytes(uint64_t hash, const unsigned char *bytes, size_t length) {
+    size_t i;
+
+    for (i = 0; i < length; i++) {
+        hash = (hash ^ bytes[i]) * UINT64_C(1099511628211);
+    }
+    return hash;
+}
+
+/* Self-contained JAR and KJX files keep the same key when moved. A standalone JAD
+ * can resolve its JAR relative to its location, so its key still includes the path. */
+static int identify_content(void) {
+    unsigned char buffer[4096];
+    const char *path = content_url + strlen("file:///");
+    const char *extension = strrchr(path, '.');
+    const char *kind = NULL;
+    uint64_t hash = UINT64_C(14695981039346656037);
+    FILE *file = fopen(path, "rb");
+    size_t count;
+    int ok;
+
+    if (file == NULL) {
+        return 0;
+    }
+    if (extension != NULL) {
+        if (strcasecmp(extension, ".jar") == 0) {
+            kind = "jar";
+        } else if (strcasecmp(extension, ".kjx") == 0) {
+            kind = "kjx";
+        }
+    }
+    if (kind != NULL) {
+        hash = hash_bytes(hash, (const unsigned char *) kind, strlen(kind) + 1);
+    } else {
+        hash = hash_bytes(hash, (const unsigned char *) path, strlen(path) + 1);
+    }
+    while ((count = fread(buffer, 1, sizeof(buffer), file)) != 0) {
+        hash = hash_bytes(hash, buffer, count);
+    }
+    ok = !ferror(file);
+    fclose(file);
+    if (ok) {
+        snprintf(content_key, sizeof(content_key), "v%d:%016" PRIx64,
+                 kind != NULL ? 3 : 2, hash);
+    }
+    return ok;
+}
 
 static int index_lookup(const char *key, char *id, size_t idlen) {
     FILE *f = fopen(index_path, "r");
@@ -764,8 +789,8 @@ static int index_lookup(const char *key, char *id, size_t idlen) {
 }
 
 static void index_write(const char *key, const char *id) {
-    /* Rewrite rather than append: an entry for this key may already exist, and a file with
-     * two answers for one question is worse than no file. */
+    /* Reinstalling a suite with the same MIDlet-Vendor and MIDlet-Name overwrites
+     * its archive in place. Keep only the key for the content now stored at its ID. */
     char  tmp[MAX_PATH_LEN];
     FILE *in, *out;
     char  line[256];
@@ -780,7 +805,7 @@ static void index_write(const char *key, const char *id) {
         while (fgets(line, sizeof(line), in) != NULL) {
             char got_id[24], got_key[128];
             if (sscanf(line, "%23s %127[^\r\n]", got_id, got_key) == 2 &&
-                strcmp(got_key, key) != 0) {
+                strcmp(got_key, key) != 0 && (id == NULL || strcmp(got_id, id) != 0)) {
                 fprintf(out, "%s %s\n", got_id, got_key);
             }
         }
@@ -847,7 +872,9 @@ static void watch_installer(const char *text) {
                     }
                     suite_id[n] = 0;
                     used = 0;
-                    core_log(RETRO_LOG_INFO, "[micromidp] installed as suite %s\n",
+                    core_log(RETRO_LOG_INFO, strstr(line, "already installed, ID:") != NULL ?
+                             "[micromidp] reusing installed suite %s\n" :
+                             "[micromidp] installed as suite %s\n",
                              suite_id);
                     return;
                 }
@@ -879,7 +906,8 @@ static void start_install(void) {
     char *argv[VKVM_AMS_MAX_ARGV];
     int   argc = vkvm_ams_argv_install(argv, opt_kb("micromidp_heap", 2048), content_url);
 
-    core_log(RETRO_LOG_INFO, "[micromidp] installing %s\n", content_url);
+    argv[argc++] = (char *) "reuse";
+    core_log(RETRO_LOG_INFO, "[micromidp] checking or installing %s\n", content_url);
     if (start_session(argc, argv)) {
         state = STATE_INSTALL;
         state_message = "INSTALLING";
@@ -1251,7 +1279,6 @@ bool retro_load_game(const struct retro_game_info *info) {
     const char *save_dir   = NULL;
     char storage[MAX_PATH_LEN];
     char config[MAX_PATH_LEN];
-    char stem[128];
 
     /* A frontend normally unloads first, but loading a second path directly is legal
      * enough that it must not leave the first VM running underneath the new one. */
@@ -1375,12 +1402,7 @@ bool retro_load_game(const struct retro_game_info *info) {
     }
 
     /* Writable, and shared by everything. See the note above index_path. */
-    if (manager_mode) {
-        snprintf(stem, sizeof(stem), "%s", "");
-    } else {
-        content_stem(info->path, stem, sizeof(stem));
-    }
-    snprintf(content_key, sizeof(content_key), "%s", stem);
+    content_key[0] = '\0';
     snprintf(storage, sizeof(storage), "%s/micromidp/suites", save_dir);
     if (make_dirs(storage) != 0) {
         fail("BAD SAVE DIR", storage, NULL);
@@ -1586,11 +1608,6 @@ bool retro_load_game(const struct retro_game_info *info) {
         state_message = "MANAGER";
         core_log(RETRO_LOG_INFO, "[micromidp] no content: starting the application manager "
                                  "(suites in %s)\n", storage);
-    } else if (index_lookup(content_key, suite_id, sizeof(suite_id))) {
-        state = STATE_START;
-        state_message = "STARTING";
-        core_log(RETRO_LOG_INFO, "[micromidp] %s is suite %s already\n",
-                 content_key, suite_id);
     } else {
         /*
          * Four slashes. FileInstaller.getUrlPath() strips "file:///" as eight characters,
@@ -1630,9 +1647,8 @@ bool retro_load_game(const struct retro_game_info *info) {
                 }
             }
         }
-        vkvm_log_set_watch(watch_installer);
-        state = STATE_INSTALL;      /* the session itself starts on the first retro_run */
-        state_message = "INSTALLING";
+        state = STATE_INSTALL;      /* identify and install content in retro_run */
+        state_message = "LOADING";
     }
     /*
      * Audio, started here rather than in retro_init because the synthesiser is sized from
@@ -1720,10 +1736,21 @@ void retro_run(void) {
 
     switch (state) {
     case STATE_INSTALL:
-        /* The session is started on the first frame rather than in retro_load_game, so
-         * that the loading screen is already on the display when it begins. */
         if (frames_in_state == 1) {
-            start_install();
+            if (!identify_content()) {
+                fail("CANNOT READ CONTENT", loaded_content_path, NULL);
+            } else if (index_lookup(content_key, suite_id, sizeof(suite_id))) {
+                state = STATE_START;
+                state_message = "STARTING";
+                frames_in_state = 0;
+                state_started_ms = now_ms();
+                core_log(RETRO_LOG_INFO, "[micromidp] %s is suite %s already\n",
+                         loaded_content_path, suite_id);
+            } else {
+                vkvm_log_set_watch(watch_installer);
+                start_install();
+            }
+            draw_loading_screen();
             break;
         }
         poll_input();               /* discarded, but keeps the frontend's poll honest */
@@ -1760,7 +1787,7 @@ void retro_run(void) {
                 draw_loading_screen();
                 break;
             }
-            core_log(RETRO_LOG_INFO, "[micromidp] installed\n");
+            core_log(RETRO_LOG_INFO, "[micromidp] content ready\n");
             index_write(content_key, suite_id);
             state = STATE_START;
             state_message = "STARTING";
@@ -1939,7 +1966,7 @@ void retro_run(void) {
         if (!manager_mode && suite_id[0] != '\0' && midlet_frames == 0) {
             core_log(RETRO_LOG_INFO,
                      "[micromidp] suite %s drew nothing; forgetting it so %s installs "
-                     "again\n", suite_id, content_key);
+                     "again\n", suite_id, loaded_content_path);
             index_write(content_key, NULL);
             suite_id[0] = '\0';
         }

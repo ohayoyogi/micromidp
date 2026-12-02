@@ -163,15 +163,14 @@ VITAKVM_RESET_AT=120 VITAKVM_SAVE_DIR=/tmp/save \
 
 ### インストールの流れとローディング画面
 
-`retro_load_game` は同期呼び出しのためインストール処理を行わず、保存先決定と `_suites.dat` 確認のみを行って即座に戻ります。インストール本体は `retro_run` で 1 スライスずつ進めます。
+`retro_load_game` は同期呼び出しのためインストール処理を行わず、保存先とコンテンツのパスを決めて戻ります。スイートの照合とインストールは `retro_run` で進めます。
 
 ```text
-retro_load_game    保存先を決め、_suites.dat の有無で次状態を決定して即座に戻る
-  ├─ 未インストール → STATE_INSTALL
-  └─ インストール済 → STATE_START
+retro_load_game    保存先とコンテンツのパスを決めて戻る
 
 retro_run
-  STATE_INSTALL    1 フレーム目でインストーラを開始し、以降 1 スライス/フレームでローディング描画
+  STATE_INSTALL    登録済みのコンテンツは STATE_START へ進む
+                   新規の場合はインストーラを 1 スライス/フレームで動かす
                    完了（-2）→ STATE_START / 60 秒打ち切り → STATE_FAILED
   STATE_START      MIDlet セッションを開始 → STATE_RUNNING
   STATE_RUNNING    入力を送出し 1 スライス/フレームで描画。終了（-2）→ SHUTDOWN 要求
@@ -183,7 +182,11 @@ retro_run
 ### リセットとコンテンツ切り替え
 
 - **`retro_reset`**: 現在の VM を終了し、同じ保存先（インストール済みスイート索引と RMS を保持）から新しいセッションを開始します。AMS の再起動にも対応します。
-- **`retro_unload_game` / 切り替え**: 実行中 VM へ終了イベントを送り完了を待ってから `STATE_IDLE` へ戻ります。次の `retro_load_game` で別 JAR が渡された場合も共有スイートストアから索引を引き直して起動します。
+- **`retro_unload_game` / 切り替え**: 実行中 VM へ終了イベントを送り完了を待ってから `STATE_IDLE` へ戻ります。フロントエンドがアンロードを省いた場合も、ロード時に前の VM を終了します。
+
+JAR と KJX はファイルの内容で共有スイートストアの索引を引きます。移動や名前変更後も同じ内容なら既存のスイートと RMS を再利用します。JAD は相対パスで JAR を参照できるため、索引には JAD のパスも使います。
+
+単体 JAR が索引にない場合は、提供元、名前、版番号が一致するスイートを探し、格納済みの JAR と照合します。ファイルの内容が変わった場合は、通常の更新処理に渡します。
 
 ### 失敗時の表示
 
@@ -193,7 +196,6 @@ retro_run
 
 ### その他の設計上の決め事
 
-- **コンテンツごとの保存先**: `<save_dir>/micromidp-pme/<ファイル名>/` に分離し、インストール済み判定と RMS 保存をゲーム単位に保ちます。
 - **読み取り専用媒体での確認**: `app0:` のような読み取り専用環境で `jwc_properties.ini` を開けることを確認するため、デスクトップ検証でも `chmod -w` を試します。
 - **セッションごとのプロパティ再読込**: VM 終了時に `javacall_finalize_configurations()` が設定 DB を破棄するため、`javacall_initialize_configurations_from_file` をセッションごとに呼び直します。
 - **インストールループの待機尊重**: VM が返す待機ミリ秒を守り、空回りによる過負荷を防ぎます。
