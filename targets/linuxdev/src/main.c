@@ -70,7 +70,6 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-extern void JVM_Initialize(void);
 extern void javanotify_start_java_with_arbitrary_args(int argc, char *argv[]);
 extern void javanotify_shutdown(void);
 extern void javanotify_pause(void);
@@ -527,7 +526,7 @@ static int start_session(int argc, char **argv) {
     }
     /* The finished VM cannot receive releases for keys held at shutdown. */
     vkvm_clear_key_bits();
-    JVM_Initialize();
+    vkvm_ams_init_pc_vm();
     javanotify_start_java_with_arbitrary_args(argc, argv);
     vm_active = 1;
     midlet_paused = 0;

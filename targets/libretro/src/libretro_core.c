@@ -89,7 +89,9 @@ size_t vkvm_audio_pump(short *out, size_t frames);
 #include <malloc.h>
 #include <time.h>
 
+#if !defined(_WIN32) && !defined(__linux__)
 extern void JVM_Initialize(void);
+#endif
 
 #define CORE_NAME    "micromidp (J2ME)"
 #define CORE_VERSION "0.1"
@@ -103,11 +105,8 @@ extern void JVM_Initialize(void);
  * comes in everything from 128x128 to 240x320; a fixed screen either crops the content
  * or wastes the display.
  *
- * It is fixed for the LIFE OF THE CORE, though, and read in retro_init. RetroArch calls
- * retro_get_system_av_info BEFORE retro_load_game, so the geometry cannot be decided from
- * the content -- getting that wrong on the other core produced a MIDlet scaled to the
- * wrong geometry on hardware, with the keypad off the screen. Changing the option takes
- * effect the next time content is loaded.
+ * The canvas size is fixed for one MIDlet session. Read the frontend's options when
+ * loading content so a game override or a change in the quick menu applies on reload.
  */
 #define SCREEN_MAX_W 320
 #define SCREEN_MAX_H 320
@@ -649,7 +648,11 @@ static int start_session(int argc, char **argv) {
     if (!load_properties(props_path)) {
         return 0;
     }
+#if defined(_WIN32) || defined(__linux__)
+    vkvm_ams_init_pc_vm();
+#else
     JVM_Initialize();
+#endif
     javanotify_start_java_with_arbitrary_args(argc, argv);
     vm_active = 1;
     vm_shutdown_requested = 0;
@@ -1020,18 +1023,23 @@ static void draw_loading_screen(void) {
 
 /* ------------------------------------------------------------------ libretro API */
 
-void retro_init(void) {
-    /* Read the option here: retro_get_system_av_info is called before retro_load_game,
-     * so this is the last moment the geometry can be settled. */
+static void configure_video(void) {
+    screen_w = 176;
+    screen_h = 210;
     opt_screen(&screen_w, &screen_h);
     dot_by_dot = opt_dot_by_dot();
     keypad_on  = opt_keypad();
     compute_frame();
     vkvm_set_screen_size(screen_w, screen_h);
-    vkvm_set_present(present, NULL);
-    vkvm_input_init(&core_input, emit_input_key, NULL);
     memset(frame, 0, sizeof(frame));
     frame_dirty = 1;
+    geometry_asserted = 0;
+}
+
+void retro_init(void) {
+    configure_video();
+    vkvm_set_present(present, NULL);
+    vkvm_input_init(&core_input, emit_input_key, NULL);
 }
 
 void retro_deinit(void) {
@@ -1256,6 +1264,7 @@ bool retro_load_game(const struct retro_game_info *info) {
     state_message = NULL;
     vkvm_input_set_active(&core_input, 0);
     vkvm_audio_synth_stop();
+    configure_video();
 
     loaded_content_valid = 1;
     loaded_content_manager = (info == NULL || info->path == NULL);
@@ -1634,7 +1643,6 @@ bool retro_load_game(const struct retro_game_info *info) {
 
     frames_in_state   = 0;
     state_started_ms  = now_ms();
-    geometry_asserted = 0;
     draw_loading_screen();
     return true;
 }

@@ -15,6 +15,21 @@
 
 #include "javacall_properties.h"
 
+#if defined(_WIN32) || defined(__linux__)
+extern void JVM_Initialize(void);
+extern int JVM_ParseOneArg(int argc, char **argv);
+
+void vkvm_ams_init_pc_vm(void) {
+    /* microMIDP: leave time for presentation and input between VM slices. The
+     * JavaCall default of 30 ms exceeds a 60 Hz frontend's 16.7 ms frame interval. */
+    char tick_interval[] = "=TickInterval8";
+    char *vm_options[] = { tick_interval };
+
+    JVM_Initialize();
+    (void) JVM_ParseOneArg(1, vm_options);
+}
+#endif
+
 int vkvm_ams_load_properties(const char *ini_path, int pool_kb) {
     javacall_utf16 wide[256];
     char           pool[24];

@@ -22,9 +22,9 @@ VM           javacall の linux port（slave mode）。main.c が 1 スライス
              ldev_audio.c（音声）
 ```
 
-VM と phoneME は既存の Linux スタック（[Linux スタック](LINUX.md)）をそのまま使います。
-このフロントエンドが加えるのは `targets/linuxdev/` と、javacall の `vkvm_set_lifecycle_listener()` だけです。
-後者は、中断と復帰の完了を MIDP から受け取るために追加しました。
+VM と phoneME は既存の Linux スタック（[Linux スタック](LINUX.md)）を使います。
+フロントエンドは VM の起動時にタイマー間隔を 8 ms に設定し、VM が入力と描画に制御を返す機会を増やします。
+中断と復帰の完了は、javacall の `vkvm_set_lifecycle_listener()` を通して MIDP から受け取ります。
 
 ## ビルド
 

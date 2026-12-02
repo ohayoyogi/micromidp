@@ -50,6 +50,11 @@
  */
 int vkvm_ams_load_properties(const char *ini_path, int pool_kb);
 
+#if defined(_WIN32) || defined(__linux__)
+/** Initialize CLDC with the PC frontend's VM timer interval for this session. */
+void vkvm_ams_init_pc_vm(void);
+#endif
+
 /**
  * Copy the application manager's resources to where it looks for them.
  *

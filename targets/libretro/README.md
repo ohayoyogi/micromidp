@@ -202,9 +202,12 @@ retro_run
 
 ## コアオプション
 
+Linux と Windows のコアでは、VM のタイマー間隔を 8 ms に設定します。
+画面サイズはコンテンツを開くときに読み直します。より大きな画面を前提とするアプリは、「コアオプション → Screen size」で `240x320` などを選び、開き直してください。
+
 | オプション | 既定値 | 説明 |
 |---|---|---|
-| `micromidp_pme_screen` | `176x210` | 画面サイズ（ロード時に確定。MIDP 側の `Canvas.getWidth()` 等も追従） |
+| `micromidp_screen` | `176x210` | 画面サイズ（ロード時に確定。MIDP 側の `Canvas.getWidth()` 等も追従） |
 | `micromidp_pme_heap` | `2 MB` | Java ヒープサイズ |
 | `micromidp_pme_pool` | `4 MB` | MIDP メモリプール（ヒープより大きく設定） |
 | `micromidp_keypad` | `disabled` | タッチ操作用オンスクリーンキーパッド（ロード時に確定） |
