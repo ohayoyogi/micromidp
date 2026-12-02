@@ -318,8 +318,8 @@ def parse(data: bytes) -> Kjx:
             f"the JAR part is {len(raw_jar)} bytes (the JAD size matches {which}); "
             "the extracted JAD is rewritten to the normalized size")
     if trailer:
-        result.warnings.append(f"{len(trailer)} bytes follow the ZIP end record and were dropped; "
-                               "their meaning is unverified")
+        result.warnings.append(f"{len(trailer)} bytes follow the ZIP end record and are excluded "
+                               "from the extracted JAR; their meaning is unverified")
     for key in ("MIDlet-Name", "MIDlet-1", "MicroEdition-Profile"):
         if result.attribute(key) is None:
             result.warnings.append(f"JAD has no {key}")

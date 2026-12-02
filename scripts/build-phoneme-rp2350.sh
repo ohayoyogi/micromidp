@@ -118,7 +118,12 @@ fi
 # Configuration.jpp against the old list, and the error is "ImageAccess: cannot find symbol"
 # inside a generated file -- which reads as broken source rather than as a stale directory.
 #
-VKVM_BUILD_SIG="rp2350 arm-none-eabi- $VKVM_TARGET_CFLAGS font-provider=v2 jsr135=$VKVM_JSR135 font=$VKVM_FONT_SIGNATURE"
+USE_KDDIP="${USE_KDDIP:-false}"
+case "$USE_KDDIP" in
+    true|false) ;;
+    *) echo "USE_KDDIP must be true or false" >&2; exit 1 ;;
+esac
+VKVM_BUILD_SIG="rp2350 arm-none-eabi- $VKVM_TARGET_CFLAGS font-provider=v2 jsr135=$VKVM_JSR135 font=$VKVM_FONT_SIGNATURE kddip=$USE_KDDIP"
 vkvm_flag_guard "$JAVACALL_OUTPUT_DIR" "$VKVM_BUILD_SIG"
 vkvm_flag_guard "$PCSL_OUTPUT_DIR"     "$VKVM_BUILD_SIG"
 vkvm_flag_guard "$CLDC_BUILD"          "$VKVM_BUILD_SIG"
@@ -248,6 +253,7 @@ fi
 run "$PM/midp/build/javacall" \
     "make JAVACALL_PLATFORM=linux_arm_gcc TARGET_CPU=armthumb HOST_CPU=arm USE_JSR_293=false \
           GNU_TOOLS_DIR=$TOOLDIR \
+          USE_KDDIP=$USE_KDDIP KDDIP_DIR=\"$PM/profiles/kddi\" \
           MICROMIDP_TARGET_CFLAGS=\"$VKVM_TARGET_CFLAGS\" \
           $JSR135_ARGS \
           SUBSYSTEM_EVENTS_MODULES=slave_mode USE_DYNAMIC_PERMISSIONS=false \

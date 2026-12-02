@@ -12,7 +12,8 @@ Built on Sun's phoneME (CLDC HI + MIDP), it connects the runtime to each device'
 - Run MIDlets (J2ME applications) on supported microcontrollers and devices.
 - Compile Java sources into MIDlets and develop applications for supported hardware.
 
-It targets a subset of standard MIDP 2.0. Proprietary APIs for Japanese i-appli (DoJa) and EZ apps (KDDI) are not supported.
+The standard build targets a subset of MIDP 2.0 and does not support the proprietary DoJa APIs for i-appli.
+With KDDIP enabled, it can run some KDDI EZ apps. [Running KJX applications](docs/KJX.md)
 Compatibility also depends on the device and the APIs each application uses.
 
 ## Distribution

@@ -70,22 +70,62 @@ Linux のキー入力から更新するビットマスクを返します。
 
 ## その他の取り込み方法
 
-次の入口も同じ KJX の検証と正規化を使います。
+### RP2350／ESP32-S3 に同梱する
+
+KDDIP を有効にしたファームウェアには、元の `.kjx` をそのまま格納できます。
+単体起動でもアプリ管理モードでも、基板の初回起動時に内蔵 JAD と JAR をインストールします。
+イメージの書き込みはインストール済みアプリとセーブデータ（RMS）を初期化します。
+
+RP2350B-MINI-A の PSRAM 付き構成では、[基板のセットアップ](SETUP-RP2350B-MINI-A.md) に従ってビルド環境を用意し、次のように作ります。
+x86-64 Linux では、32 ビットのホスト実行ファイルをビルドできるようにしてから `export HOST_GCC_PREFIX=` を実行します。
+
+```sh
+export JDK8=/path/to/jdk8
+export MIDP_BUILD=/tmp/build-midp-rp2350-kddip
+export CLDC_BUILD=/tmp/build-cldc-rp2350-kddip
+export JAVACALL_OUT="$PWD/build-javacall-rp2350"
+export CLDC_DIST_DIR="$CLDC_BUILD/javacall_rp2350/dist"
+export VKVM_BOARD=rp2350b-mini-a VKVM_BOOT_MODE=ams
+
+USE_KDDIP=true scripts/build-phoneme-rp2350.sh
+VKVM_HEAP_IN_PSRAM=1 VKVM_HEAP_KB=1024 VKVM_POOL_KB=1088 VKVM_PSRAM_DIV=4 \
+  VKVM_SCREEN=240x320 VKVM_FS_OFFSET_KB=2048 scripts/build-rp2350.sh
+scripts/make-rp2350-image.sh /path/to/Game.kjx
+```
+
+`out/micromidp-rp2350b-mini-a.uf2` を書き込み、アプリ管理画面から起動します。
+RP2350B-MINI-A の既定の配線には音声出力がないため、SMAF再生の呼び出しは無音になります。
+
+ESP32-S3-Nano は、[基板のセットアップ](SETUP-ESP32S3-NANO.md) のビルド環境で次のように作ります。
+`VKVM_MIDLET` に KJX を指定する場合は `scripts/build-content.sh` は不要です。
+
+```sh
+JDK8=/path/to/jdk8 USE_KDDIP=true VKVM_BOOT_MODE=ams VKVM_SCREEN=240x320 \
+  VKVM_MIDLET=/path/to/Game.kjx scripts/build-phoneme-esp32s3.sh esp32s3-nano
+```
+
+SMAF 出力を試す場合は [SMAF 音源の手順](AUDIO.md) に従って `VKVM_SYNTH=mss` を選びます。
+日本語を描画するには、日本語対応フォントを組み込みます。[フォントの設定](FONT.md)
+KDDIP を有効にしたビルドから作った `image-kit/` でも、同じように元の `.kjx` を格納できます。
+
+### PC側でJADとJARに分ける
+
+次の入口は KJX を抽出・正規化してから使います。
 
 | 用途 | 使い方 |
 |---|---|
-| マイコン用イメージ | `tools/make-image.py` の `--jar` に `.kjx` を渡す（[カスタムイメージ](CUSTOM-IMAGE.md)） |
+| 標準のマイコン用イメージ | `tools/make-image.py` の `--jar` に `.kjx` を渡す（[カスタムイメージ](CUSTOM-IMAGE.md)） |
 | 同梱コンテンツ | `samples/prebuilt/` に `.kjx` を置いて `scripts/build-content.sh` を実行する |
 | Windows で試す | `scripts/run-phoneme-windows.ps1 -Action Install -Content 〈ファイル〉`（`.kjx` `.jar` `.jad`） |
 
-マイコン用イメージの生成では PC 側で変換し、JAR を書き込みます。
-`make-image.py` は MIDP 2.0 の JAR しか受け付けないため、`MicroEdition-Profile` が KDDI のプロファイルの JAR は、取り出した後の検査で拒否されます。
+KDDIP を有効にしていない標準のイメージキットでは、抽出した JAR に MIDP 2.0 の検査がかかります。
+KDDIP を要求するアプリには、上記の KDDIP 対応ファームウェアが必要です。
 
 ## JAD の属性を JAR に統合する理由
 
 Linux フロントエンドなどに抽出済み JAR を渡す場合、インストーラは JAR のマニフェストを読みます。
 JAD にしかない属性（`MIDlet-X-*` など）は、JAR のマニフェストに書かれていない限りアプリから見えません。
-`extract` と `make-image.py` は、JAD の属性を JAR のマニフェストの主セクションへ書き込んだ JAR を出力します。
+`extract` と、標準キットで `.kjx` を扱う場合の `make-image.py` は、JAD の属性を JAR のマニフェストの主セクションへ書き込んだ JAR を出力します。
 
 - 同名の属性は JAD の値で置き換えます。
 - `MIDlet-Jar-URL` と `MIDlet-Jar-Size` は JAR 自身を指す属性なので、統合しません。

@@ -68,6 +68,24 @@ case "$BOOT" in
     midlet|ams) ;;
     *) echo "VKVM_BOOT_MODE must be 'midlet' or 'ams', not '$BOOT'" >&2; exit 1 ;;
 esac
+USE_KDDIP="${USE_KDDIP:-false}"
+case "$USE_KDDIP" in
+    true|false) ;;
+    *) echo "USE_KDDIP must be true or false" >&2; exit 1 ;;
+esac
+KJX_CONTENT="${VKVM_MIDLET:-}"
+if [[ "${KJX_CONTENT,,}" == *.kjx ]]; then
+    if [ "$USE_KDDIP" != true ]; then
+        echo "KJX needs USE_KDDIP=true" >&2
+        exit 1
+    fi
+    if [[ "$KJX_CONTENT" != /* && ! -f "$KJX_CONTENT" && -f "$ROOT/out/$KJX_CONTENT" ]]; then
+        KJX_CONTENT="$ROOT/out/$KJX_CONTENT"
+    fi
+    python3 "$ROOT/tools/kjx.py" info "$KJX_CONTENT" >/dev/null
+else
+    KJX_CONTENT=
+fi
 SCREEN="${VKVM_SCREEN:-}"
 # Reinstall over an existing store. See list_storage() in main.c for when this is wanted.
 #
@@ -219,7 +237,7 @@ ESP_CXXFLAGS="${VKVM_EXTRA_CXXFLAGS:--Wno-error=narrowing}"
 vkvm_flag_guard "$PM/build-javacall-esp32s3" "esp32s3 xtensa-esp32s3-elf- -mlongcalls jsr135=on font=$VKVM_FONT_SIGNATURE cxx=$ESP_CXXFLAGS"
 vkvm_flag_guard "$PM/build-pcsl-esp32s3" "esp32s3 xtensa-esp32s3-elf- -mlongcalls jsr135=on font=$VKVM_FONT_SIGNATURE cxx=$ESP_CXXFLAGS"
 vkvm_flag_guard "$CLDC_BUILD" "esp32s3 xtensa-esp32s3-elf- -mlongcalls jsr135=on font=$VKVM_FONT_SIGNATURE cxx=$ESP_CXXFLAGS"
-vkvm_flag_guard "$MIDP_BUILD" "esp32s3 xtensa-esp32s3-elf- -mlongcalls jsr135=on font=$VKVM_FONT_SIGNATURE cxx=$ESP_CXXFLAGS"
+vkvm_flag_guard "$MIDP_BUILD" "esp32s3 xtensa-esp32s3-elf- -mlongcalls jsr135=on font=$VKVM_FONT_SIGNATURE cxx=$ESP_CXXFLAGS kddip=$USE_KDDIP"
 
 #
 # The CLDC generators are 32-bit host programs, and parts of the target build run them
@@ -384,6 +402,7 @@ echo "=== 4/4 MIDP (esp32s3) ==="
 esp /work/midp/build/javacall \
     "make JAVACALL_PLATFORM=linux_arm_gcc TARGET_CPU=xtensa HOST_CPU=arm USE_JSR_293=false \
           USE_JSR_135=true JSR_135_DIR=/work/jsr135 \
+          USE_KDDIP=$USE_KDDIP KDDIP_DIR=/work/profiles/kddi \
           ABSTRACTIONS_DIR=/work/abstractions \
           SUBSYSTEM_EVENTS_MODULES=slave_mode USE_DYNAMIC_PERMISSIONS=false \
           GNU_TOOLS_BINDIR=xtensa-esp32s3-elf- \
@@ -425,24 +444,29 @@ if [ -n "${VKVM_STOP_AFTER_STACK:-}" ]; then
 fi
 
 STAGE="$ROOT/targets/esp32s3/storage"
-if [ ! -f "$ROOT/out/apps.txt" ]; then
+if [ -z "$KJX_CONTENT" ] && [ ! -f "$ROOT/out/apps.txt" ]; then
     echo "no content -- run scripts/build-content.sh first" >&2
     exit 1
 fi
-rm -f "$STAGE"/*.jar "$STAGE/apps.txt"
-cp "$ROOT/out/apps.txt" "$STAGE/apps.txt"
-while read -r jar; do
-    [ -n "$jar" ] || continue
-    cp "$ROOT/out/$jar" "$STAGE/$jar"
-    echo "embedding $jar ($(stat -c%s "$ROOT/out/$jar") bytes)"
-done < "$ROOT/out/apps.txt"
+rm -f "$STAGE"/*.jar "$STAGE"/*.kjx "$STAGE/apps.txt"
+if [ -n "$KJX_CONTENT" ]; then
+    cp "$KJX_CONTENT" "$STAGE/app.kjx"
+    printf '%s\n' app.kjx > "$STAGE/apps.txt"
+else
+    cp "$ROOT/out/apps.txt" "$STAGE/apps.txt"
+    while read -r jar; do
+        [ -n "$jar" ] || continue
+        cp "$ROOT/out/$jar" "$STAGE/$jar"
+        echo "embedding $jar ($(stat -c%s "$ROOT/out/$jar") bytes)"
+    done < "$ROOT/out/apps.txt"
+fi
 
 #
 # In midlet mode the board installs one jar under a fixed name. Which one is a choice, not
 # whatever sorted first -- VKVM_MIDLET=starraid.jar. In AMS mode every jar is installed
 # and app.jar is not used at all.
 #
-if [ "$BOOT" = "midlet" ]; then
+if [ "$BOOT" = "midlet" ] && [ -z "$KJX_CONTENT" ]; then
     ONE="${VKVM_MIDLET:-$(head -1 "$ROOT/out/apps.txt")}"
     if [ ! -f "$ROOT/out/$ONE" ]; then
         echo "VKVM_MIDLET=$ONE is not in out/. Available:" >&2

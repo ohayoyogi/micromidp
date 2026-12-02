@@ -72,6 +72,9 @@ void vkvm_ams_init_pc_vm(void);
  */
 int vkvm_ams_seed_manager(const char *from_dir, const char *to_dir);
 
+/** Select the preloaded single MIDlet, preserving the KJX suffix for the installer. */
+void vkvm_ams_boot_content_url(char *url, size_t capacity, const char *storage_root);
+
 /**
  * The VM's heap argument, as runMidlet wants it.
  *

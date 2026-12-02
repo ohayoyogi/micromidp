@@ -306,15 +306,15 @@ static void core1_keys(void *user) {
 
 #ifdef VKVM_BOOT_AMS
 /*
- * Install every jar the content manifest names.
+ * Install every JAR or KJX the content manifest names.
  *
  * apps.txt is written by scripts/build-content.sh and lists one filename per line. A
  * directory listing would do the same job, and SPIFFS has no real directories -- a file
  * naming what shipped works on any filesystem and says what was meant to be there, which
  * a listing of whatever happens to be present does not.
  *
- * Each jar is a separate VM session, because the installer runs as a MIDlet and the VM
- * does not survive it.
+ * Each installation uses its own VM session, because the installer runs as a MIDlet and
+ * the VM does not survive it.
  */
 static int install_all(void) {
     char  manifest[256];
@@ -780,11 +780,12 @@ void app_main(void) {
                 return;
             }
 #else
-            /* One jar, but the wait is the same and so is the dark screen. */
+            char url[128];
+            vkvm_ams_boot_content_url(url, sizeof(url), STORAGE_ROOT);
             vkvm_splash_begin();
             vkvm_splash_line(0, "Installing application");
             vkvm_splash_progress(0, 1);
-            if (!install_suite("file:///" STORAGE_ROOT "/app.jar")) {
+            if (!install_suite(url)) {
                 vkvm_splash_line(0, "Install FAILED");
                 vkvm_led_set_stage(VKVM_LED_FAILED);
                 return;

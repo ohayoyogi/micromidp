@@ -60,23 +60,34 @@ XIP_BASE=$((0x10000000))
 # result for PlanetJump at 176x220, while typing nothing produced a StarRaid image. The
 # standard procedure and the evidence now name the same thing (#64).
 #
-JAR="${1:-$HERE/out/planetjump.jar}"
+CONTENT="${1:-$HERE/out/planetjump.jar}"
+APP_NAME=app.jar
+if [[ "${CONTENT,,}" == *.kjx ]]; then
+    APP_NAME=app.kjx
+fi
 LIB_SRC="${LIB_SRC:-${MIDP_BUILD:-/tmp/build-midp-rp2350}/bin/armthumb/jwc_properties.ini}"
 
 if [ ! -f "$LIB_SRC" ]; then
     echo "missing $LIB_SRC -- run scripts/build-phoneme-<target>.sh first" >&2
     exit 1
 fi
-if [ ! -f "$JAR" ]; then
-    echo "missing $JAR -- run scripts/build-content.sh first" >&2
+if [ ! -f "$CONTENT" ]; then
+    echo "missing $CONTENT -- supply a JAR or KJX, or run scripts/build-content.sh" >&2
     exit 1
+fi
+if [ "$APP_NAME" = app.kjx ]; then
+    if ! grep -Eq '^microedition\.profiles[[:space:]]*=.*[[:space:]=]KDDIP-' "$LIB_SRC"; then
+        echo "KJX needs a MIDP stack built with USE_KDDIP=true" >&2
+        exit 1
+    fi
+    python3 "$HERE/tools/kjx.py" info "$CONTENT" >/dev/null
 fi
 
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/root/vkvm/lib"
 cp "$LIB_SRC" "$WORK/root/vkvm/lib/"
-cp "$JAR" "$WORK/root/vkvm/app.jar"
+cp "$CONTENT" "$WORK/root/vkvm/$APP_NAME"
 
 # MIDP's skin images, if the build produced them. The VM starts without them and its own
 # user interface (the application manager) does not; StarRaid does not use it.
@@ -104,15 +115,19 @@ if [ "${VKVM_BOOT_MODE:-midlet}" = "ams" ]; then
 
     # Every jar the content build produced, and the manifest naming them. The firmware
     # installs each as its own VM session; see install_all() in main.c.
-    if [ ! -f "$HERE/out/apps.txt" ]; then
-        echo "VKVM_BOOT_MODE=ams needs out/apps.txt -- run scripts/build-content.sh" >&2
-        exit 1
+    if [ "$APP_NAME" = app.kjx ]; then
+        printf '%s\n' "$APP_NAME" > "$WORK/root/vkvm/apps.txt"
+    else
+        if [ ! -f "$HERE/out/apps.txt" ]; then
+            echo "VKVM_BOOT_MODE=ams needs out/apps.txt -- run scripts/build-content.sh" >&2
+            exit 1
+        fi
+        cp "$HERE/out/apps.txt" "$WORK/root/vkvm/apps.txt"
+        while read -r j; do
+            [ -n "$j" ] || continue
+            cp "$HERE/out/$j" "$WORK/root/vkvm/$j"
+        done < "$HERE/out/apps.txt"
     fi
-    cp "$HERE/out/apps.txt" "$WORK/root/vkvm/apps.txt"
-    while read -r j; do
-        [ -n "$j" ] || continue
-        cp "$HERE/out/$j" "$WORK/root/vkvm/$j"
-    done < "$HERE/out/apps.txt"
 
     #
     # Six lines that exist to set one property.

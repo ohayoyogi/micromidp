@@ -60,9 +60,10 @@ class ImageTests(unittest.TestCase):
         self.jar = self.root / "custom.jar"
         jar(self.jar)
 
-    def export_rp(self, boot="midlet", program_flags=0x2000):
+    def export_rp(self, boot="midlet", program_flags=0x2000, kddip=False):
         source = self.root / "source"
-        write(source / "vkvm/lib/jwc_properties.ini", b"config")
+        properties = (b"microedition.profiles = KDDIP-3.0 MIDP-2.0\n" if kddip else b"config")
+        write(source / "vkvm/lib/jwc_properties.ini", properties)
         write(source / "vkvm/lib/empty", b"")
         write(source / "vkvm/appdb/_main.ks", b"seed")
         write(source / "vkvm/lib/manager.jad", b"logo-displayed: 1")
@@ -141,6 +142,24 @@ class ImageTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             image.build(kit, damaged, self.root / "never.uf2")
         self.assertFalse((self.root / "never.uf2").exists())
+
+    def test_kddip_kit_keeps_the_original_container_for_installation_on_device(self):
+        kit, _ = self.export_rp(boot="ams", kddip=True)
+        payload = self.jar.read_bytes()
+        name = b"Custom.jad"
+        jad = b"MicroEdition-Profile: KDDIP-3.0\r\nMIDlet-Jar-Size: %d\r\n" % len(payload)
+        container = self.root / "custom.KJX"
+        raw = (b"KJX\x00\x0aCustom.kjx" + struct.pack(">HB", len(jad), len(name)) +
+               name + jad + payload + b"trailer")
+        container.write_bytes(raw)
+        output = self.root / "kddip.uf2"
+        image.build(kit, container, output)
+        fs = self.open_fs(b"".join(b[32:288] for b in image.uf2_blocks(output)[2:]))
+        with fs.open("/vkvm/app.kjx", "rb") as stream:
+            self.assertEqual(stream.read(), raw)
+        with fs.open("/vkvm/apps.txt") as stream:
+            self.assertEqual(stream.read(), "app.kjx\n")
+        self.assertNotIn("app.jar", fs.listdir("/vkvm"))
 
     def test_uf2_extension_tags_are_accepted_and_preserved(self):
         # UF2 spec extension tags: size/type header, payload, then a zero

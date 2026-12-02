@@ -60,6 +60,10 @@ public class MediaPlayerBox extends Canvas {
             return;
         }
         closePlayer();
+        // microMIDP: allow games to call the audio API on boards without a SMAF backend.
+        if (Manager.getSupportedProtocols(SMAF_MIME_TYPE).length == 0) {
+            return;
+        }
         try {
             player = Manager.createPlayer(resource.open(), SMAF_MIME_TYPE);
             player.setLoopCount(repeatCount);

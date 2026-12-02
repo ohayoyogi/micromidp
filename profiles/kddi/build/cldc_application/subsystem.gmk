@@ -51,6 +51,11 @@ SUBSYSTEM_KDDIP_JAVA_FILES = \
 KDDIP_SOFT3D_DIR = $(KDDIP_DIR)/../../javacall/implementation/soft3d
 vpath % $(KDDIP_SRC_DIR)/native $(KDDIP_SOFT3D_DIR)
 SUBSYSTEM_KDDIP_NATIVE_FILES = kddip_m3d.c kddip_system.c soft3d.c micro3d.c
+ifeq ($(TARGET_CPU),xtensa)
+# microMIDP: ESP-IDF 5.3's Xtensa GCC fails on vkvm_m3d_pose at -O3.
+$(OBJ_DIR)/micro3d.o: private CMDLINE_CFLAGS += -O2
+endif
+
 SUBSYSTEM_KDDIP_EXTRA_INCLUDES = -I$(KDDIP_SOFT3D_DIR) \
 	-I$(KDDIP_DIR)/../../javacall/implementation/common \
 	-I$(MIDP_DIR)/src/lowlevelui/graphics/gx_putpixel/include

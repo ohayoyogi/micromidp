@@ -100,6 +100,18 @@ int vkvm_ams_seed_manager(const char *from_dir, const char *to_dir) {
     return copied;
 }
 
+void vkvm_ams_boot_content_url(char *url, size_t capacity, const char *storage_root) {
+    char path[128];
+    const char *name = "app.jar";
+    snprintf(path, sizeof(path), "%s/app.kjx", storage_root);
+    FILE *container = fopen(path, "rb");
+    if (container != NULL) {
+        fclose(container);
+        name = "app.kjx";
+    }
+    snprintf(url, capacity, "file:///%s/%s", storage_root, name);
+}
+
 char *vkvm_ams_heap_arg(int heap_kb) {
     static char buf[32];
 

@@ -223,7 +223,7 @@ def metadata(base: Path) -> dict:
     return meta
 
 
-def stage_template(base: Path, meta: dict, jar: Path, work: Path) -> Path:
+def stage_template(base: Path, meta: dict, content: Path, work: Path) -> Path:
     source = base / "filesystem"
     check_tree(source)
     stage = work / "filesystem"
@@ -231,43 +231,52 @@ def stage_template(base: Path, meta: dict, jar: Path, work: Path) -> Path:
     root = stage / "vkvm" if meta["target"] == "rp2350" else stage
     if not (root / "lib/jwc_properties.ini").is_file():
         raise ImageError("image kit lacks MIDP system data")
-    (root / "app.jar").write_bytes(jar.read_bytes())
+    name = "app.kjx" if content.suffix.lower() == ".kjx" else "app.jar"
+    shutil.copyfile(content, root / name)
     if meta["boot_mode"] == "ams":
-        (root / "apps.txt").write_text("app.jar\n", encoding="utf-8")
+        (root / "apps.txt").write_text(name + "\n", encoding="utf-8")
     return stage
 
 
 def kit_supports_kddip(base: Path, meta: dict) -> bool:
     if meta.get("kddip") is True:
         return True
-    rel = "filesystem/vkvm/lib/jwc_properties.ini" if meta["target"] == "rp2350" else "filesystem/lib/jwc_properties.ini"
-    props = base / rel
-    if props.is_file():
-        return "KDDIP-" in props.read_text(encoding="utf-8", errors="ignore")
+    source = base / "filesystem"
+    if meta["target"] == "rp2350":
+        source /= "vkvm"
+    properties = source / "lib/jwc_properties.ini"
+    if properties.is_file():
+        for line in properties.read_bytes().splitlines():
+            key, _, value = line.partition(b"=")
+            if key.strip() == b"microedition.profiles":
+                return any(profile.startswith(b"KDDIP-") for profile in value.split())
     return False
 
 
-def build(base: Path, jar: Path, output: Path) -> None:
-    if jar.suffix.lower() == ".kjx":
-        with tempfile.TemporaryDirectory(prefix="micromidp-kjx-") as td:
-            container = kjx.read(jar)
-            for warning in container.warnings:
-                print(f"make-image: kjx: {warning}", file=sys.stderr)
-            _, extracted = kjx.extract(container, Path(td))
-            build_jar(base, extracted, output, jar)
-        return
-    build_jar(base, jar, output, jar)
-
-
-def build_jar(base: Path, jar: Path, output: Path, source: Path) -> None:
-    if output.exists() or output.resolve() == source.resolve() or output.resolve().is_relative_to(base.resolve()):
+def build(base: Path, content: Path, output: Path) -> None:
+    if output.exists() or output.resolve() == content.resolve() or output.resolve().is_relative_to(base.resolve()):
         raise ImageError("choose a new output path outside the image kit")
-    jar_identity(jar)
     meta = metadata(base)
-    if source.suffix.lower() == ".kjx" and not kit_supports_kddip(base, meta):
+    if content.suffix.lower() == ".kjx":
+        container = kjx.read(content)
+        for warning in container.warnings:
+            print(f"make-image: kjx: {warning}", file=sys.stderr)
+        if kit_supports_kddip(base, meta):
+            build_image(base, meta, content, output)
+            return
         print("make-image: kjx: warning: this image kit does not include KDDIP; "
               "applications requiring KDDI APIs will not start on plain MIDP firmware",
               file=sys.stderr)
+        with tempfile.TemporaryDirectory(prefix="micromidp-kjx-") as td:
+            _, jar = kjx.extract(container, Path(td))
+            jar_identity(jar)
+            build_image(base, meta, jar, output)
+        return
+    jar_identity(content)
+    build_image(base, meta, content, output)
+
+
+def build_image(base: Path, meta: dict, content: Path, output: Path) -> None:
     flash_size = checked_size(meta["flash_size"], "flash size")
     fs_size = checked_size(meta["storage"]["size"], "storage size")
     offset = meta["storage"]["offset"]
@@ -275,7 +284,7 @@ def build_jar(base: Path, jar: Path, output: Path, source: Path) -> None:
         raise ImageError("storage lies outside flash or is not block-aligned")
     with tempfile.TemporaryDirectory(prefix="micromidp-image-") as td:
         work = Path(td)
-        stage = stage_template(base, meta, jar, work)
+        stage = stage_template(base, meta, content, work)
         filesystem = work / "filesystem.bin"
         if meta["target"] == "rp2350":
             make_littlefs(stage, filesystem, fs_size)
@@ -318,7 +327,7 @@ def build_jar(base: Path, jar: Path, output: Path, source: Path) -> None:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", type=Path, help="prepared image-kit directory")
-    parser.add_argument("--jar", type=Path, help="preverified MIDlet JAR")
+    parser.add_argument("--jar", type=Path, help="preverified MIDlet JAR or KJX container")
     parser.add_argument("--output", type=Path, help="new UF2/BIN outside the image kit")
     parser.add_argument("--root", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--filesystem", type=Path, help=argparse.SUPPRESS)

@@ -357,15 +357,15 @@ static void seed_manager(void) {
 }
 
 /*
- * Install every jar the content manifest names.
+ * Install every JAR or KJX the content manifest names.
  *
  * apps.txt is written by scripts/build-content.sh and lists one filename per line. A
  * directory listing would do the same job -- littlefs, unlike SPIFFS, has real directories
  * -- but a file naming what shipped says what was MEANT to be there, which a listing of
  * whatever happens to be present does not.
  *
- * Each jar is a separate VM session: the installer runs as a MIDlet and the VM does not
- * survive it.
+ * Each installation uses its own VM session: the installer runs as a MIDlet and the VM
+ * does not survive it.
  */
 static int install_all(void) {
     char  manifest[192];
@@ -644,7 +644,9 @@ int main(void) {
             seed_manager();
             ok = install_all() > 0;
 #else
-            ok = install_suite("file:////vkvm/app.jar") != 0;
+            char url[128];
+            vkvm_ams_boot_content_url(url, sizeof(url), STORAGE_ROOT);
+            ok = install_suite(url) != 0;
 #endif
             if (!ok) {
                 for (;;) {
