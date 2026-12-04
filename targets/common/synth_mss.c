@@ -165,7 +165,7 @@ static void profile_install(vkvm_synth *s) {
     }
     if (mss_profile_parse(blob, len, &s->prof) != MSS_OK || mss_set_profile(s->m, &s->prof) != MSS_OK) {
 #ifdef VKVM_MSS_PROFILE_FILE
-        fprintf(stderr, "[mss] the profile is not a valid MSPF block (version 3); using the built-in one\n");
+        fprintf(stderr, "[mss] the profile is not a valid MSPF block (version 3 or 4); using the built-in one\n");
 #endif
     }
 }
