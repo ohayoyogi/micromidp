@@ -181,9 +181,12 @@ public class SoftButtonLayer extends CLayer implements CommandListener {
     static public native boolean isNativeSoftButtonLayerSupported0();
     private native void setNativeSoftButtonLabel0(String label, int softButtonIndex);
     private static native boolean systemBarAvailable0();
+    /** microMIDP: a system bar is configured; the soft key row is then 0 high. */
+    public static native boolean systemBarEnabled0();
     private static native void systemBarLabels0(String left, String right);
 
-    // microMIDP: retain the original bounds so Canvas geometry does not change.
+    // microMIDP: the system bar shows the labels; this row has no height then (see
+    // SoftButtonResources), so a Canvas gets the whole screen.
     private boolean systemBarForeground;
     public void syncSystemBar() {
         boolean show = visible && systemBarForeground;
@@ -200,7 +203,7 @@ public class SoftButtonLayer extends CLayer implements CommandListener {
         requestRepaint();
     }
     protected void paintBackground(Graphics g) {
-        if (systemBarAvailable0()) {
+        if (systemBarEnabled0()) {
             g.setColor(0);
             g.fillRect(g.getClipX(), g.getClipY(), g.getClipWidth(), g.getClipHeight());
         } else {
@@ -907,7 +910,7 @@ public class SoftButtonLayer extends CLayer implements CommandListener {
     protected void paintBody(Graphics g) {
 
         //paint nothing when using native layer
-        if (isNativeLayer || systemBarAvailable0()) {
+        if (isNativeLayer || systemBarEnabled0()) {
             return;
         }
 
