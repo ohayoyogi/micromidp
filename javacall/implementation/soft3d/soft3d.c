@@ -202,15 +202,27 @@ static long draw_span(const setup *st, int y, int x0, int x1) {
         int32_t zi;
 
         if (tex && persp && x == seg_end) {
-            /* Exact u, v at this pixel and at the end of the segment; linear between. */
             int n = x1 - x < VKVM_S3D_SPAN ? x1 - x : VKVM_S3D_SPAN;
             float ax = (float) x + 0.5f - st->ox;
-            float bx = ax + (float) n;
-            float q0 = at(&st->q, ax, py), q1 = at(&st->q, bx, py);
-            float u0 = at(&st->uq, ax, py) / q0, u1 = at(&st->uq, bx, py) / q1;
-            float v0 = at(&st->vq, ax, py) / q0, v1 = at(&st->vq, bx, py) / q1;
-            u = to_fixed16(u0); du = (to_fixed16(u1) - u) / n;
-            v = to_fixed16(v0); dv = (to_fixed16(v1) - v) / n;
+            float q0 = at(&st->q, ax, py), q1, bx;
+            u = to_fixed16(at(&st->uq, ax, py) / q0);
+            v = to_fixed16(at(&st->vq, ax, py) / q0);
+            du = dv = 0;
+
+            /* Use covered pixel centres only. Subdivide steep gradients where
+             * a linear approximation would poorly match the rational UV curve. */
+            while (n > 1) {
+                bx = ax + (float) (n - 1);
+                q1 = at(&st->q, bx, py);
+                if (q1 > 0.0f && q1 <= q0 * 1.125f && q0 <= q1 * 1.125f) {
+                    int32_t u1 = to_fixed16(at(&st->uq, bx, py) / q1);
+                    int32_t v1 = to_fixed16(at(&st->vq, bx, py) / q1);
+                    du = ((int64_t) u1 - u) / (n - 1);
+                    dv = ((int64_t) v1 - v) / (n - 1);
+                    break;
+                }
+                n /= 2;
+            }
             seg_end = x + n;
         }
 
