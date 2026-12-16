@@ -892,7 +892,11 @@ long vkvm_m3d_draw(const vkvm_s3d_target *t, const vkvm_s3d_state *base,
         vkvm_s3d_state s = *base;
         vkvm_s3d_vertex v[4];
         int textured = (p->flags & VKVM_M3D_POLY_TEXTURED) != 0;
-        int lit = r->lighting && (p->flags & VKVM_M3D_POLY_LIGHTING) && nrm;
+        int lit = r->lighting && nrm && (r->lighting_override != 0
+                 ? r->lighting_override > 0 : (p->flags & VKVM_M3D_POLY_LIGHTING) != 0);
+        unsigned blend = (p->flags & VKVM_M3D_POLY_BLEND_MASK) >> 1;
+        if (r->blend_override >= 1 && r->blend_override <= 4)
+            blend = (unsigned) r->blend_override - 1;
 
         if (p->pattern != 0 && (p->pattern & r->pattern) == 0) continue;
 
@@ -900,7 +904,7 @@ long vkvm_m3d_draw(const vkvm_s3d_target *t, const vkvm_s3d_state *base,
                 | (r->depth ? VKVM_S3D_DEPTH_TEST | VKVM_S3D_DEPTH_WRITE : 0);
         s.cull = (r->cull && !(p->flags & VKVM_M3D_POLY_DOUBLE_FACE))
                ? VKVM_S3D_CULL_BACK : VKVM_S3D_CULL_NONE;
-        s.blend = r->semi_transparent ? blend_of[(p->flags & VKVM_M3D_POLY_BLEND_MASK) >> 1]
+        s.blend = r->semi_transparent ? blend_of[blend]
                                       : VKVM_S3D_BLEND_REPLACE;
         s.texture = NULL;
         if (textured && r->textures && p->texture < r->num_textures

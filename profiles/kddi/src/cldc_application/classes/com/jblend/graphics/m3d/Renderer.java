@@ -32,7 +32,8 @@ final class Renderer extends Graphics3DBridge {
     static final int P_SIZE = 52;
 
     static final int CTX_LIGHTING = 1, CTX_SPHERE = 2, CTX_TOON = 4, CTX_TRANSPARENT = 8;
-    static final int OBJ_LIGHTING = 1, OBJ_SPHERE = 2, OBJ_COLOR_KEY = 4;
+    static final int OBJ_LIGHTING = 1, OBJ_SPHERE = 2, OBJ_COLOR_KEY = 4,
+                     OBJ_LIGHTING_SET = 8, OBJ_BLEND_SET = 16;
 
     static {
         install(new Renderer());
@@ -124,7 +125,8 @@ final class Renderer extends Graphics3DBridge {
             }
         }
         p[P_OBJ_FLAGS] = (o.lighting ? OBJ_LIGHTING : 0) | (o.sphereMap ? OBJ_SPHERE : 0)
-                       | (o.colorKey ? OBJ_COLOR_KEY : 0);
+                       | (o.colorKey ? OBJ_COLOR_KEY : 0) | (o.lightingSet ? OBJ_LIGHTING_SET : 0)
+                       | (o.blendModeSet ? OBJ_BLEND_SET : 0);
         p[P_BLEND] = o.blendMode;
     }
 
