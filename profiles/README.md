@@ -65,6 +65,10 @@ EZplus Phase 3 の 3D API です。
 | `PointSprite`、`PointSpriteArray`、`CommandList` | 値は保持するが、描画しない |
 | トゥーンシェーディング、スフィアマップ | 設定は保持するが、描画に反映しない |
 
+`Figure` では既定で MBAC の材質指定を使います。`setLighting`・`setBlendMode` を明示的に呼ぶと、
+その Figure の材質指定を上書きします。`RenderContext3D` のライティング・半透明が無効なら
+それぞれの効果はかかりません。法線のない Figure にはライティングがかかりません。
+
 Javadoc で決めきれず、推定で決めた点は次のとおりです。
 
 - `AffineTrans3D` の `rotate`、`scale`、`translate` は、`multiply(t)` と同じく右から掛ける

@@ -179,6 +179,8 @@ typedef struct {
     int                     semi_transparent; /* honour blend modes; else draw them NORMAL */
     int                     cull;          /* cull back faces of single-sided polygons */
     int                     depth;         /* depth-test and write */
+    int                     lighting_override; /* 0: asset, >0: on, <0: off */
+    int                     blend_override;    /* 0: asset, 1..4: NORMAL/HALF/ADD/SUB */
 } vkvm_m3d_render;
 
 /** Draws a skinned figure. nrm may be NULL. Returns pixels written. */

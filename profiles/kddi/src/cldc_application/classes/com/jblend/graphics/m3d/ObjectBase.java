@@ -19,6 +19,8 @@ public abstract class ObjectBase {
     boolean sphereMap;
     boolean colorKey;
     int blendMode = BLEND_NORMAL;
+    // Figures inherit their MBAC material until the caller explicitly overrides it.
+    boolean lightingSet, blendModeSet;
 
     ObjectBase() {
     }
@@ -37,10 +39,13 @@ public abstract class ObjectBase {
         sphereMap = o.sphereMap;
         colorKey = o.colorKey;
         blendMode = o.blendMode;
+        lightingSet = o.lightingSet;
+        blendModeSet = o.blendModeSet;
     }
 
     public void setLighting(boolean enable) {
         lighting = enable;
+        lightingSet = true;
     }
 
     public void setSphereMap(boolean enable) {
@@ -57,6 +62,7 @@ public abstract class ObjectBase {
             throw new IllegalArgumentException();
         }
         blendMode = param;
+        blendModeSet = true;
     }
 
     /** Overridden by every concrete class; the base has nothing to copy into. */

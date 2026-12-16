@@ -49,6 +49,8 @@ enum { PROJ_PARALLEL_SCALE, PROJ_PARALLEL_WH, PROJ_PERSPECTIVE_FOV, PROJ_PERSPEC
 #define CTX_TRANSPARENT  8
 #define OBJ_LIGHTING     1
 #define OBJ_COLOR_KEY    4
+#define OBJ_LIGHTING_SET 8
+#define OBJ_BLEND_SET    16
 
 /* Primitive constants (com.jblend.graphics.m3d.Primitive). */
 #define NORMAL_PER_FACE      1
@@ -288,6 +290,10 @@ static void draw_figure(setup *u, const jint *p, jobject fig, jobject act, jobje
         r.pattern = (uint32_t) p[P_PATTERN]
                   | (have_act ? vkvm_m3d_action_pattern(&ac, p[P_ACTION], p[P_FRAME]) : 0);
         r.lighting = (p[P_CTX_FLAGS] & CTX_LIGHTING) != 0;
+        if (p[P_OBJ_FLAGS] & OBJ_LIGHTING_SET)
+            r.lighting_override = (p[P_OBJ_FLAGS] & OBJ_LIGHTING) ? 1 : -1;
+        if (p[P_OBJ_FLAGS] & OBJ_BLEND_SET)
+            r.blend_override = 1 + (((unsigned) p[P_BLEND] >> 5) & 3);
         light_in_model(p, &u->model, r.light_dir);
         r.ambient = p[P_AMBIENT] / 4096.0f;
         r.diffuse = p[P_DIFFUSE] / 4096.0f;

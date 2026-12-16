@@ -416,7 +416,7 @@ static int test_robustness(void) {
 /* ---- drawing ------------------------------------------------------------------------------ */
 
 /* A closed cube of six C quads, wound as figures store them (see vkvm_m3d_draw). */
-static void make_cube(writer *w) {
+static void make_cube(writer *w, unsigned material, int normals) {
     static const int16_t v[8][3] = {
         { -50, -50, -50 }, { 50, -50, -50 }, { -50, 50, -50 }, { 50, 50, -50 },
         { -50, -50, 50 },  { 50, -50, 50 },  { -50, 50, 50 },  { 50, 50, 50 }
@@ -432,15 +432,18 @@ static void make_cube(writer *w) {
     int i, k;
     memset(w, 0, sizeof *w);
     w8(w, 'M'); w8(w, 'B'); w8(w, 5); w8(w, 0);
-    w8(w, 1); w8(w, 0); w8(w, 3); w8(w, 1);
+    w8(w, 1); w8(w, normals ? 1 : 0); w8(w, 3); w8(w, 1);
     w16(w, 8); w16(w, 0); w16(w, 0); w16(w, 1);
     w16(w, 0); w16(w, 6); w16(w, 1); w16(w, 1); w16(w, 1);
     w16(w, 0); w16(w, 6); w16(w, 0); w16(w, 0);
     for (i = 0; i < 8; i++) for (k = 0; k < 3; k++) w16(w, v[i][k]);
-    w8(w, 1); w8(w, 3); w8(w, 8); w8(w, 1); w8(w, 0);
+    if (normals) for (i = 0; i < 8; i++) {
+        w16(w, 0); w16(w, 0); w16(w, 4096);
+    }
+    w8(w, 5); w8(w, 3); w8(w, 8); w8(w, 1); w8(w, 0);
     wbits(w, 200, 8); wbits(w, 100, 8); wbits(w, 50, 8);
     for (i = 0; i < 6; i++) {
-        wbits(w, 0, 1);
+        wbits(w, material >> 1, 5);
         for (k = 0; k < 4; k++) wbits(w, (uint32_t) q[i][k], 3);
         wbits(w, 0, 1);
     }
@@ -463,7 +466,7 @@ static int test_draw(void) {
     vkvm_m3d_render r;
     float bones[1][12], xyz[8][3];
     long culled, all;
-    make_cube(&w);
+    make_cube(&w, 0, 0);
     vkvm_m3d_arena_init(&a, arena_mem, sizeof arena_mem);
     CHECK(vkvm_m3d_figure_load(&f, w.buf, w.len, &a) == VKVM_M3D_OK);
     vkvm_m3d_pose(&f, NULL, 0, 0, bones);
@@ -496,6 +499,68 @@ static int test_draw(void) {
     return 0;
 }
 
+/* Exercise inherited and explicit overrides on loaded MBAC, including context gates. */
+static int test_material_override(void) {
+    enum { W = 64, H = 64, MID = (H / 2) * W + W / 2 };
+    static uint16_t colors[W * H], depth[W * H];
+    vkvm_s3d_target t = { colors, depth, W, H, W };
+    vkvm_m3d_figure f;
+    vkvm_m3d_arena a;
+    vkvm_s3d_state s;
+    vkvm_s3d_mat4 m;
+    vkvm_m3d_render r;
+    float bones[1][12], xyz[8][3], nrm[8][3];
+    const float (*v)[3] = (const float (*)[3]) xyz;
+    const float (*n)[3] = (const float (*)[3]) nrm;
+    writer w;
+    uint16_t src = VKVM_S3D_RGB565(200, 100, 50);
+    uint16_t dst = VKVM_S3D_RGB565(0, 100, 50);
+    uint16_t lit = VKVM_S3D_RGB565(100, 50, 25);
+    uint16_t half = VKVM_S3D_RGB565(96, 100, 48);
+    uint16_t add = VKVM_S3D_RGB565(200, 200, 96);
+    make_cube(&w, VKVM_M3D_POLY_LIGHTING | VKVM_M3D_POLY_BLEND_HALF, 1);
+    vkvm_m3d_arena_init(&a, arena_mem, sizeof arena_mem);
+    CHECK(vkvm_m3d_figure_load(&f, w.buf, w.len, &a) == VKVM_M3D_OK);
+    vkvm_m3d_pose(&f, NULL, 0, 0, bones);
+    vkvm_m3d_skin(&f, (const float (*)[12]) bones, xyz, nrm);
+    vkvm_s3d_ortho(&m, -100, 100, -100, 100, -100, 100);
+    vkvm_s3d_state_init(&s, &t);
+    memset(&r, 0, sizeof r);
+    r.mvp = &m;
+    r.depth = r.cull = 1;
+    r.ambient = 0.5f;
+#define DRAW_EXPECT(pixel) do { \
+        vkvm_s3d_clear(&t, dst, 0xffff); \
+        CHECK(vkvm_m3d_draw(&t, &s, &f, v, n, &r) > 0); \
+        CHECK(colors[MID] == (pixel)); \
+    } while (0)
+    DRAW_EXPECT(src);
+    r.lighting = 1;
+    DRAW_EXPECT(lit);
+    r.lighting_override = -1;
+    r.semi_transparent = 1;
+    DRAW_EXPECT(half);
+    r.blend_override = 1; /* Explicit NORMAL also overrides the asset. */
+    DRAW_EXPECT(src);
+    r.blend_override = 3; /* ADD */
+    DRAW_EXPECT(add);
+    r.semi_transparent = 0;
+    DRAW_EXPECT(src);
+
+    /* Explicit ON applies to a face that did not ask for lighting in the asset. */
+    make_cube(&w, 0, 1);
+    vkvm_m3d_arena_init(&a, arena_mem, sizeof arena_mem);
+    CHECK(vkvm_m3d_figure_load(&f, w.buf, w.len, &a) == VKVM_M3D_OK);
+    r.lighting_override = 0;
+    DRAW_EXPECT(src);
+    r.lighting_override = 1;
+    DRAW_EXPECT(lit);
+    r.lighting = 0;
+    DRAW_EXPECT(src);
+#undef DRAW_EXPECT
+    return 0;
+}
+
 int main(void) {
     struct { const char *name; int (*fn)(void); } tests[] = {
         { "MBAC version 3", test_v3 },
@@ -504,6 +569,7 @@ int main(void) {
         { "BMP: info and core headers, both row orders", test_bmp },
         { "truncation and corruption", test_robustness },
         { "drawing: winding and culling", test_draw },
+        { "drawing: MBAC material defaults and per-Figure overrides", test_material_override },
     };
     int i, failed = 0;
     for (i = 0; i < (int) (sizeof tests / sizeof tests[0]); i++) {
