@@ -1,9 +1,15 @@
 /*
  * KDDIP point and line rasterization regression. Part of micromidp, GPL-2.0-only.
  */
-#include <assert.h>
 #include <stdio.h>
 #include "kddip_m3d_line.h"
+
+#define CHECK(condition) do { \
+    if (!(condition)) { \
+        fprintf(stderr, "%s:%d: check failed: %s\n", __FILE__, __LINE__, #condition); \
+        return 1; \
+    } \
+} while (0)
 
 enum { W = 128, H = 64 };
 static uint16_t pixels[W * H], depth[W * H];
@@ -29,13 +35,13 @@ int main(void) {
     long down = draw(-.25f, .5f, 0, 1, .25f, -.5f, 0, 1, 2);
     long horizontal = draw(-.5f, 0, 0, 1, .5f, 0, 0, 1, 2);
     long vertical = draw(0, -.5f, 0, 1, 0, .5f, 0, 1, 2);
-    assert(up >= 20 && up == down);
-    assert(horizontal == 64 && vertical == 32);
-    assert(draw(0, 0, 0, 1, 0, 0, 0, 1, 2) == 1);
-    assert(draw(0, 0, 0, 1, 0, 0, 0, 1, 1) == 1);
-    assert(draw(-.1f, 0, -2, -1, .5f, 0, 0, 1, 2) > 0);
-    assert(draw(-.5f, 0, 2, 1, .5f, 0, 0, 1, 2) == 32);
-    assert(draw(-.5f, 0, -2, 1, .5f, 0, -2, 1, 2) == 0);
+    CHECK(up >= 20 && up == down);
+    CHECK(horizontal == 64 && vertical == 32);
+    CHECK(draw(0, 0, 0, 1, 0, 0, 0, 1, 2) == 1);
+    CHECK(draw(0, 0, 0, 1, 0, 0, 0, 1, 1) == 1);
+    CHECK(draw(-.1f, 0, -2, -1, .5f, 0, 0, 1, 2) > 0);
+    CHECK(draw(-.5f, 0, 2, 1, .5f, 0, 0, 1, 2) == 32);
+    CHECK(draw(-.5f, 0, -2, 1, .5f, 0, -2, 1, 2) == 0);
     printf("KDDIP line: rising %ld, falling %ld, horizontal %ld, vertical %ld; point and clipping pass\n",
            up, down, horizontal, vertical);
     return 0;
