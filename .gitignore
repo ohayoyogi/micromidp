@@ -95,3 +95,7 @@ third_party/
 # Generated at build time by samples/canon-player/make-songs.py (the generator is the provenance).
 samples/canon-player/*.mid
 samples/canon-player/*.mmf
+
+# Original assets rebuilt by samples/m3d-kddip/make-wren.py.
+/samples/m3d-kddip/wren.mbac
+/samples/m3d-kddip/wren.mtra
