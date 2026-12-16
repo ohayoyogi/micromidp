@@ -58,6 +58,23 @@ enum { PROJ_PARALLEL_SCALE, PROJ_PARALLEL_WH, PROJ_PERSPECTIVE_FOV, PROJ_PERSPEC
 #define COLOR_PER_VERTEX     8
 #define TEXCOORD_PER_VERTEX  16
 
+/*
+ * This is the runtime target compiler's OS, not the build host or display
+ * backend. Only the Linux ports use the Java heap for per-target depth.
+ */
+#if defined(__linux__) && !defined(__ANDROID__)
+#define KDDIP_JAVA_DEPTH 1
+#else
+#define KDDIP_JAVA_DEPTH 0
+static uint16_t *depth_buf;
+static int depth_w, depth_h;
+#endif
+
+KNIEXPORT KNI_RETURNTYPE_BOOLEAN
+KNIDECL(com_jblend_graphics_m3d_Renderer_nUseJavaDepth) {
+    KNI_ReturnBoolean(KDDIP_JAVA_DEPTH ? KNI_TRUE : KNI_FALSE);
+}
+
 /* The pixels Graphics g draws to. */
 static int target_of(jobject g, vkvm_s3d_target *t) {
     gxj_screen_buffer sb, *s;
@@ -74,30 +91,61 @@ static int target_of(jobject g, vkvm_s3d_target *t) {
     t->width = s->width;
     t->height = s->height;
     t->stride = s->width;
+#if KDDIP_JAVA_DEPTH
     t->depth = NULL;
+#else
+    if (depth_w != s->width || depth_h != s->height || depth_buf == NULL) {
+        if (depth_buf) midpFree(depth_buf);
+        depth_buf = (uint16_t *) midpMalloc((size_t) s->width * s->height * 2);
+        depth_w = depth_buf ? s->width : 0;
+        depth_h = depth_buf ? s->height : 0;
+        if (depth_buf) memset(depth_buf, 0xFF, (size_t) depth_w * depth_h * 2);
+    }
+    t->depth = depth_buf;
+#endif
     return 1;
 }
 
+KNIEXPORT KNI_RETURNTYPE_VOID
+KNIDECL(com_jblend_graphics_m3d_Renderer_nBegin) {
+#if !KDDIP_JAVA_DEPTH
+    vkvm_s3d_target t;
+    KNI_StartHandles(1);
+    KNI_DeclareHandle(g);
+    KNI_GetParameterAsObject(1, g);
+    if (!KNI_IsNullHandle(g) && target_of(g, &t) && t.depth) {
+        memset(t.depth, 0xFF, (size_t) t.width * t.height * 2);
+    }
+    KNI_EndHandles();
+#endif
+    KNI_ReturnVoid();
+}
+
+#if KDDIP_JAVA_DEPTH
 /* Width and height are both needed: a rotation can leave the pixel count unchanged. */
 static jlong target_extent(const vkvm_s3d_target *t) {
     if ((uint64_t) t->width * (uint64_t) t->height > INT_MAX) return 0;
     return (jlong) (((uint64_t) t->width << 32) | (uint32_t) t->height);
 }
+#endif
 
 KNIEXPORT KNI_RETURNTYPE_LONG
 KNIDECL(com_jblend_graphics_m3d_Renderer_nTargetExtent) {
-    vkvm_s3d_target t;
     jlong extent = 0;
+#if KDDIP_JAVA_DEPTH
+    vkvm_s3d_target t;
     KNI_StartHandles(1);
     KNI_DeclareHandle(g);
     KNI_GetParameterAsObject(1, g);
     if (!KNI_IsNullHandle(g) && target_of(g, &t)) extent = target_extent(&t);
     KNI_EndHandles();
+#endif
     KNI_ReturnLong(extent);
 }
 
 KNIEXPORT KNI_RETURNTYPE_VOID
 KNIDECL(com_jblend_graphics_m3d_Renderer_nClearDepth) {
+#if KDDIP_JAVA_DEPTH
     KNI_StartHandles(1);
     KNI_DeclareHandle(depth);
     KNI_GetParameterAsObject(1, depth);
@@ -105,6 +153,7 @@ KNIDECL(com_jblend_graphics_m3d_Renderer_nClearDepth) {
         memset(JavaShortArray(depth), 0xFF, (size_t) KNI_GetArrayLength(depth) * sizeof(jshort));
     }
     KNI_EndHandles();
+#endif
     KNI_ReturnVoid();
 }
 
@@ -418,8 +467,12 @@ static void draw_primitives(setup *u, const jint *p, jobject vtx, jobject nrm_h,
 KNIEXPORT KNI_RETURNTYPE_VOID
 KNIDECL(com_jblend_graphics_m3d_Renderer_nRender) {
     setup u;
+#if KDDIP_JAVA_DEPTH
     jlong extent = KNI_GetParameterAsLong(11);
     KNI_StartHandles(11);
+#else
+    KNI_StartHandles(10);
+#endif
     KNI_DeclareHandle(g);
     KNI_DeclareHandle(params);
     KNI_DeclareHandle(fig);
@@ -429,7 +482,9 @@ KNIDECL(com_jblend_graphics_m3d_Renderer_nRender) {
     KNI_DeclareHandle(nrm);
     KNI_DeclareHandle(col);
     KNI_DeclareHandle(uv);
+#if KDDIP_JAVA_DEPTH
     KNI_DeclareHandle(depth);
+#endif
     KNI_DeclareHandle(elem);
     KNI_GetParameterAsObject(1, g);
     KNI_GetParameterAsObject(2, params);
@@ -440,15 +495,22 @@ KNIDECL(com_jblend_graphics_m3d_Renderer_nRender) {
     KNI_GetParameterAsObject(7, nrm);
     KNI_GetParameterAsObject(8, col);
     KNI_GetParameterAsObject(9, uv);
+#if KDDIP_JAVA_DEPTH
     KNI_GetParameterAsObject(10, depth);
+#endif
 
     if (!KNI_IsNullHandle(g) && !KNI_IsNullHandle(params)
         && KNI_GetArrayLength(params) >= P_SIZE) {
         const jint *p = JavaIntArray(params);
-        if (prepare(g, p, &u) && extent != 0 && target_extent(&u.t) == extent
-            && !KNI_IsNullHandle(depth)
-            && KNI_GetArrayLength(depth) == (jint) ((uint64_t) u.t.width * u.t.height)) {
+        if (prepare(g, p, &u)
+#if KDDIP_JAVA_DEPTH
+            && extent != 0 && target_extent(&u.t) == extent && !KNI_IsNullHandle(depth)
+            && KNI_GetArrayLength(depth) == (jint) ((uint64_t) u.t.width * u.t.height)
+#endif
+            ) {
+#if KDDIP_JAVA_DEPTH
             u.t.depth = (uint16_t *) JavaShortArray(depth);
+#endif
             if (!KNI_IsNullHandle(fig)) {
                 draw_figure(&u, p, fig, act, textures, elem);
             } else if (!KNI_IsNullHandle(vtx)) {

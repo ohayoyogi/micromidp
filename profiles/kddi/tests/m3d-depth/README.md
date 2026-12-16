@@ -1,5 +1,7 @@
 # KDDIP M3D depth target regression
 
+This is a manual test for the Linux runtime. Non-Linux builds keep the old
+native depth buffer and intentionally do not pass the cross-target isolation checks.
 Use the class libraries and runtime from a fresh KDDIP-enabled Linux build. Example on an
 x86-64 development machine (which builds the i386 VM):
 

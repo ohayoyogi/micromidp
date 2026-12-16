@@ -41,12 +41,13 @@ final class Renderer extends Graphics3DBridge {
     }
 
     /*
-     * microMIDP: a pass belongs to its backing Image (not the Graphics wrapper).
-     * The null target is the system screen. Weak keys do not keep abandoned images
-     * alive. Reuse one closed buffer for the common single-surface case.
+     * microMIDP: the target build selects the depth policy on the first draw.
+     * Only Linux allocates a per-Image pass list and Java depth buffers.
      */
-    private final Vector passes = new Vector();
+    private boolean depthPolicyKnown;
+    private Vector passes;
     private short[] spareDepth;
+    private boolean legacyOpen;
     private final int[] p = new int[P_SIZE];
 
     private static final class DepthPass {
@@ -115,6 +116,21 @@ final class Renderer extends Graphics3DBridge {
             return;
         }
         synchronized (this) {
+            if (!depthPolicyKnown) {
+                if (nUseJavaDepth()) passes = new Vector();
+                depthPolicyKnown = true;
+            }
+            if (passes == null) {
+                // Preserve the non-Linux global native pass and its original boundaries.
+                if (!legacyOpen) {
+                    nBegin(g);
+                    legacyOpen = true;
+                }
+                drawObject(g, ctx, o, kind, null);
+                if (update) legacyOpen = false;
+                return;
+            }
+
             DepthPass pass = findPass(target);
             if (kind != FIGURE && kind != PRIMITIVE_ARRAY && kind != PRIMITIVES) {
                 // Point sprites and command lists are not drawn yet.
@@ -128,27 +144,38 @@ final class Renderer extends Graphics3DBridge {
             }
             pass = beginPass(target, extent, pass);
             try {
-                setContext(ctx);
-                switch (kind) {
-                case FIGURE:
-                    drawFigure(g, (Figure) o, pass);
-                    break;
-                case PRIMITIVE_ARRAY:
-                    drawPrimitives(g, (PrimitiveArray) o, pass);
-                    break;
-                default:
-                    drawPrimitives(g, new PrimitiveArray((Primitive[]) o), pass);
-                    break;
-                }
+                drawObject(g, ctx, o, kind, pass);
             } finally {
                 if (update) closePass(pass);
             }
         }
     }
 
+    private void drawObject(Graphics g, RenderContext3D ctx, Object o, int kind, DepthPass pass) {
+        setContext(ctx);
+        switch (kind) {
+        case FIGURE:
+            drawFigure(g, (Figure) o, pass);
+            break;
+        case PRIMITIVE_ARRAY:
+            drawPrimitives(g, (PrimitiveArray) o, pass);
+            break;
+        case PRIMITIVES:
+            drawPrimitives(g, new PrimitiveArray((Primitive[]) o), pass);
+            break;
+        default:
+            // Point sprites and command lists are not drawn yet.
+            break;
+        }
+    }
+
     public void flush(Object target) {
         synchronized (this) {
-            closePass(findPass(target));
+            if (passes == null) {
+                legacyOpen = false;
+            } else {
+                closePass(findPass(target));
+            }
         }
     }
 
@@ -210,7 +237,8 @@ final class Renderer extends Graphics3DBridge {
         p[P_ACTION] = f.actionIndex;
         p[P_FRAME] = f.actionFrame;
         nRender(g, p, f.data, f.actions == null ? null : f.actions.data, textureData(f),
-                null, null, null, null, pass.depth, pass.extent);
+                null, null, null, null, pass == null ? null : pass.depth,
+                pass == null ? 0L : pass.extent);
     }
 
     private void drawPrimitives(Graphics g, PrimitiveArray a, DepthPass pass) {
@@ -219,8 +247,13 @@ final class Renderer extends Graphics3DBridge {
         p[P_COUNT] = a.num;
         p[P_PARAM] = a.param;
         nRender(g, p, null, null, textureData(a), a.vertex, a.normal, a.color, a.texCoord,
-                pass.depth, pass.extent);
+                pass == null ? null : pass.depth, pass == null ? 0L : pass.extent);
     }
+
+    private static native boolean nUseJavaDepth();
+
+    /** Clears the original native depth buffer on non-Linux targets. */
+    private static native void nBegin(Graphics g);
 
     /** Actual framebuffer width and height, packed as two ints, or zero if unavailable. */
     private static native long nTargetExtent(Graphics g);
