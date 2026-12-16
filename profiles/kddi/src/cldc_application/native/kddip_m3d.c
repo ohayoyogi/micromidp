@@ -32,6 +32,7 @@
 #include <string.h>
 
 #include "vkvm_micro3d.h"
+#include "kddip_m3d_line.h"
 
 extern gxj_screen_buffer *gxj_get_image_screen_buffer_impl(const java_imagedata *img,
                                                            gxj_screen_buffer *sbuf,
@@ -352,7 +353,7 @@ static void draw_primitives(setup *u, const jint *p, jobject vtx, jobject nrm_h,
     if (u->s.texture && (p[P_OBJ_FLAGS] & OBJ_COLOR_KEY)) u->s.flags |= VKVM_S3D_COLOR_KEY;
 
     for (i = 0; i < num; i++) {
-        vkvm_s3d_vertex q[4];
+        vkvm_s3d_vertex q[4] = {{0}};
         for (k = 0; k < nv; k++) {
             const jint *pt = v + (i * nv + k) * 3;
             float l = 1.0f;
@@ -380,28 +381,11 @@ static void draw_primitives(setup *u, const jint *p, jobject vtx, jobject nrm_h,
             vkvm_s3d_triangle(&u->t, &u->s, &q[0], &q[1], &q[2]);
             if (nv == 4) vkvm_s3d_triangle(&u->t, &u->s, &q[2], &q[1], &q[3]);
         } else {
-            /* points and lines: one pixel wide, at the projected depth */
-            float sx[2], sy[2], sz[2], hw = 1.0f / u->s.vw, hh = 1.0f / u->s.vh;
             vkvm_s3d_vertex r[4];
-            int ok = 1;
-            for (k = 0; k < nv; k++) {
-                if (q[k].w <= 0.0f) { ok = 0; break; }
-                sx[k] = q[k].x / q[k].w;
-                sy[k] = q[k].y / q[k].w;
-                sz[k] = q[k].z / q[k].w;
+            if (kddip_expand_point_line(q, nv, u->s.vw, u->s.vh, r)) {
+                vkvm_s3d_triangle(&u->t, &u->s, &r[0], &r[1], &r[2]);
+                vkvm_s3d_triangle(&u->t, &u->s, &r[2], &r[1], &r[3]);
             }
-            if (!ok) continue;
-            if (nv == 1) { sx[1] = sx[0]; sy[1] = sy[0]; sz[1] = sz[0]; }
-            for (k = 0; k < 4; k++) {
-                int e = k >> 1;
-                r[k] = q[nv == 1 ? 0 : e];
-                r[k].w = 1.0f;
-                r[k].z = sz[e];
-                r[k].x = sx[e] + ((k & 1) ? hw : -hw);
-                r[k].y = sy[e] + (nv == 1 ? ((k & 2) ? hh : -hh) : ((k & 1) ? hh : -hh));
-            }
-            vkvm_s3d_triangle(&u->t, &u->s, &r[0], &r[1], &r[2]);
-            vkvm_s3d_triangle(&u->t, &u->s, &r[2], &r[1], &r[3]);
         }
     }
     if (mem) midpFree(mem);
