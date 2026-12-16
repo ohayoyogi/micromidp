@@ -2068,14 +2068,14 @@ public class Graphics
     }
 
     public void flush() {
-        com.sun.midp.lcdui.Graphics3DBridge.get().flush(this, m3dContext);
+        com.sun.midp.lcdui.Graphics3DBridge.get().flush(img);
     }
 
     private void m3d(Object o, int kind, boolean update) {
         if (o == null) {
             throw new NullPointerException();
         }
-        com.sun.midp.lcdui.Graphics3DBridge.get().draw(this, m3dContext, o, kind, update);
+        com.sun.midp.lcdui.Graphics3DBridge.get().draw(this, img, m3dContext, o, kind, update);
     }
 // #endif
 } // class Graphics

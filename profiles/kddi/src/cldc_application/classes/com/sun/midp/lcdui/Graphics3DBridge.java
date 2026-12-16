@@ -36,9 +36,9 @@ public abstract class Graphics3DBridge {
         return impl;
     }
 
-    /** context is the RenderContext3D set on g, or null. */
-    public abstract void draw(Graphics g, Object context, Object object, int kind,
-                              boolean update);
+    /** The target is the actual backing Image, or null for the system screen. */
+    public abstract void draw(Graphics g, Object target, Object context, Object object,
+                              int kind, boolean update);
 
-    public abstract void flush(Graphics g, Object context);
+    public abstract void flush(Object target);
 }

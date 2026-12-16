@@ -28,6 +28,7 @@
 #include <gxapi_graphics.h>
 #include <gxj_putpixel.h>
 
+#include <limits.h>
 #include <math.h>
 #include <string.h>
 
@@ -57,9 +58,6 @@ enum { PROJ_PARALLEL_SCALE, PROJ_PARALLEL_WH, PROJ_PERSPECTIVE_FOV, PROJ_PERSPEC
 #define COLOR_PER_VERTEX     8
 #define TEXCOORD_PER_VERTEX  16
 
-static uint16_t *depth_buf;
-static int depth_w, depth_h;
-
 /* The pixels Graphics g draws to. */
 static int target_of(jobject g, vkvm_s3d_target *t) {
     gxj_screen_buffer sb, *s;
@@ -76,25 +74,35 @@ static int target_of(jobject g, vkvm_s3d_target *t) {
     t->width = s->width;
     t->height = s->height;
     t->stride = s->width;
-    if (depth_w != s->width || depth_h != s->height || depth_buf == NULL) {
-        if (depth_buf) midpFree(depth_buf);
-        depth_buf = (uint16_t *) midpMalloc((size_t) s->width * s->height * 2);
-        depth_w = depth_buf ? s->width : 0;
-        depth_h = depth_buf ? s->height : 0;
-        if (depth_buf) memset(depth_buf, 0xFF, (size_t) depth_w * depth_h * 2);
-    }
-    t->depth = depth_buf;
+    t->depth = NULL;
     return 1;
 }
 
-KNIEXPORT KNI_RETURNTYPE_VOID
-KNIDECL(com_jblend_graphics_m3d_Renderer_nBegin) {
+/* Width and height are both needed: a rotation can leave the pixel count unchanged. */
+static jlong target_extent(const vkvm_s3d_target *t) {
+    if ((uint64_t) t->width * (uint64_t) t->height > INT_MAX) return 0;
+    return (jlong) (((uint64_t) t->width << 32) | (uint32_t) t->height);
+}
+
+KNIEXPORT KNI_RETURNTYPE_LONG
+KNIDECL(com_jblend_graphics_m3d_Renderer_nTargetExtent) {
     vkvm_s3d_target t;
+    jlong extent = 0;
     KNI_StartHandles(1);
     KNI_DeclareHandle(g);
     KNI_GetParameterAsObject(1, g);
-    if (!KNI_IsNullHandle(g) && target_of(g, &t) && t.depth) {
-        memset(t.depth, 0xFF, (size_t) t.width * t.height * 2);
+    if (!KNI_IsNullHandle(g) && target_of(g, &t)) extent = target_extent(&t);
+    KNI_EndHandles();
+    KNI_ReturnLong(extent);
+}
+
+KNIEXPORT KNI_RETURNTYPE_VOID
+KNIDECL(com_jblend_graphics_m3d_Renderer_nClearDepth) {
+    KNI_StartHandles(1);
+    KNI_DeclareHandle(depth);
+    KNI_GetParameterAsObject(1, depth);
+    if (!KNI_IsNullHandle(depth)) {
+        memset(JavaShortArray(depth), 0xFF, (size_t) KNI_GetArrayLength(depth) * sizeof(jshort));
     }
     KNI_EndHandles();
     KNI_ReturnVoid();
@@ -410,7 +418,8 @@ static void draw_primitives(setup *u, const jint *p, jobject vtx, jobject nrm_h,
 KNIEXPORT KNI_RETURNTYPE_VOID
 KNIDECL(com_jblend_graphics_m3d_Renderer_nRender) {
     setup u;
-    KNI_StartHandles(10);
+    jlong extent = KNI_GetParameterAsLong(11);
+    KNI_StartHandles(11);
     KNI_DeclareHandle(g);
     KNI_DeclareHandle(params);
     KNI_DeclareHandle(fig);
@@ -420,6 +429,7 @@ KNIDECL(com_jblend_graphics_m3d_Renderer_nRender) {
     KNI_DeclareHandle(nrm);
     KNI_DeclareHandle(col);
     KNI_DeclareHandle(uv);
+    KNI_DeclareHandle(depth);
     KNI_DeclareHandle(elem);
     KNI_GetParameterAsObject(1, g);
     KNI_GetParameterAsObject(2, params);
@@ -430,11 +440,15 @@ KNIDECL(com_jblend_graphics_m3d_Renderer_nRender) {
     KNI_GetParameterAsObject(7, nrm);
     KNI_GetParameterAsObject(8, col);
     KNI_GetParameterAsObject(9, uv);
+    KNI_GetParameterAsObject(10, depth);
 
     if (!KNI_IsNullHandle(g) && !KNI_IsNullHandle(params)
         && KNI_GetArrayLength(params) >= P_SIZE) {
         const jint *p = JavaIntArray(params);
-        if (prepare(g, p, &u)) {
+        if (prepare(g, p, &u) && extent != 0 && target_extent(&u.t) == extent
+            && !KNI_IsNullHandle(depth)
+            && KNI_GetArrayLength(depth) == (jint) ((uint64_t) u.t.width * u.t.height)) {
+            u.t.depth = (uint16_t *) JavaShortArray(depth);
             if (!KNI_IsNullHandle(fig)) {
                 draw_figure(&u, p, fig, act, textures, elem);
             } else if (!KNI_IsNullHandle(vtx)) {

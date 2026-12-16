@@ -4,6 +4,8 @@
  */
 package com.jblend.graphics.m3d;
 
+import java.lang.ref.WeakReference;
+import java.util.Vector;
 import javax.microedition.lcdui.Graphics;
 
 import com.sun.midp.lcdui.Graphics3DBridge;
@@ -38,14 +40,70 @@ final class Renderer extends Graphics3DBridge {
         install(new Renderer());
     }
 
-    /** A depth pass is open: further draws share the depth buffer until it closes. */
-    private boolean open;
+    /*
+     * microMIDP: a pass belongs to its backing Image (not the Graphics wrapper).
+     * The null target is the system screen. Weak keys do not keep abandoned images
+     * alive. Reuse one closed buffer for the common single-surface case.
+     */
+    private final Vector passes = new Vector();
+    private short[] spareDepth;
     private final int[] p = new int[P_SIZE];
+
+    private static final class DepthPass {
+        final WeakReference image;
+        final long extent;
+        final short[] depth;
+
+        DepthPass(Object target, long extent, short[] depth) {
+            image = target == null ? null : new WeakReference(target);
+            this.extent = extent;
+            this.depth = depth;
+        }
+    }
+
+    private DepthPass findPass(Object target) {
+        DepthPass found = null;
+        for (int i = passes.size() - 1; i >= 0; i--) {
+            DepthPass pass = (DepthPass) passes.elementAt(i);
+            if (pass.image == null) {
+                if (target == null) found = pass;
+            } else {
+                Object image = pass.image.get();
+                if (image == null) {
+                    passes.removeElementAt(i);
+                } else if (image == target) {
+                    found = pass;
+                }
+            }
+        }
+        return found;
+    }
+
+    private void closePass(DepthPass pass) {
+        if (pass != null) {
+            passes.removeElement(pass);
+            spareDepth = pass.depth;
+        }
+    }
+
+    private DepthPass beginPass(Object target, long extent, DepthPass pass) {
+        if (pass != null && pass.extent == extent) return pass;
+        closePass(pass);  // The framebuffer may have resized since the previous draw.
+        int pixels = (int) ((extent >>> 32) * (int) extent);
+        short[] depth = spareDepth;
+        spareDepth = null;
+        if (depth == null || depth.length != pixels) depth = new short[pixels];
+        nClearDepth(depth);
+        pass = new DepthPass(target, extent, depth);
+        passes.addElement(pass);
+        return pass;
+    }
 
     private Renderer() {
     }
 
-    public void draw(Graphics g, Object context, Object o, int kind, boolean update) {
+    public void draw(Graphics g, Object target, Object context, Object o, int kind,
+                     boolean update) {
         if (o == null) {
             throw new NullPointerException();
         }
@@ -57,34 +115,40 @@ final class Renderer extends Graphics3DBridge {
             return;
         }
         synchronized (this) {
-            if (!open) {
-                nBegin(g);
-                open = true;
+            DepthPass pass = findPass(target);
+            if (kind != FIGURE && kind != PRIMITIVE_ARRAY && kind != PRIMITIVES) {
+                // Point sprites and command lists are not drawn yet.
+                if (update) closePass(pass);
+                return;
             }
-            setContext(ctx);
-            switch (kind) {
-            case FIGURE:
-                drawFigure(g, (Figure) o);
-                break;
-            case PRIMITIVE_ARRAY:
-                drawPrimitives(g, (PrimitiveArray) o);
-                break;
-            case PRIMITIVES:
-                drawPrimitives(g, new PrimitiveArray((Primitive[]) o));
-                break;
-            default:
-                /* Point sprites and command lists are not drawn yet. */
-                break;
+            long extent = nTargetExtent(g);
+            if (extent == 0) {
+                closePass(pass);
+                return;
             }
-            if (update) {
-                open = false;
+            pass = beginPass(target, extent, pass);
+            try {
+                setContext(ctx);
+                switch (kind) {
+                case FIGURE:
+                    drawFigure(g, (Figure) o, pass);
+                    break;
+                case PRIMITIVE_ARRAY:
+                    drawPrimitives(g, (PrimitiveArray) o, pass);
+                    break;
+                default:
+                    drawPrimitives(g, new PrimitiveArray((Primitive[]) o), pass);
+                    break;
+                }
+            } finally {
+                if (update) closePass(pass);
             }
         }
     }
 
-    public void flush(Graphics g, Object context) {
+    public void flush(Object target) {
         synchronized (this) {
-            open = false;
+            closePass(findPass(target));
         }
     }
 
@@ -140,28 +204,31 @@ final class Renderer extends Graphics3DBridge {
         return d;
     }
 
-    private void drawFigure(Graphics g, Figure f) {
+    private void drawFigure(Graphics g, Figure f, DepthPass pass) {
         setObject(f);
         p[P_PATTERN] = f.pattern;
         p[P_ACTION] = f.actionIndex;
         p[P_FRAME] = f.actionFrame;
         nRender(g, p, f.data, f.actions == null ? null : f.actions.data, textureData(f),
-                null, null, null, null);
+                null, null, null, null, pass.depth, pass.extent);
     }
 
-    private void drawPrimitives(Graphics g, PrimitiveArray a) {
+    private void drawPrimitives(Graphics g, PrimitiveArray a, DepthPass pass) {
         setObject(a);
         p[P_TYPE] = a.type;
         p[P_COUNT] = a.num;
         p[P_PARAM] = a.param;
-        nRender(g, p, null, null, textureData(a), a.vertex, a.normal, a.color, a.texCoord);
+        nRender(g, p, null, null, textureData(a), a.vertex, a.normal, a.color, a.texCoord,
+                pass.depth, pass.extent);
     }
 
-    /** Clears the depth buffer for g's target. */
-    private static native void nBegin(Graphics g);
+    /** Actual framebuffer width and height, packed as two ints, or zero if unavailable. */
+    private static native long nTargetExtent(Graphics g);
+
+    private static native void nClearDepth(short[] depth);
 
     /** Draws a figure (fig non-null) or a primitive array (vertex non-null) into g. */
     private static native void nRender(Graphics g, int[] params, byte[] fig, byte[] act,
                                        Object[] textures, int[] vertex, int[] normal,
-                                       int[] color, int[] texCoord);
+                                       int[] color, int[] texCoord, short[] depth, long extent);
 }
