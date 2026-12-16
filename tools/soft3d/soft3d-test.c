@@ -457,6 +457,34 @@ static int test_perspective_texture(void) {
     return 0;
 }
 
+/* Steep horizontal perspective, with a short final span wholly inside the viewport. */
+static int test_perspective_texture_span_tail(void) {
+    uint16_t texels[64];
+    vkvm_s3d_texture tex = { texels, NULL, VKVM_S3D_TEX_RGB565, 6, 0 };
+    vkvm_s3d_vertex a = px(0, 0, 0), b = px(4.25f, 0, 0), c = px(0, 40, 0);
+    vkvm_s3d_state s;
+    int i;
+
+    for (i = 0; i < 64; i++) texels[i] = (uint16_t) (i + 1);
+    flat_state(&s);
+    s.flags = VKVM_S3D_PERSPECTIVE;
+    s.texture = &tex;
+    b.w = 16; b.x *= b.w; b.y *= b.w; b.u = 64;
+    reset();
+    vkvm_s3d_triangle(&target, &s, &a, &b, &c);
+
+    printf("  span tail texels: %d %d %d %d\n",
+           color[0] - 1, color[1] - 1, color[2] - 1, color[3] - 1);
+    for (i = 0; i < 4; i++) {
+        /* Horizontal barycentric weight of b and its reciprocal-W correction. */
+        float w = (i + 0.5f) / 4.25f;
+        int expected = (int) (64 * w / (16 * (1 - w) + w));
+        CHECK(color[i] == expected + 1);
+    }
+    CHECK(color[4] == 0);
+    return 0;
+}
+
 static int test_matrices(void) {
     vkvm_s3d_mat4 a, b, c;
     vkvm_s3d_vertex v;
@@ -494,6 +522,7 @@ int main(int argc, char **argv) {
         { "Gouraud interpolation", test_gouraud },
         { "blend modes and colour key", test_blend_and_key },
         { "perspective-correct texture", test_perspective_texture },
+        { "perspective texture span tail", test_perspective_texture_span_tail },
     };
     int i, failed = 0;
     if (argc == 3 && strcmp(argv[1], "-o") == 0) out_dir = argv[2];
