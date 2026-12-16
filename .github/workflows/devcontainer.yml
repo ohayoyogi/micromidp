@@ -3,15 +3,32 @@ name: Build MIDlet development containers
 on:
   pull_request:
     paths:
+      # Exercise the image recipes, default SDK class/configuration inputs, and
+      # the Hello MIDlet used below. Unrelated samples and native-only changes
+      # no longer build both images on a PR; main retains its publishing triggers.
       - ".devcontainer/**"
       - "docker/midlet/**"
-      - "samples/**"
-      - "javacall/**"
-      - "cldc/**"
-      - "midp/**"
-      - "pcsl/**"
+      - "samples/hello-midlet/**"
+      - "cldc/**/*.java"
+      - "cldc/build/**"
+      - "cldc/src/tools/**"
+      - "midp/**/*.java"
+      - "midp/**/*.jpp"
+      - "midp/build/**"
+      - "midp/src/configuration/**"
+      - "javacall/build/**"
+      - "javacall/configuration/**"
+      - "javacall/interface/**"
+      - "pcsl/GNUmakefile"
+      - "pcsl/makefiles/**"
       - "preverifier/**"
-      - "scripts/**"
+      - "scripts/build-phoneme-rp2350.sh"
+      - "scripts/build-host-preverifier.sh"
+      - "scripts/build-midlet-image.sh"
+      - "scripts/lib/build-guard.sh"
+      - "scripts/lib/japanese-font.sh"
+      - "scripts/lib/linux-config.mk"
+      - "scripts/bin/**"
       - ".github/workflows/devcontainer.yml"
   push:
     branches: [main]
@@ -26,14 +43,14 @@ on:
       - "preverifier/**"
       - "scripts/**"
       - ".github/workflows/devcontainer.yml"
-  workflow_dispatch:
+  workflow_dispatch: # Build and smoke-test a preview without publishing to GHCR.
 
 permissions:
   contents: read
   packages: write
 
 concurrency:
-  group: devcontainer-${{ github.ref }}
+  group: devcontainer-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -104,7 +121,7 @@ jobs:
             '
 
       - name: Log in to GHCR
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -112,7 +129,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Publish both images
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           OWNER: ${{ github.repository_owner }}
           REVISION: ${{ github.sha }}

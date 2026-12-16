@@ -69,9 +69,10 @@ docker build -t micromidp-dev -f .devcontainer/Dockerfile \
 2. `micromidp-midlet` の amd64 compile-only イメージを作成
 3. そのローカルイメージを `FROM` にして devcontainer イメージを作成
 4. サンプル MIDlet による環境スモークテストを実行
-5. PR 以外では両イメージを GHCR へ push
+5. 対象ファイルが変わった `main` への push のときだけ、両イメージを GHCR へ push
 
-同じジョブにまとめることで、2 で作成したローカルイメージを 3 から直接参照できます（PR では package 書き込み権限を与えず検証のみ実施）。
+同じジョブにまとめることで、2 で作成したローカルイメージを 3 から直接参照できます。
+Docker・SDK の構成や Hello MIDlet などの検証対象を変える PR と、Actions 画面からの手動実行は、ビルドと検証だけを行い、GHCR のタグは更新しません。
 
 公開タグ:
 

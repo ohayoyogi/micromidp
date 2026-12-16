@@ -1,9 +1,25 @@
 name: image tools
 on:
   push:
-    paths: ['tools/make-image.py', 'tools/kjx.py', 'scripts/export-image-kit.py', 'scripts/make-rp2350-image.sh', 'tests/**', '.github/workflows/image-tools.yml']
+    paths:
+      - 'tools/make-image.py'
+      - 'tools/kjx.py'
+      - 'scripts/export-image-kit.py'
+      - 'scripts/make-rp2350-image.sh'
+      - 'docs/CUSTOM-IMAGE.md'
+      - 'tests/test_make_image.py'
+      - 'tests/test_kjx.py'
+      - '.github/workflows/image-tools.yml'
   pull_request:
-    paths: ['tools/make-image.py', 'tools/kjx.py', 'scripts/export-image-kit.py', 'scripts/make-rp2350-image.sh', 'tests/**', '.github/workflows/image-tools.yml']
+    paths:
+      - 'tools/make-image.py'
+      - 'tools/kjx.py'
+      - 'scripts/export-image-kit.py'
+      - 'scripts/make-rp2350-image.sh'
+      - 'docs/CUSTOM-IMAGE.md'
+      - 'tests/test_make_image.py'
+      - 'tests/test_kjx.py'
+      - '.github/workflows/image-tools.yml'
 jobs:
   images:
     strategy:
@@ -21,4 +37,6 @@ jobs:
       - name: Package export and custom images (binary dependencies only)
         env:
           SPIFFSGEN: build/image-test-deps/spiffsgen.py
-        run: uv run --no-project --python 3.12 --no-build --with littlefs-python==0.19.0 python -m unittest discover -s tests -v
+        run: >-
+          uv run --no-project --python 3.12 --no-build --with littlefs-python==0.19.0
+          python -m unittest -v tests/test_make_image.py tests/test_kjx.py

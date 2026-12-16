@@ -26,9 +26,9 @@
 | トリガー | 動作 |
 |---|---|
 | Actions 画面からの手動実行 | 3 つの配布パッケージと ESP32-S3 検証用パッケージを生成して Artifact へ保存 |
-| パッケージ関連ファイルを変更したブランチへの push | 同上 |
 | `v*` タグの push | 同上に加え、`pico2`・`linux-sbc`・`windows-x86` を添付した GitHub Release を下書きで作成 |
 
+- 通常のブランチへの push ではパッケージを作成しません。候補コミットを検証するときは手動実行してください。
 - Release の公開は手動で行います。
 - PlanetJump の JAR は Linux ジョブで 1 回だけ生成し、同じファイルを Windows 版にも組み込みます。
 - `esp32s3-nano` は毎回ビルドと実効値照合を行いますが、Artifact `esp32s3-nano-verify`（14 日保持）へ置くのみで Release には添付しません。
