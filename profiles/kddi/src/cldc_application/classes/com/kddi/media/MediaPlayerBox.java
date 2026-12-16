@@ -5,6 +5,7 @@ import javax.microedition.lcdui.Graphics;
 import javax.microedition.media.Manager;
 import javax.microedition.media.MediaException;
 import javax.microedition.media.Player;
+import javax.microedition.media.control.VolumeControl;
 import java.io.IOException;
 
 /** KDDI Profile's in-memory SMAF player, backed by the platform MMAPI synthesizer. */
@@ -14,6 +15,7 @@ public class MediaPlayerBox extends Canvas {
 
     private MediaResource resource;
     private Player player;
+    private int volume = 100;
 
     public MediaPlayerBox(int mode) {
         if (mode != BACKGROUND) {
@@ -49,6 +51,24 @@ public class MediaPlayerBox extends Canvas {
         resource = null;
     }
 
+    public synchronized void setVolume(int value) {
+        volume = Math.max(0, Math.min(100, value));
+        if (player != null) {
+            applyVolume();
+        }
+    }
+
+    public synchronized int getVolume() {
+        return volume;
+    }
+
+    private void applyVolume() {
+        VolumeControl control = (VolumeControl) player.getControl("VolumeControl");
+        if (control != null) {
+            control.setLevel(volume);
+        }
+    }
+
     public synchronized void play(int repeatCount) {
         if (resource == null) {
             throw new IllegalStateException();
@@ -67,6 +87,8 @@ public class MediaPlayerBox extends Canvas {
         try {
             player = Manager.createPlayer(resource.open(), SMAF_MIME_TYPE);
             player.setLoopCount(repeatCount);
+            player.realize();
+            applyVolume();
             player.start();
         } catch (IOException e) {
             closePlayer();

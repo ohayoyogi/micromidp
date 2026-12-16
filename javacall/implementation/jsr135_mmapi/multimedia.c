@@ -490,6 +490,7 @@ javacall_result javacall_media_get_player_controls(javacall_handle handle,
     if (p == NULL) {
         return JAVACALL_INVALID_ARGUMENT;
     }
+    *controls |= JAVACALL_MEDIA_CTRL_VOLUME;
     if (p->tone_device || p->format == FMT_TONE) {
         *controls |= JAVACALL_MEDIA_CTRL_TONE;
     }
