@@ -62,6 +62,20 @@ OUT="$HERE/out"
 mkdir -p "$OUT"
 
 #
+# The normal MIDP samples stay available on classic builds.
+sample_lists=("$HERE/samples/BUILD")
+if [ "${USE_KDDIP:-false}" = true ]; then
+    # A caller flag is not evidence that a cached MIDP ZIP includes the profile.
+    python3 - "$MIDP_ZIP" <<'KDDIP'
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as classes:
+    if "com/jblend/graphics/m3d/Graphics3D.class" not in classes.namelist():
+        sys.exit("USE_KDDIP=true but classes.zip has no JBlend M3D. "
+                 "Build into a separate LINUX_BUILD_ROOT with USE_KDDIP=true first.")
+KDDIP
+    sample_lists+=("$HERE/samples/BUILD.kddip")
+fi
+
 # Every maintained MIDlet in samples/BUILD, not one named here.
 #
 # The manifest it writes beside them is what the board reads to know what to install --
@@ -104,7 +118,7 @@ CHECK
 
 # Each application has a directory and a MIDLET entry naming its main class.
 build_dir() {
-    local dir="$1" class name jar work sources license source_dir source_rel source_real root_real
+    local dir="$1" class name jar work sources license source_dir source_rel source_real root_real profile
     class="$(head -1 "$dir/MIDLET" | tr -d ' \r\n')"
     #
     # NAME, if present, is what the application manager shows. Without it the directory
@@ -115,6 +129,19 @@ build_dir() {
         name="$(head -1 "$dir/NAME" | tr -d ' \r\n')"
     else
         name="$(basename "$dir")"
+    fi
+    profile=MIDP-2.0
+    if [ -f "$dir/PROFILE" ]; then
+        profile="$(head -1 "$dir/PROFILE" | tr -d ' \r\n')"
+        case "$profile" in
+            MIDP-2.0) ;;
+            KDDIP-3.0)
+                [ "${USE_KDDIP:-false}" = true ] || {
+                    echo "$dir needs USE_KDDIP=true and the matching MIDP build" >&2; exit 1;
+                }
+                ;;
+            *) echo "unsupported profile $profile in $dir/PROFILE" >&2; exit 1 ;;
+        esac
     fi
     jar="$(echo "$name" | tr 'A-Z' 'a-z').jar"
     work=$(mktemp -d)
@@ -162,7 +189,7 @@ Manifest-Version: 1.0
 MIDlet-Name: $name
 MIDlet-Version: 1.0.0
 MIDlet-Vendor: micromidp
-MicroEdition-Profile: MIDP-2.0
+MicroEdition-Profile: $profile
 MicroEdition-Configuration: CLDC-1.1
 MIDlet-1: $name,,$class
 MF
@@ -194,7 +221,7 @@ MF
             # Sources, the directory's bookkeeping, and anything that GENERATES a
             # resource rather than being one. The generator for a bundled .mid was
             # shipped inside the jar once; harmless, but it is not content.
-            *.java|*.py|*.sh|Makefile|MIDLET|NAME|SOURCE_DIR|README|README.md|LICENSE) continue ;;
+            *.java|*.py|*.sh|Makefile|MIDLET|NAME|PROFILE|SOURCE_DIR|README|README.md|LICENSE) continue ;;
             src|tests|dist) continue ;;
         esac
         [ -f "$res" ] || continue
@@ -218,13 +245,15 @@ MF
     check_preverified "$OUT/$jar"
 }
 
-while IFS= read -r app; do
-    [ -n "$app" ] || continue
-    case "$app" in \#*) continue ;; esac
-    dir="$HERE/samples/$app"
-    [ -f "$dir/MIDLET" ] || { echo "missing samples/$app/MIDLET" >&2; exit 1; }
-    build_dir "$dir"
-done < "$HERE/samples/BUILD"
+for list in "${sample_lists[@]}"; do
+    while IFS= read -r app; do
+        [ -n "$app" ] || continue
+        case "$app" in \#*) continue ;; esac
+        dir="$HERE/samples/$app"
+        [ -f "$dir/MIDLET" ] || { echo "missing samples/$app/MIDLET" >&2; exit 1; }
+        build_dir "$dir"
+    done < "$list"
+done
 
 #
 # Jars that were not built here. See samples/prebuilt/README.
