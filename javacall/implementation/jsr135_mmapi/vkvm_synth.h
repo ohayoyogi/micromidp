@@ -18,8 +18,8 @@
  * vkvm_synth_render() is called from the audio core. EVERY OTHER FUNCTION HERE is called
  * from the VM core. That is two threads on one object, and rather than push the problem
  * outward, the implementation absorbs it: the control functions do not mutate playback
- * state directly, they append to an internal single-producer ring which render() drains at
- * the top of each block.
+ * state directly. They post commands to an internal single-producer ring which render() drains at
+ * the top of each block. Master volume is sampled separately so the latest level wins.
  *
  * The consequence for callers is that control is asynchronous -- vkvm_synth_stop() returns
  * before the sound stops, up to one block later. MMAPI tolerates this; a Player.stop() that

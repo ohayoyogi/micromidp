@@ -15,7 +15,7 @@
  * not fall back silently -- synth.o is then pulled in and the link fails with a multiple
  * definition.
  *
- * THREADING. Control calls post to a ring that mss_render() drains, which is mss's own contract and
+ * THREADING. Playback commands go to a ring that mss_render() drains, which is mss's own contract and
  * matches vkvm_synth.h. Loading is the exception: mss rewrites the event list in place, so a
  * load while another core is inside mss_render() is a race. The boards that render on a second
  * core (RP2350 core 1, ESP32-S3 core 1) therefore go through the guard below. A load takes it
@@ -77,6 +77,7 @@ static void guard_give(void) {
 struct vkvm_synth {
     mss_synth  *m;
     int         channels;
+    atomic_int  master;
     mss_profile prof;   /* parsed from the block that replaces the built-in profile, when there is one */
 };
 
@@ -194,6 +195,7 @@ vkvm_synth *vkvm_synth_create(int rate_hz, int channels, int max_voices,
 
     s = (vkvm_synth *) base;
     s->channels = channels;
+    atomic_init(&s->master, 100);
     s->m = mss_create(&cfg, base + head, fast, base + head + fast, mem_size - head - fast);
     if (s->m == NULL) {
         return NULL;
@@ -292,7 +294,9 @@ void vkvm_synth_rewind(vkvm_synth *s) {
 
 void vkvm_synth_set_volume(vkvm_synth *s, int level) {
     if (s != NULL) {
-        mss_set_volume(s->m, level);
+        if (level < 0)   { level = 0; }
+        if (level > 100) { level = 100; }
+        atomic_store_explicit(&s->master, level, memory_order_relaxed);
     }
 }
 
@@ -310,6 +314,7 @@ int vkvm_synth_finished(const vkvm_synth *s) {
 
 size_t vkvm_synth_render(vkvm_synth *s, short *out, size_t frames) {
     size_t n;
+    int master;
 
     if (s == NULL || out == NULL) {
         return 0;
@@ -322,5 +327,15 @@ size_t vkvm_synth_render(vkvm_synth *s, short *out, size_t frames) {
     }
     n = mss_render(s->m, (int16_t *) out, frames);
     guard_give();
+
+    /* mss_set_volume queues a droppable command. Scale the PCM here, sampling
+     * after mss_render drains START so its first block sees a pre-start set. */
+    master = atomic_load_explicit(&s->master, memory_order_relaxed);
+    if (master != 100) {
+        size_t samples = n * (size_t) s->channels;
+        for (size_t i = 0; i < samples; ++i) {
+            out[i] = (short) (out[i] * master / 100);
+        }
+    }
     return n;
 }

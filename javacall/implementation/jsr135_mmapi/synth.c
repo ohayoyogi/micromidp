@@ -24,9 +24,8 @@
  * TWO CORES, ONE OBJECT, AND WHERE THE SEAM IS
  *
  * render() runs on the audio core; everything else runs on the VM core. The control
- * functions do not touch playback state -- they append to a single-producer ring that
- * render() drains at the top of each call. So there is exactly one writer of playback
- * state, and the ring is the only shared mutable thing.
+ * functions post commands to a single-producer ring drained at the top of each render().
+ * Master volume is shared separately so a burst cannot fill the ring or lose its last value.
  *
  * ONE EXCEPTION, AND IT IS DELIBERATE: load_midi() and load_tone_seq() write the clip
  * buffer directly, because a ring entry cannot carry eight kilobytes. Loading while
@@ -82,8 +81,7 @@
 #define CMD_START  1
 #define CMD_STOP   2
 #define CMD_REWIND 3
-#define CMD_VOLUME 4
-#define CMD_TONE   5
+#define CMD_TONE   4
 
 /*
  * Peak amplitude of one voice, so four together reach full scale.
@@ -144,6 +142,8 @@ struct vkvm_synth {
     volatile unsigned int clip_len;
     volatile unsigned char mode;
 
+    int master;                 /* atomic, 0..100 */
+
     /* SPSC ring. head is the producer's, tail is the consumer's. */
     cmd ring[CMD_RING];
     volatile unsigned int ring_head;
@@ -155,7 +155,6 @@ struct vkvm_synth {
     int pending_rewind;
     int finished;
     int loop_left;              /* -1 is forever */
-    int master;                 /* 0..100 */
 
     /* SMF */
     track tracks[MAX_TRACKS];
@@ -311,13 +310,7 @@ vkvm_synth *vkvm_synth_create(int rate_hz, int channels, int max_voices,
 
 /* ------------------------------------------------------------- command ring */
 
-/*
- * Post from the VM core.
- *
- * A full ring drops the command and says so with a return value nobody reads, which is the
- * right trade: the ring holds 32 and MMAPI generates them at human speed, so a full ring
- * means the audio core has stopped, and in that case a dropped stop() is the least of it.
- */
+/* Post from the VM core. A full ring drops the new command. */
 static int post(struct vkvm_synth *s, unsigned char op, int a, int b, int c) {
     unsigned int head = __atomic_load_n(&s->ring_head, __ATOMIC_RELAXED);
     unsigned int tail = __atomic_load_n(&s->ring_tail, __ATOMIC_ACQUIRE);
@@ -708,7 +701,7 @@ void vkvm_synth_set_volume(vkvm_synth *s, int level) {
     if (s != NULL) {
         if (level < 0)   { level = 0; }
         if (level > 100) { level = 100; }
-        post(s, CMD_VOLUME, 0, 0, level);
+        __atomic_store_n(&s->master, level, __ATOMIC_RELAXED);
     }
 }
 
@@ -1196,9 +1189,6 @@ static void drain(struct vkvm_synth *s) {
         case CMD_REWIND:
             s->pending_rewind = 1;
             break;
-        case CMD_VOLUME:
-            s->master = c->c;
-            break;
         case CMD_TONE: {
             int frames = ms_to_frames(s, c->c);
             int vol    = c->b;
@@ -1221,7 +1211,8 @@ static void drain(struct vkvm_synth *s) {
 static void render_voices(struct vkvm_synth *s, short *out, size_t n) {
     size_t f;
     int i;
-    int master = s->master;
+    /* The ring acquire in drain() orders a pre-start volume before this load. */
+    int master = __atomic_load_n(&s->master, __ATOMIC_RELAXED);
 
     for (f = 0; f < n; f++) {
         int acc = 0;

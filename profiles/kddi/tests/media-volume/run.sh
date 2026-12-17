@@ -1,9 +1,15 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-2.0-only
-# Requires USE_KDDIP=true and VKVM_SYNTH=mss.
+# The default SMAF test requires USE_KDDIP=true and VKVM_SYNTH=mss.
+# Pass --burst for the MMAPI tone test on either synth.
 set -euo pipefail
+test_class=VolumeTest
+if [ "${1:-}" = --burst ]; then
+    test_class=BurstTest
+    shift
+fi
 if [ "$#" -ne 3 ]; then
-    echo "usage: JDK8=/path/to/jdk8 $0 LINUXDEV_RUNTIME CLDC_CLASSES_ZIP MIDP_CLASSES_ZIP" >&2
+    echo "usage: JDK8=/path/to/jdk8 $0 [--burst] LINUXDEV_RUNTIME CLDC_CLASSES_ZIP MIDP_CLASSES_ZIP" >&2
     exit 2
 fi
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -33,16 +39,16 @@ print("class Tone { static final byte[] DATA = {",
       ",".join(str(b if b < 128 else b - 256) for b in tone), "}; }")
 PY
 "$JDK8/bin/javac" -source 1.3 -target 1.1 -bootclasspath "$class_path" \
-    -d classes Tone.java "$here/VolumeTest.java"
+    -d classes Tone.java "$here/$test_class.java"
 "$preverify" -classpath "$class_path" -d verified classes
-cat > manifest <<'MANIFEST'
+cat > manifest <<MANIFEST
 Manifest-Version: 1.0
 MIDlet-Name: Media Volume
 MIDlet-Version: 1.0.0
 MIDlet-Vendor: microMIDP
 MicroEdition-Profile: KDDIP-3.0
 MicroEdition-Configuration: CLDC-1.1
-MIDlet-1: Media Volume,,VolumeTest
+MIDlet-1: Media Volume,,$test_class
 MANIFEST
 "$JDK8/bin/jar" cfm test.jar manifest -C verified .
 printf 'wait 15000\nquit\n' |
@@ -50,7 +56,8 @@ printf 'wait 15000\nquit\n' |
         --lib "$sdk/lib" --appdb "$sdk/appdb" --data "$tmp/data" --cache "$tmp/cache" \
         "$tmp/test.jar" 2>&1 | tee runtime.log
 grep -qx 'media-volume passed' runtime.log
-python3 - <<'PY'
+python3 - "$test_class" <<'PY'
+import sys
 from array import array
 import wave
 
@@ -65,6 +72,12 @@ start = next(i for i, value in enumerate(samples) if value)
 def peak(step):
     offset = start + step * 6 * rate // 5
     return max(map(abs, samples[offset + rate // 5:offset + rate]))
+
+if sys.argv[1] == "BurstTest":
+    full, final = peak(0), peak(1)
+    print("Burst WAV peaks", full, final)
+    assert 0.27 * full < final < 0.33 * full
+    sys.exit(0)
 
 levels = [peak(i) for i in range(-1, 4)]
 print("WAV peaks", levels)
