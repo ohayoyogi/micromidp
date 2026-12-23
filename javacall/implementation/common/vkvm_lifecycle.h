@@ -28,6 +28,8 @@ int vkvm_timeslice_requested(void);
 /**
  * Called right after the request flag is set, on whatever thread MIDP used. A frontend that
  * sleeps in poll() passes a function that writes a wake-up fd; it must not block or take locks.
+ * Passing NULL waits until no thread is still running the previous function, so the frontend
+ * may close that fd once this returns.
  */
 void vkvm_set_timeslice_notify(void (*fn)(void));
 
