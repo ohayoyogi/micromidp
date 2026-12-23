@@ -102,19 +102,38 @@ def run(runtime, work, jar, size_jar):
         time.sleep(.3); fe.send("tap DIGIT_5"); off_full = fe.expect("[SIZE] mode=2")
         wait_frames(fe); time.sleep(.3); off_image = fe.snap(os.path.join(work, "size-full-off.ppm"))
         fe.send("quit"); fe.expect("bye status=0"); check(fe.finish() == 0, "geometry baseline exits"); fe = None
+        def canvas(line):
+            w, h = line.split("Canvas=")[1].split()[0].split("x")
+            return int(w), int(h)
+        # auto: a connected bar shows the labels, but the row keeps its height, so the
+        # MIDlet keeps the geometry it would have without a bar.
         server = server_at(path)
-        fe = Frontend(runtime, work, "size-on", ["--input", "cmd:-", "--display", "sim:500x854", "--scale", "fit", size_jar], data="size-softkeys-data")
+        fe = Frontend(runtime, work, "size-auto", ["--input", "cmd:-", "--display", "sim:500x854", "--scale", "fit", size_jar], data="size-softkeys-data")
+        fe.expect("state running", timeout=90)
+        auto_size = fe.expect("[SIZE] mode=0")
+        conn, _ = server.accept(); conn.settimeout(40); inp = conn.makefile("rb")
+        line_until(inp, b"hello 1 micromidp\n"); line_until(inp, b"labels Exit\tNext\t\t\n")
+        check(canvas(auto_size) == canvas(off_size),
+              "auto keeps the normal Canvas geometry with a bar: %s" % (canvas(auto_size),))
+        fe.send("quit"); fe.expect("bye status=0"); check(fe.finish() == 0, "auto geometry probe exits"); fe = None
+        inp.close(); conn.close(); conn = None; server.close(); server = None; os.unlink(path)
+        # bar without a server: the row is still given away (no labels in the window).
+        fe = Frontend(runtime, work, "size-bar-alone", ["--input", "cmd:-", "--softkeys", "bar", "--display", "sim:500x854", "--scale", "fit", size_jar], data="size-softkeys-data")
+        fe.expect("state running", timeout=90)
+        alone_size = fe.expect("[SIZE] mode=0")
+        fe.send("quit"); fe.expect("bye status=0"); check(fe.finish() == 0, "bar geometry probe exits"); fe = None
+        server = server_at(path)
+        fe = Frontend(runtime, work, "size-on", ["--input", "cmd:-", "--softkeys", "bar", "--display", "sim:500x854", "--scale", "fit", size_jar], data="size-softkeys-data")
         fe.expect("state running", timeout=90)
         on_size = fe.expect("[SIZE] mode=0")
         conn, _ = server.accept(); conn.settimeout(40); inp = conn.makefile("rb")
         line_until(inp, b"hello 1 micromidp\n"); line_until(inp, b"labels Exit\tNext\t\t\n")
-        def canvas(line):
-            w, h = line.split("Canvas=")[1].split()[0].split("x")
-            return int(w), int(h)
-        # The bar shows the labels, so the in-window soft key row gives its height to the Canvas.
+        # --softkeys bar gives the in-window soft key row's height to the Canvas.
         check(canvas(on_size)[0] == canvas(off_size)[0] and canvas(on_size)[1] > canvas(off_size)[1],
-              "normal Canvas gets the soft key row with bar: %s -> %s"
+              "bar gives the normal Canvas the soft key row: %s -> %s"
               % (canvas(off_size), canvas(on_size)))
+        check(canvas(alone_size) == canvas(on_size),
+              "bar keeps that Canvas height before the bar connects: %s" % (canvas(alone_size),))
         wait_frames(fe); time.sleep(1)
         fe.send("status"); fe.expect("status state=")  # drain startup notifications
         inp.close(); conn.close(); conn = None; server.close(); server = None; os.unlink(path)
