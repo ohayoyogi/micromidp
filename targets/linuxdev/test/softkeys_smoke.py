@@ -108,7 +108,13 @@ def run(runtime, work, jar, size_jar):
         on_size = fe.expect("[SIZE] mode=0")
         conn, _ = server.accept(); conn.settimeout(40); inp = conn.makefile("rb")
         line_until(inp, b"hello 1 micromidp\n"); line_until(inp, b"labels Exit\tNext\t\t\n")
-        check(off_size == on_size, "normal Canvas geometry unchanged with bar")
+        def canvas(line):
+            w, h = line.split("Canvas=")[1].split()[0].split("x")
+            return int(w), int(h)
+        # The bar shows the labels, so the in-window soft key row gives its height to the Canvas.
+        check(canvas(on_size)[0] == canvas(off_size)[0] and canvas(on_size)[1] > canvas(off_size)[1],
+              "normal Canvas gets the soft key row with bar: %s -> %s"
+              % (canvas(off_size), canvas(on_size)))
         wait_frames(fe); time.sleep(1)
         fe.send("status"); fe.expect("status state=")  # drain startup notifications
         inp.close(); conn.close(); conn = None; server.close(); server = None; os.unlink(path)

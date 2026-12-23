@@ -48,6 +48,7 @@
 #include "vkvm_font.h"
 #include "vkvm_javacall.h"
 #include "vkvm_lifecycle.h"
+#include "ldev_wakeup.h"
 #include "vkvm_log.h"
 #include "vkvm_media.h"
 #include "vkvm_input.h"
@@ -795,6 +796,16 @@ static void request_resume(void) {
 }
 
 /* Requests whose completion never came. Reported, not acted on: forcing is the host's call. */
+/* Written from any thread when MIDP asks for a slice; the main loop polls its read end. */
+static ldev_wakeup wake = { -1, -1, 0 };
+
+static void wake_notify(void) {
+    ldev_wakeup_signal(&wake);
+}
+
+/* Polled sources (end of media, sockets) have no descriptor: poll them at this rate. */
+#define BUSY_POLL_MS 10
+
 static void check_request_timeouts(long long now) {
     if (exit_requested_at != 0 && now - exit_requested_at > EXIT_TIMEOUT_MS) {
         ldev_notify("exit no-response after %d ms", EXIT_TIMEOUT_MS);
@@ -1822,12 +1833,17 @@ int main(int argc, char **argv) {
     }
     vkvm_audio_synth_start();
 
+    if (ldev_wakeup_open(&wake, 0) != 0) {
+        return setup_failed("cannot create the wake-up descriptor");
+    }
+    vkvm_set_timeslice_notify(wake_notify);
+
     plan_start();
 
     while (state != S_QUIT) {
-        struct pollfd fds[MAX_EVDEV + MAX_CMD + 3];
+        struct pollfd fds[MAX_EVDEV + MAX_CMD + 4];
         int owner[MAX_EVDEV + MAX_CMD];
-        int display_fd = -1, dialog_fd = -1, softkeys_fd = -1;
+        int display_fd = -1, dialog_fd = -1, softkeys_fd = -1, wake_fd = -1;
         long long now = ldev_now_ms();
         long long deadline;
         long long next_vm = -1;
@@ -1912,7 +1928,29 @@ int main(int argc, char **argv) {
             }
         }
 
-        /* Wait for input, a deadline, or the VM asking for a slice. */
+        /*
+         * Everything else that is due later. The 1 s ceiling set above stays as a backstop
+         * for coarse timeouts (lifecycle requests, install, softkey reconnect).
+         */
+        if (vm_active && !frozen) {
+            javacall_int64 due = vkvm_timers_next_due();
+            if (due >= 0) {
+                deadline = ldev_deadline_min(deadline, ldev_now_ms() + due);
+            }
+            if (vkvm_media_busy() || vkvm_net_busy()) {
+                deadline = ldev_deadline_min(deadline, ldev_now_ms() + BUSY_POLL_MS);
+            }
+        }
+        deadline = ldev_deadline_min(deadline, ldev_annunciator_deadline());
+        if (display->next_deadline != NULL) {
+            deadline = ldev_deadline_min(deadline, display->next_deadline(display));
+        }
+
+        /* Wait for input, a deadline, or the VM asking for a slice (the wake-up fd). */
+        fds[nfds].fd = wake.read_fd;
+        fds[nfds].events = POLLIN;
+        fds[nfds].revents = 0;
+        wake_fd = nfds++;
         for (i = 0; i < nevdev; i++) {
             if (evdevs[i].fd >= 0) {
                 fds[nfds].fd = evdevs[i].fd;
@@ -1941,13 +1979,12 @@ int main(int argc, char **argv) {
         }
         for (;;) {
             /*
-             * javacall_schedule_vm_timeslice only sets a flag (lifecycle.c explains why it
-             * must not block or signal), so the wait is cut into 5 ms steps to notice it.
-             * The step costs wake-ups while idle; replacing it with an eventfd written from
-             * that function is the improvement to make once power is measured.
+             * javacall_schedule_vm_timeslice sets a flag and writes the wake-up fd, so the
+             * wait runs to the real deadline: a request made after the check below still
+             * ends the poll at once.
              */
             long long left = deadline - ldev_now_ms();
-            int step = left <= 0 ? 0 : (left > 5 ? 5 : (int) left);
+            int step = ldev_deadline_timeout(deadline, ldev_now_ms());
             int r;
 
             if (vm_active && !frozen && vkvm_timeslice_requested()) {
@@ -1962,6 +1999,10 @@ int main(int argc, char **argv) {
             if (r > 0) {
                 int k;
                 for (k = 0; k < nfds; k++) {
+                    if (k == wake_fd) {
+                        if (fds[k].revents) ldev_wakeup_drain(&wake);
+                        continue;
+                    }
                     if (k == display_fd || k == dialog_fd || k == softkeys_fd || fds[k].revents == 0) {
                         continue;
                     }
@@ -2004,6 +2045,8 @@ int main(int argc, char **argv) {
     vkvm_audio_report();
     vkvm_audio_synth_stop();
     ldev_annunciator_shutdown();
+    vkvm_set_timeslice_notify(NULL);
+    ldev_wakeup_close(&wake);
     ldev_presenter_shutdown();
     display->close(display);
     for (i = 0; i < nevdev; i++) {

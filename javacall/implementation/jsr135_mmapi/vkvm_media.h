@@ -46,6 +46,13 @@ void vkvm_media_attach(struct vkvm_synth *s);
  */
 void vkvm_media_poll(void);
 
+/**
+ * Non-zero while vkvm_media_poll() has something to watch (a player is playing or an end is
+ * pending). End of media is noticed by polling, so a frontend that sleeps must keep polling
+ * often while this is true.
+ */
+int vkvm_media_busy(void);
+
 #ifdef __cplusplus
 }
 #endif

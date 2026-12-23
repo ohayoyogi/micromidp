@@ -50,6 +50,13 @@ void vkvm_net_poll(void);
  */
 void vkvm_net_set_pump(void (*pump)(void));
 
+/**
+ * The implementation says whether an operation is waiting (readiness or a name lookup). A
+ * frontend that sleeps between slices keeps calling vkvm_net_poll() often while it is.
+ */
+void vkvm_net_set_busy(int (*busy)(void));
+int vkvm_net_busy(void);
+
 #ifdef __cplusplus
 }
 #endif

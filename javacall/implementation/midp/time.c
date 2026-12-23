@@ -235,6 +235,20 @@ void javacall_time_resume_ticks(javacall_handle handle) {
     }
 }
 
+javacall_int64 vkvm_timers_next_due(void) {
+    javacall_int64 next = -1;
+    javacall_int64 now = vkvm_platform_now_ms();
+    int i;
+
+    for (i = 0; i < MAX_TIMERS; i++) {
+        if (timers[i].in_use && !timers[i].suspended &&
+            (next < 0 || timers[i].due_ms < next)) {
+            next = timers[i].due_ms;
+        }
+    }
+    return next < 0 ? -1 : (next > now ? next - now : 0);
+}
+
 void vkvm_timers_poll(void) {
     javacall_int64 now = vkvm_platform_now_ms();
     int i;

@@ -84,7 +84,7 @@ KNIDECL(com_sun_midp_chameleon_layers_SoftButtonLayer_setNativeSoftButtonLabel0)
 }
 
 
-/* microMIDP: this optional bar preserves the Java layer's geometry. */
+/* microMIDP: with a system bar the Java soft key row takes no space. */
 #include <midpUtilKni.h>
 #include <pcsl_string.h>
 #include <vkvm_softkeys.h>
@@ -92,6 +92,10 @@ KNIDECL(com_sun_midp_chameleon_layers_SoftButtonLayer_setNativeSoftButtonLabel0)
 KNI_RETURNTYPE_BOOLEAN
 KNIDECL(com_sun_midp_chameleon_layers_SoftButtonLayer_systemBarAvailable0) {
     KNI_ReturnBoolean(vkvm_softkeys_available());
+}
+KNI_RETURNTYPE_BOOLEAN
+KNIDECL(com_sun_midp_chameleon_layers_SoftButtonLayer_systemBarEnabled0) {
+    KNI_ReturnBoolean(vkvm_softkeys_enabled());
 }
 KNI_RETURNTYPE_VOID
 KNIDECL(com_sun_midp_chameleon_layers_SoftButtonLayer_systemBarLabels0) {

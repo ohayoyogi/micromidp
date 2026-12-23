@@ -363,6 +363,17 @@ void vkvm_media_attach(struct vkvm_synth *s) {
 #endif
 }
 
+int vkvm_media_busy(void) {
+    int i;
+
+    for (i = 0; i < MAX_PLAYERS; i++) {
+        if (players[i].in_use && players[i].eom_pending) {
+            return 1;
+        }
+    }
+    return synth != NULL && synth_owner != NULL && synth_owner->started;
+}
+
 void vkvm_media_poll(void) {
     int i;
 

@@ -25,6 +25,12 @@
 /** Non-zero if MIDP has asked for a slice since the flag was last cleared. */
 int vkvm_timeslice_requested(void);
 
+/**
+ * Called right after the request flag is set, on whatever thread MIDP used. A frontend that
+ * sleeps in poll() passes a function that writes a wake-up fd; it must not block or take locks.
+ */
+void vkvm_set_timeslice_notify(void (*fn)(void));
+
 /** Clear the request. The driver does this just before running a slice. */
 void vkvm_clear_timeslice_request(void);
 

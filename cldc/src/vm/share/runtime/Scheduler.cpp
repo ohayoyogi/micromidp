@@ -1653,7 +1653,25 @@ jlong Scheduler::time_slice(JVM_SINGLE_ARG_TRAPS) {
     // wait for at least one blocked thread to be executable, or for a
     // waiting thread to timeout, before it calls JVM_TimeSlice()
     // again. Otherwise it's just not good for battery conservation!
-    return 100;
+    // microMIDP: an early platform event can re-enter the VM before a Java
+    // sleep expires. Preserve its actual deadline instead of losing it to a
+    // fixed 100 ms delay (the platform may no longer poll every few ms).
+    jlong earliest = max_jlong;
+    Thread::Raw waiting = Universe::scheduler_waiting();
+    Thread::Raw thread;
+    while (!waiting.is_null()) {
+      thread = waiting.obj();
+      while (!thread.is_null()) {
+        if (thread().wakeup_time() != 0) {
+          earliest = min(earliest, thread().wakeup_time());
+        }
+        thread = thread().next();
+      }
+      waiting = waiting().next_waiting();
+    }
+    if (earliest == max_jlong) return 100;
+    jlong remaining = earliest - Os::monotonic_time_millis();
+    return remaining > 0 ? remaining : 0;
   }
 
   if (Thread::current()->not_null()) {

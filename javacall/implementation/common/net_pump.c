@@ -17,8 +17,18 @@
  */
 static void (*net_pump)(void);
 
+static int (*net_busy)(void);
+
 void vkvm_net_set_pump(void (*pump)(void)) {
     net_pump = pump;
+}
+
+void vkvm_net_set_busy(int (*busy)(void)) {
+    net_busy = busy;
+}
+
+int vkvm_net_busy(void) {
+    return net_busy != NULL && net_busy();
 }
 
 void vkvm_net_poll(void) {

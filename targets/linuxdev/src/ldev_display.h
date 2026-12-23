@@ -45,6 +45,9 @@ struct ldev_display {
     void (*set_input)(ldev_display *d, ldev_tracker *tracker, const ldev_keymap *map,
                       int source, int log_raw, const int *enabled);
     void *priv;
+    /* Optional: when the display needs the loop again without an fd event (key repeat), in
+     * ldev_now_ms() time, or -1. NULL = never. */
+    long long (*next_deadline)(ldev_display *d);
 };
 
 /**
