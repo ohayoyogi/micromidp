@@ -51,8 +51,8 @@ public class SoftButtonResources {
             return;
         }
 
-        // microMIDP: a system bar (the shell's soft key bar) shows the labels outside the
-        // MIDP screen, so the row takes no room, like a native soft button layer.
+        // microMIDP: when the shell's soft key bar was given the row (--softkeys bar), it shows
+        // the labels outside the MIDP screen and the row takes no room, like a native layer.
         SoftButtonSkin.HEIGHT = (SoftButtonLayer.isNativeSoftButtonLayerSupported0() ||
                                  SoftButtonLayer.systemBarEnabled0())?
                 0:SkinLoader.getInt(SkinPropertiesIDs.SOFTBTN_HEIGHT);

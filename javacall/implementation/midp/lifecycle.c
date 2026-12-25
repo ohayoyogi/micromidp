@@ -36,6 +36,7 @@
 
 #include "vkvm_lifecycle.h"
 
+#include <sched.h>
 #include <stdio.h>
 
 static volatile int timeslice_requested;
@@ -48,20 +49,34 @@ void vkvm_set_lifecycle_listener(vkvm_lifecycle_listener_fn fn, void *user) {
     lifecycle_listener_user = user;
 }
 
+/* Any thread may call javacall_schedule_vm_timeslice(). The hook pointer is read
+ * atomically, and notify_calls counts callers between reading it and returning, so that
+ * clearing the hook can wait for them: after vkvm_set_timeslice_notify(NULL) returns, no
+ * thread runs the old hook any more and its wake-up fd can be closed. Every access is
+ * sequentially consistent: a caller either sees NULL or is counted before the wait. */
 static void (*timeslice_notify)(void);
+static int notify_calls;
 
 void vkvm_set_timeslice_notify(void (*fn)(void)) {
-    timeslice_notify = fn;
+    __atomic_store_n(&timeslice_notify, fn, __ATOMIC_SEQ_CST);
+    if (fn == NULL) {
+        while (__atomic_load_n(&notify_calls, __ATOMIC_SEQ_CST) != 0) {
+            sched_yield();
+        }
+    }
 }
 
 void javacall_schedule_vm_timeslice(void) {
-    void (*notify)(void) = timeslice_notify;
+    void (*notify)(void);
 
     timeslice_requested = 1;
+    __atomic_add_fetch(&notify_calls, 1, __ATOMIC_SEQ_CST);
+    notify = __atomic_load_n(&timeslice_notify, __ATOMIC_SEQ_CST);
     /* The hook must be as harmless as the flag: a non-blocking write to a wake-up fd. */
     if (notify != NULL) {
         notify();
     }
+    __atomic_sub_fetch(&notify_calls, 1, __ATOMIC_SEQ_CST);
 }
 
 int vkvm_timeslice_requested(void) {

@@ -139,6 +139,7 @@ static struct {
     int  install_only;
     int  ime_off;
     int  softkeys_off;
+    int  softkeys_bar;
     ldev_feedback_mode feedback;
     char vibrator[256];
 } cfg;
@@ -1117,7 +1118,8 @@ static void usage(FILE *f) {
         "                      wayland[:fullscreen] (optional at build time; includes keyboard)\n"
         "  --app-id ID          Wayland toplevel app ID (default micromidp)\n"
         "  --ime MODE          auto | off (default auto)\n"
-        "  --softkeys MODE     auto | off (default auto)\n"
+        "  --softkeys MODE     auto | bar | off (default auto; bar gives the soft key row\n"
+        "                      to the shell's bar, so a Canvas gets the whole screen)\n"
         "  --feedback MODE     auto (feedbackd, follows manner mode) | evdev (direct, ignores\n"
         "                      manner mode) | none (default auto)\n"
         "  --vibrator PATH     evdev FF device for --feedback evdev (default: find by name)\n"
@@ -1210,9 +1212,11 @@ static int parse_args(int argc, char **argv) {
             break;
         }
         case O_SOFTKEYS:
-            if (!strcmp(optarg, "auto")) cfg.softkeys_off = 0;
-            else if (!strcmp(optarg, "off")) cfg.softkeys_off = 1;
-            else { fprintf(stderr, "--softkeys: expected auto or off\n"); return -1; }
+            cfg.softkeys_off = !strcmp(optarg, "off");
+            cfg.softkeys_bar = !strcmp(optarg, "bar");
+            if (!cfg.softkeys_off && !cfg.softkeys_bar && strcmp(optarg, "auto")) {
+                fprintf(stderr, "--softkeys: expected auto, bar or off\n"); return -1;
+            }
             break;
         case O_FEEDBACK:
             if (ldev_feedback_parse_mode(optarg, &cfg.feedback) != 0) {
@@ -1816,6 +1820,7 @@ int main(int argc, char **argv) {
     if (!cfg.softkeys_off && (!strncmp(cfg.display, "wayland", 7) || !strncmp(cfg.display, "sim", 3))) {
         ldev_softkeys_init(&softkeys_client, cfg.app_id);
         vkvm_softkeys_register(&ldev_softkeys_backend, &softkeys_client);
+        vkvm_softkeys_give_row(cfg.softkeys_bar);
         softkeys_enabled = 1;
     }
     ldev_tracker_init(&tracker, on_key, NULL);
@@ -2041,7 +2046,11 @@ int main(int argc, char **argv) {
     }
 
     if (dialog_enabled) ldev_dialog_close(&dialog_client);
-    if (softkeys_enabled) { ldev_softkeys_close(&softkeys_client); vkvm_softkeys_register(NULL, NULL); }
+    if (softkeys_enabled) {
+        ldev_softkeys_close(&softkeys_client);
+        vkvm_softkeys_give_row(0);
+        vkvm_softkeys_register(NULL, NULL);
+    }
     vkvm_audio_report();
     vkvm_audio_synth_stop();
     ldev_annunciator_shutdown();

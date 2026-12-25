@@ -84,7 +84,7 @@ KNIDECL(com_sun_midp_chameleon_layers_SoftButtonLayer_setNativeSoftButtonLabel0)
 }
 
 
-/* microMIDP: with a system bar the Java soft key row takes no space. */
+/* microMIDP: with a system bar given the row, the Java soft key row takes no space. */
 #include <midpUtilKni.h>
 #include <pcsl_string.h>
 #include <vkvm_softkeys.h>

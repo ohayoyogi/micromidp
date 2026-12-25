@@ -43,6 +43,9 @@ int main(void) {
     snprintf(path, sizeof(path), "%s/bananui-softkeys", dir);
     ldev_softkeys_init(&c, "example.app");
     vkvm_softkeys_register(&ldev_softkeys_backend, &c);
+    CHECK(!vkvm_softkeys_enabled());           /* auto keeps the in-window row */
+    vkvm_softkeys_give_row(1); CHECK(vkvm_softkeys_enabled());
+    vkvm_softkeys_give_row(0); CHECK(!vkvm_softkeys_enabled());
     ldev_softkeys_backend.labels(&c, "Back", "Menu");
     drive(&c, 0); CHECK(!ldev_softkeys_backend.available(&c));
     server = listen_at(path);
@@ -64,6 +67,8 @@ int main(void) {
     n = (int)recv(peer, data, sizeof(data)-1, MSG_DONTWAIT); CHECK(n > 0); data[n] = 0;
     CHECK(!strcmp(data, "hello 1 example.app\ntitle microMIDP\nlabels Back\tMenu\t\t\n"));
     ldev_softkeys_close(&c); close(peer); close(server); unlink(path); rmdir(dir);
-    vkvm_softkeys_register(NULL, NULL); CHECK(!vkvm_softkeys_available());
+    vkvm_softkeys_give_row(1); vkvm_softkeys_register(NULL, NULL);
+    CHECK(!vkvm_softkeys_available() && !vkvm_softkeys_enabled());
+    vkvm_softkeys_give_row(0);
     puts("softkeys socket: passed"); return 0;
 }
