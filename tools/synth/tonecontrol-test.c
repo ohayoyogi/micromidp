@@ -365,6 +365,34 @@ static int test_invalid_keeps_prior_clip(void) {
     return 0;
 }
 
+/* No drain during the burst, regardless of how fast the audio thread would run. */
+static int test_volume_burst(void) {
+    static const unsigned char seq[] = { 0xfe, 1, 69, 16 };
+    player p, reference;
+    short actual[256], full[256];
+    int i, audible = 0;
+    CHECK(init(&p, RATE) == 0 && init(&reference, RATE) == 0);
+    CHECK(load(&p, seq, sizeof(seq)) == 0 && load(&reference, seq, sizeof(seq)) == 0);
+    vkvm_synth_set_volume(p.s, 0);
+    vkvm_synth_start(p.s, 1);
+    vkvm_synth_start(reference.s, 1);
+    vkvm_synth_render(p.s, actual, 256);
+    vkvm_synth_render(reference.s, full, 256);
+    for (i = 0; i < 256; ++i) {
+        CHECK(actual[i] == 0);
+        audible |= full[i] != 0;
+    }
+    CHECK(audible);
+    for (i = 0; i < 256; ++i) vkvm_synth_set_volume(p.s, (i & 1) * 100);
+    vkvm_synth_set_volume(p.s, 30);
+    vkvm_synth_render(p.s, actual, 256);
+    vkvm_synth_render(reference.s, full, 256);
+    for (i = 0; i < 256; ++i) CHECK(actual[i] == full[i] * 30 / 100);
+    fini(&p);
+    fini(&reference);
+    return 0;
+}
+
 static int test_bad_grammar(void) {
     static const struct { unsigned char b[10]; size_t n; } bad[] = {
         {{0xfe,2,60,1},4},                 /* unsupported version */
@@ -397,7 +425,7 @@ static int test_bad_grammar(void) {
 }
 
 int main(void) {
-    if (test_timing_extremes_and_fractional_units() || test_render_buffer_sizes() ||
+    if (test_volume_burst() || test_timing_extremes_and_fractional_units() || test_render_buffer_sizes() ||
         test_quarter_note_and_repeats() || test_blocks_and_inline() ||
         test_historical_block_summaries() ||
         test_rest_and_zero_volume_pcm() || test_rewind_loop_and_stop() ||
