@@ -77,6 +77,24 @@ def run(runtime, work, jar, size_jar):
         fe.send("quit"); fe.expect("bye status=0"); check(fe.finish() == 0, "softkey probe exits")
         fe = None
         inp.close(); conn.close(); conn = None; server.close(); server = None; os.unlink(path)
+        # A full-screen Canvas with commands: bar still names them, auto clears them.
+        for mode, full in (("bar", b"labels Close\tGo\t\t\n"), ("auto", b"labels \t\t\t\n")):
+            server = server_at(path)
+            fe = Frontend(runtime, work, "softkeys-full-" + mode, ["--input", "cmd:-", "--softkeys", mode, jar], data="softkeys-data")
+            fe.expect("state running", timeout=90)
+            conn, _ = server.accept(); conn.settimeout(40); inp = conn.makefile("rb")
+            line_until(inp, b"labels Back\tMore\t\t\n")
+            wait_frames(fe); time.sleep(.5); fe.send("tap SOFT2"); line_until(inp, b"labels Back\tMenu\t\t\n")
+            time.sleep(.4); fe.send("tap SOFT2"); line_until(inp, b"labels Back\t\t\t\n")
+            time.sleep(.4); fe.send("tap DIGIT_3"); line_until(inp, full)
+            check(True, "%s for a full-screen Canvas with commands: %r" % (mode, full.rstrip(b"\n")))
+            if mode == "bar":
+                time.sleep(.4); fe.send("tap SOFT2"); line_until(inp, b"labels Close\t\t\t\n")
+                check(True, "bar follows a command removed from a full-screen Canvas")
+                time.sleep(.4); fe.send("tap SOFT1"); line_until(inp, b"labels Back\tMenu\t\t\n")
+                check(True, "the soft keys run the commands of a full-screen Canvas")
+            fe.send("quit"); fe.expect("bye status=0"); check(fe.finish() == 0, mode + " full-screen probe exits"); fe = None
+            inp.close(); conn.close(); conn = None; server.close(); server = None; os.unlink(path)
         for mode in ("auto", "off"):
             fe = Frontend(runtime, work, "softkeys-" + mode, ["--input", "cmd:-", "--softkeys", mode, jar], data="softkeys-data")
             fe.expect("state running", timeout=90); wait_frames(fe); time.sleep(.5)
@@ -115,6 +133,9 @@ def run(runtime, work, jar, size_jar):
         wait_frames(fe); time.sleep(.3); fe.send("tap DIGIT_5"); auto_size = fe.expect("[SIZE] mode=1")
         check(canvas(auto_size) == canvas(off_size),
               "auto keeps the normal Canvas geometry with a bar: %s" % (canvas(auto_size),))
+        time.sleep(.3); fe.send("tap DIGIT_5"); fe.expect("[SIZE] mode=2")
+        line_until(inp, b"labels \t\t\t\n")
+        check(True, "auto clears the bar for a full-screen Canvas without commands")
         fe.send("quit"); fe.expect("bye status=0"); check(fe.finish() == 0, "auto geometry probe exits"); fe = None
         inp.close(); conn.close(); conn = None; server.close(); server = None; os.unlink(path)
         # bar without a server: the row is still given away (no labels in the window).
