@@ -12,7 +12,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REPO="${MSS_REPO:-https://github.com/ohayoyogi/micro-smaf-synth.git}"
 # The revision micromidp was built and tested with (docs/AUDIO.md).
-REV="${MSS_REV:-e4ff549d3d693b10f66374c01ac18a600b9c3ede}"
+REV="${MSS_REV:-3ba5cd9e4eb412c8cee0d72a4591e6d1d691eb36}"
 DIR="$HERE/third_party/micro-smaf-synth"
 
 mkdir -p "$HERE/third_party"
