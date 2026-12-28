@@ -235,3 +235,34 @@ KNIDECL(com_sun_mmedia_HighLevelPlayer_nRealize) {
     KNI_EndHandles();
     KNI_ReturnVoid();
 }
+
+/*  private native void nSetLoopCount(int handle, int count); (microMIDP) */
+KNIEXPORT KNI_RETURNTYPE_VOID
+KNIDECL(com_sun_mmedia_HighLevelPlayer_nSetLoopCount) {
+    KNIPlayerInfo* pKniInfo = (KNIPlayerInfo*)KNI_GetParameterAsInt(1);
+    jint count = KNI_GetParameterAsInt(2);
+
+    if (pKniInfo && pKniInfo->pNativeHandle) {
+LockAudioMutex();
+        javacall_media_set_loop_count(pKniInfo->pNativeHandle, count);
+UnlockAudioMutex();
+    }
+    KNI_ReturnVoid();
+}
+
+/*  private native boolean nContinueLoop(int handle, int count); (microMIDP) */
+KNIEXPORT KNI_RETURNTYPE_BOOLEAN
+KNIDECL(com_sun_mmedia_HighLevelPlayer_nContinueLoop) {
+    KNIPlayerInfo* pKniInfo = (KNIPlayerInfo*)KNI_GetParameterAsInt(1);
+    jint count = KNI_GetParameterAsInt(2);
+    jboolean returnValue = KNI_FALSE;
+
+    if (pKniInfo && pKniInfo->pNativeHandle) {
+LockAudioMutex();
+        if (JAVACALL_TRUE == javacall_media_continue_loop(pKniInfo->pNativeHandle, count)) {
+            returnValue = KNI_TRUE;
+        }
+UnlockAudioMutex();
+    }
+    KNI_ReturnBoolean(returnValue);
+}

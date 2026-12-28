@@ -312,6 +312,10 @@ int vkvm_synth_finished(const vkvm_synth *s) {
     return (s != NULL) ? mss_finished(s->m) : 0;
 }
 
+unsigned int vkvm_synth_passes(const vkvm_synth *s) {
+    return (s != NULL) ? mss_passes(s->m) : 0;
+}
+
 size_t vkvm_synth_render(vkvm_synth *s, short *out, size_t frames) {
     size_t n;
     int master;

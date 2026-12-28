@@ -245,6 +245,12 @@ public final class HighLevelPlayer implements Player, TimeBase, StopTimeControl 
     private native void nRealize(int handle, String mime) throws
             MediaException;
 
+    // microMIDP: passes the next start may play without a gap (-1: no end)
+    private native void nSetLoopCount(int handle, int count);
+    // microMIDP: answers an END_OF_MEDIA. True if the next pass is playing
+    // already; otherwise a pass that had begun is stopped.
+    private native boolean nContinueLoop(int handle, int count);
+
     private static String PL_ERR_SH = "Cannot create a Player: ";
     
     private void setHandledByJava()
@@ -864,6 +870,12 @@ public final class HighLevelPlayer implements Player, TimeBase, StopTimeControl 
             }
         }
 
+        if (hNative != 0) {
+            // A stop time is checked in start(), so then every pass needs one.
+            nSetLoopCount(hNative,
+                    stopTime == StopTimeControl.RESET ? loopCount : 1);
+        }
+
         if (!lowLevelPlayer.doStart()) {
             throw new MediaException("start");
         }
@@ -916,6 +928,8 @@ public final class HighLevelPlayer implements Player, TimeBase, StopTimeControl 
         loopAfterEOM = false;
 
         if (getState() < STARTED) {
+            // From an END_OF_MEDIA listener: the next pass may be playing.
+            continueNativeLoop(0);
             return;
         }
         lowLevelPlayer.doPreStop();
@@ -1651,11 +1665,39 @@ public final class HighLevelPlayer implements Player, TimeBase, StopTimeControl 
     int eventQueueSize = 20;
 
     /**
+     * Answers an END_OF_MEDIA of a native player that repeats the media by
+     * itself. Does nothing if there is none to answer.
+     *
+     * @param  count  the passes that should follow, 0 to stop
+     * @return        true if the next pass is playing already
+     */
+    private synchronized boolean continueNativeLoop(int count) {
+        return getState() >= PREFETCHED && hNative != 0 &&
+            nContinueLoop(hNative, count);
+    }
+
+    /**
      *  Description of the Method
      */
     private synchronized void doLoop() {
         // If a loop count is set, we'll loop back to the beginning.
         if ((loopCount > 1) || (loopCount == -1)) {
+            int next = (loopCount > 1) ? loopCount - 1 : loopCount;
+
+            if (getState() == PREFETCHED && !vmPaused &&
+                    stopTime == StopTimeControl.RESET &&
+                    continueNativeLoop(next)) {
+                // The native player went on by itself, without a gap.
+                loopCount = next;
+                loopAfterEOM = false;
+                EOM = false;
+                updateTimeBase(true);
+                setState(STARTED);
+                sendEvent(PlayerListener.STARTED, new Long(getMediaTime()));
+                return;
+            }
+            continueNativeLoop(0);
+
             try {
                 setMediaTime(0);
             } catch(MediaException e){
@@ -1827,6 +1869,9 @@ public final class HighLevelPlayer implements Player, TimeBase, StopTimeControl 
                     if (p.loopAfterEOM) {
                         // We'll need to loop back because looping was set.
                         p.doLoop();
+                    } else if (evt == PlayerListener.END_OF_MEDIA) {
+                        // A listener does not want the next pass.
+                        p.continueNativeLoop(0);
                     }
 
                     evtSent = true;

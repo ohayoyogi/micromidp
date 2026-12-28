@@ -31,14 +31,17 @@
  * one-shot voice that deliberately does not disturb a loaded clip, because MIDlets use it
  * for interface blips over background music.
  *
- * LOOPING IS NOT THIS LAYER'S JOB, AND THE SPECIFICATION IN docs/AUDIO.md WAS WRONG
+ * THE SYNTHESISER REPEATS THE CLIP, MIDP STILL DECIDES
  *
- * That document said END_OF_MEDIA should not be delivered when setLoopCount(-1) is in
- * effect. HighLevelPlayer.java:1790-1831 says otherwise: it marks the player PREFETCHED,
- * NOTIFIES EVERY LISTENER, and only then calls doLoop(). So the event is always delivered
- * and the restart comes back down as an ordinary start(). This layer therefore always asks
- * the synthesiser for a single pass and never loops on its own; doing both would play the
- * clip twice per loop.
+ * END_OF_MEDIA is delivered after every pass, setLoopCount(-1) included: HighLevelPlayer
+ * marks the player PREFETCHED, notifies every listener and only then calls doLoop(). It
+ * used to start the clip again from there, which left the music silent for as long as the
+ * event took to get through the VM -- 10 to 20 ms on a PC, at every seam.
+ *
+ * So MIDP says beforehand how many passes it wants (javacall_media_set_loop_count), the
+ * synthesiser plays them back to back, and doLoop() asks whether the next one is on its way
+ * (javacall_media_continue_loop). When MIDP does not go on, because a listener stopped the
+ * player or changed the count, that call stops the pass that had begun.
  */
 
 #include "javacall_multimedia.h"
@@ -142,6 +145,10 @@ typedef struct {
     int  muted;
     int  saved_volume;
     int  eom_pending;           /* set by poll() so it is posted exactly once */
+    int  loop_count;            /* passes the next start() asks for, -1 for no end */
+    int  loops_left;            /* passes of this start(), the current one included; -1 */
+    int  loop_wait;             /* END_OF_MEDIA is out for a pass and MIDP has not answered */
+    unsigned int passes_seen;   /* vkvm_synth_passes() up to the last one reported */
     int  tone_device;           /* device://tone is a sequence player, not playTone() */
     /*
      * NOT javacall_media_format_type. That type is a STRING -- the JAVACALL_MEDIA_FORMAT_*
@@ -257,6 +264,8 @@ static javacall_handle player_alloc(int appID, int player_id) {
             players[i].volume       = 100;
             players[i].saved_volume = 100;
             players[i].format       = FMT_UNKNOWN;
+            players[i].loop_count   = 1;
+            players[i].loops_left   = 1;
             return handle_of(i, gen);
         }
     }
@@ -398,6 +407,31 @@ void vkvm_media_poll(void) {
     }
 
     if (synth == NULL || synth_owner == NULL || !synth_owner->started) {
+        return;
+    }
+    if (synth_owner->loop_wait) {
+        return;                 /* one END_OF_MEDIA at a time */
+    }
+    if (synth_owner->loops_left != 1) {
+        /* A pass that is not the last. A clip shorter than MIDP's answer can be ahead by
+         * several; without an end to count down to, those are not worth reporting late. */
+        player *p = synth_owner;
+        unsigned int passes = vkvm_synth_passes(synth);
+
+        if (passes != p->passes_seen) {
+            if (p->loops_left < 0) {
+                p->passes_seen = passes;
+            } else {
+                p->passes_seen++;
+                p->loops_left--;
+            }
+            p->loop_wait = 1;
+#if VKVM_MMAPI_EVENTS
+            javanotify_on_media_notification(JAVACALL_EVENT_MEDIA_END_OF_MEDIA,
+                                             p->appID, p->player_id,
+                                             JAVACALL_OK, NULL);
+#endif
+        }
         return;
     }
     if (vkvm_synth_finished(synth)) {
@@ -551,6 +585,7 @@ javacall_result javacall_media_release_device(javacall_handle handle) {
             vkvm_synth_stop(synth);
         }
         p->started  = 0;
+        p->loop_wait = 0;
         p->acquired = 0;
     }
     return JAVACALL_OK;
@@ -728,6 +763,8 @@ javacall_result javacall_media_start(javacall_handle handle) {
     if (p == NULL) {
         return JAVACALL_FAIL;
     }
+    p->loops_left = 1;
+    p->loop_wait  = 0;
     if (synth == NULL) {
         /* A board with no amplifier. The Player works, it is simply inaudible -- and it
          * must still end, or a MIDlet waiting on END_OF_MEDIA hangs on a silent machine. */
@@ -741,13 +778,38 @@ javacall_result javacall_media_start(javacall_handle handle) {
         return JAVACALL_OK;
     }
     vkvm_synth_set_volume(synth, p->muted ? 0 : p->volume);
-    /*
-     * One pass, always. MIDP loops by restarting from inside its own END_OF_MEDIA listener
-     * (HighLevelPlayer.java:1827), so looping here as well would play everything twice.
-     */
-    vkvm_synth_start(synth, 1);
+#if VKVM_MMAPI_EVENTS
+    p->loops_left  = p->loop_count;
+#endif
+    p->passes_seen = vkvm_synth_passes(synth);
+    vkvm_synth_start(synth, p->loops_left);
     p->started = 1;
     return JAVACALL_OK;
+}
+
+void javacall_media_set_loop_count(javacall_handle handle, int count) {
+    player *p = as_player(handle);
+
+    if (p != NULL) {
+        p->loop_count = (count == -1 || count > 1) ? count : 1;
+    }
+}
+
+javacall_bool javacall_media_continue_loop(javacall_handle handle, int count) {
+    player *p = as_player(handle);
+
+    if (p == NULL || !p->loop_wait) {
+        return JAVACALL_FALSE;
+    }
+    p->loop_wait = 0;
+    if (p->started && synth != NULL && synth_owner == p) {
+        if (count != 0 && p->loops_left == count) {
+            return JAVACALL_TRUE;
+        }
+        vkvm_synth_stop(synth);
+    }
+    p->started = 0;
+    return JAVACALL_FALSE;
 }
 
 javacall_result javacall_media_stop(javacall_handle handle) {
@@ -758,6 +820,7 @@ javacall_result javacall_media_stop(javacall_handle handle) {
             vkvm_synth_stop(synth);
         }
         p->started     = 0;
+        p->loop_wait   = 0;
         p->eom_pending = 0;
     }
     return JAVACALL_OK;
@@ -775,7 +838,8 @@ javacall_result javacall_media_pause(javacall_handle handle) {
         if (synth != NULL && synth_owner == p) {
             vkvm_synth_stop(synth);
         }
-        p->started = 0;
+        p->started   = 0;
+        p->loop_wait = 0;
     }
     return JAVACALL_OK;
 }

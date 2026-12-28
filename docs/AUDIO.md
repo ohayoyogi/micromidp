@@ -187,7 +187,8 @@ Linux 構成のメディアプールは 256 KiB です（`VKVM_MEDIA_POOL_BYTES`
 
 micro-smaf-synth の音は、エンジンのコードではなく、1 つのプロファイル（先頭が `MSPF` のブロック）にあります。
 波形表、エンベロープ、ベロシティとキースケールの曲線、128 個の GM 音色、ドラムのサンプル、いくつかの調整値（変調の深さなど）です。
-エンジンに入っている既定のプロファイルは、micro-smaf-synth のリポジトリで設計したもので、ほかの機器やデータからは取っていません。
+エンジンに入っている既定のプロファイルは虹雫（Nijishizuku）です。micro-smaf-synth のリポジトリで設計したもので、ほかの機器やデータからは取っていません。
+以前の既定の音は、同じリポジトリの `profiles` ディレクトリにある Classic（ファイル名は classic.mspf）です。下の方法で指定すると戻せます。ドラムを含まないプロファイルでは、内蔵のドラム（虹雫）が鳴ります。
 別のプロファイルを使うと、コードを変えずに、音色とドラムが入れ替わります。ブロックの形式は、micro-smaf-synth の `include/mss/mss.h`（`mss_profile_parse`）にあります。版 3 と版 4 を読めます（版 4 は、末尾に変調量の倍率と、旧形式（Score Track 5）の音量の設定を持ちます）。
 
 | 対象 | 差し替え方 | 読み込み |
@@ -237,7 +238,7 @@ phoneME は音声ありのビルド（`VKVM_JSR135=1 scripts/build-phoneme-rp235
 | 同上に、既定と同じ内容の 37 KB のプロファイルを `VKVM_MSS_PROFILE` で埋め込む | 約 1,848 KiB（1,892,160 B） | 約 149 KiB |
 | `mss`、`VKVM_MSS_RAM=all`、アリーナ 64 KiB（旧データ、2026-10） | 約 1,794 KiB | 約 219 KiB |
 
-フラッシュの増加の大半は、PCM ドラム（約 279 KiB）です。
+フラッシュの増加の大半は、PCM ドラムです（上の 2026-11 の測定では約 279 KiB、今の既定の虹雫では約 266 KiB。虹雫でのファームウェアの大きさは再測定していません）。
 プログラムの上限は、ファイルシステムの開始位置（1,856 KiB）です。ドラムのサンプルを含む 280 KiB ほどのプロファイルを埋め込むと超えるので、`VKVM_FS_OFFSET_KB` でファイルシステムを後ろに動かします。
 
 #### Pico 2（PSRAM なし）
@@ -277,7 +278,7 @@ VKVM_BOARD=esp32s3-nano VKVM_SYNTH=mss MSS_DIR=/path/to/micro-smaf-synth scripts
 1. **バッファアドレスの受け渡し（`javacall_media_get_buffer_address`）**: MIDP からバッファが渡されるのではなく、ネイティブ側が用意した内部バッファのアドレスを out 引数に書き込んで返します。MIDP は返されたアドレスに対して `KNI_GetRawArrayRegion` でデータをコピーします。
 2. **所有権の維持（`clear_buffer`）**: MIDP は音声データのバッファリング完了直後に `clear_buffer` を呼び出します。これはバッファ返却通知であり再生キャンセルではないため、音源の所有権は破棄しません（破棄は `close` または `destroy` で行います）。
 3. **ファイナライザと世代番号（`javacall_media_destroy`）**: `javacall_media_destroy` は Java のファイナライザからのみ呼び出されます（`KNIDirectPlayer.c:551`）。一方 `Player.close()` は `javacall_media_close` までしか到達しません。リソース枯渇を防ぐため `close` でデバイスを解放し、遅延したファイナライザが再利用後の別プレイヤーを誤破棄しないよう、ハンドルに「配列インデックス＋世代番号」をエンコードして検証します。
-4. **ループ再生（`setLoopCount(-1)`）**: MIDP の実装（`HighLevelPlayer.java:1790-1831`）は、楽曲終了時に `END_OF_MEDIA` を受信してリスナー通知したあと Java 側から自律的に `doLoop()` を呼び出します。ネイティブ側でもループすると二重ループになるため、ネイティブ層は 1 回の演奏終了ごとに停止して `END_OF_MEDIA` を通知します。
+4. **ループ再生（`setLoopCount(-1)`）**: 繰り返しは合成器が行うので、曲の継ぎ目に間が空きません。MIDP（`HighLevelPlayer.java`）は `start()` の直前に残りの回数を `javacall_media_set_loop_count` で渡します。`END_OF_MEDIA` は 1 周ごとに届き、MIDP はリスナーへの通知のあと `doLoop()` で `javacall_media_continue_loop` を呼んで、次の周がもう鳴っているかを確かめます。リスナーが `stop()` や `setLoopCount()` で続きを変えたときは、この呼び出しが鳴り始めた次の周を止めます。`StopTimeControl` で停止時刻を決めているときは、以前と同じく 1 周ごとに `start()` し直します。
 5. **ポーリングの位置（`vkvm_media_poll`）**: Core 0 のメイン VM スライスループ内で毎スライス呼び出します。初期化・インストール画面のループ内にだけ置くと、アプリ実行中にイベントが配送されません。
 
 ## 6. メモリ・フラッシュ資源と実測データ

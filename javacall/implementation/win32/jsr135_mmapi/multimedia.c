@@ -1569,3 +1569,14 @@ javacall_result javacall_media_get_system_volume(/*OUT*/ javacall_int32 *volume)
     return JAVACALL_NO_DATA_AVAILABLE;
 }
 
+/* microMIDP: this player does not loop by itself; MIDP starts it again after every pass. */
+void javacall_media_set_loop_count(javacall_handle handle, int count) {
+    (void) handle;
+    (void) count;
+}
+
+javacall_bool javacall_media_continue_loop(javacall_handle handle, int count) {
+    (void) handle;
+    (void) count;
+    return JAVACALL_FALSE;
+}

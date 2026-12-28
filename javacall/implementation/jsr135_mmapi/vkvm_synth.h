@@ -120,6 +120,13 @@ long vkvm_synth_position_ms(const vkvm_synth *s);
  */
 int vkvm_synth_finished(const vkvm_synth *s);
 
+/*
+ * How many times a clip has reached its end, repeats included. It only counts up, over
+ * loads and starts too, so the VM core compares it with the count it saw before to report
+ * every pass of a loop that the synthesiser repeats itself.
+ */
+unsigned int vkvm_synth_passes(const vkvm_synth *s);
+
 /* ---- audio core only ---- */
 
 /*

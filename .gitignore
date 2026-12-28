@@ -55,6 +55,7 @@ frame.ppm
 tools/synth/midi2wav
 tools/synth/synth-stress
 tools/synth/synth-stress-tsan
+tools/synth/media-loop-test
 tools/synth/tonecontrol-test
 tools/synth/tonecontrol-test-sanitize
 tools/synth/tsan-shim/
