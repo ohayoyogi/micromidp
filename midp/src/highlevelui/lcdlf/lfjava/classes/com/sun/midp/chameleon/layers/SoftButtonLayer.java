@@ -190,7 +190,11 @@ public class SoftButtonLayer extends CLayer implements CommandListener {
     // keeps its height, stays blank while the bar is connected and shows the labels otherwise.
     private boolean systemBarForeground;
     public void syncSystemBar() {
-        boolean show = visible && systemBarForeground;
+        // A full-screen Canvas hides this layer, but a bar given the row is outside the Canvas
+        // and always there: its commands still work, so keep naming them.
+        boolean named = visible || (systemBarEnabled0() && owner instanceof MIDPWindow
+                && ((MIDPWindow)owner).isInFullScreenMode());
+        boolean show = named && systemBarForeground;
         systemBarLabels0(show && labels[0] != null ? labels[0] : "",
                          show && labels[1] != null ? labels[1] : "");
     }
