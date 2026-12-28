@@ -154,6 +154,7 @@ struct vkvm_synth {
     int playing;
     int pending_rewind;
     int finished;
+    unsigned int passes;        /* ends of the clip; read by the VM core */
     int loop_left;              /* -1 is forever */
 
     /* SMF */
@@ -742,6 +743,10 @@ int vkvm_synth_finished(const vkvm_synth *s) {
     return (s != NULL) ? __atomic_load_n(&s->finished, __ATOMIC_ACQUIRE) : 0;
 }
 
+unsigned int vkvm_synth_passes(const vkvm_synth *s) {
+    return (s != NULL) ? __atomic_load_n(&s->passes, __ATOMIC_ACQUIRE) : 0;
+}
+
 /* ------------------------------------------------------------ audio core */
 
 static void tone_prepare_blocks(struct vkvm_synth *s, unsigned int clip_len);
@@ -939,7 +944,14 @@ static long next_event_delta(const struct vkvm_synth *s) {
     return best;
 }
 
+/* A load and a store: the audio core is the only writer, and Cortex-M0+ has no atomic add. */
+static void count_pass(struct vkvm_synth *s) {
+    __atomic_store_n(&s->passes, __atomic_load_n(&s->passes, __ATOMIC_RELAXED) + 1u,
+                     __ATOMIC_RELEASE);
+}
+
 static void clip_ended(struct vkvm_synth *s, unsigned int clip_len) {
+    count_pass(s);
     if (s->loop_left > 0) {
         s->loop_left--;
     }
@@ -1090,6 +1102,7 @@ static void tone_next(struct vkvm_synth *s, unsigned int clip_len) {
         }
         if (s->tone_pos >= clip_len) {
             if (s->tone_depth == 0 && !s->tone_main_timed) {
+                count_pass(s);
                 if (s->loop_left < 0) {
                     s->tone_left = 1;
                     return;

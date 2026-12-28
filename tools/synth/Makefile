@@ -3,7 +3,7 @@
 SYNTH_DIR = ../../javacall/implementation/jsr135_mmapi
 CFLAGS   ?= -std=c99 -O2 -Wall -Wextra -I$(SYNTH_DIR)
 
-all: midi2wav synth-stress tonecontrol-test
+all: midi2wav synth-stress tonecontrol-test media-loop-test
 
 midi2wav: midi2wav.c $(SYNTH_DIR)/synth.c
 	$(CC) $(CFLAGS) -o $@ $^
@@ -15,8 +15,16 @@ synth-stress: synth-stress.c $(SYNTH_DIR)/synth.c
 tonecontrol-test: tonecontrol-test.c $(SYNTH_DIR)/synth.c
 	$(CC) $(CFLAGS) -o $@ $^
 
-test: tonecontrol-test
+# The MMAPI layer on a synthesiser that only counts: who repeats a looping clip, and when.
+JAVACALL = ../../javacall
+media-loop-test: media-loop-test.c $(SYNTH_DIR)/multimedia.c
+	$(CC) $(CFLAGS) -std=gnu99 -Wno-unused-parameter -DVKVM_MMAPI_EVENTS=1 \
+	    -I$(JAVACALL)/interface -I$(JAVACALL)/interface/jsr135_mmapi \
+	    -I$(JAVACALL)/implementation/linux_x86 -I$(JAVACALL)/implementation/common -o $@ $^
+
+test: tonecontrol-test media-loop-test
 	./tonecontrol-test
+	./media-loop-test
 
 sanitize: tonecontrol-test.c $(SYNTH_DIR)/synth.c
 	$(CC) -std=c99 -O1 -g -Wall -Wextra -fsanitize=address,undefined \
@@ -46,5 +54,5 @@ tsan-shim/libtsan_preinit.o:
 	$(CC) -c -o $@ tsan-shim/preinit.c
 
 clean:
-	rm -rf midi2wav synth-stress synth-stress-tsan tonecontrol-test tonecontrol-test-sanitize tsan-shim
+	rm -rf midi2wav synth-stress synth-stress-tsan tonecontrol-test tonecontrol-test-sanitize media-loop-test tsan-shim
 .PHONY: all clean tsan test sanitize

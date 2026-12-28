@@ -278,7 +278,7 @@ VKVM_BOARD=esp32s3-nano VKVM_SYNTH=mss MSS_DIR=/path/to/micro-smaf-synth scripts
 1. **バッファアドレスの受け渡し（`javacall_media_get_buffer_address`）**: MIDP からバッファが渡されるのではなく、ネイティブ側が用意した内部バッファのアドレスを out 引数に書き込んで返します。MIDP は返されたアドレスに対して `KNI_GetRawArrayRegion` でデータをコピーします。
 2. **所有権の維持（`clear_buffer`）**: MIDP は音声データのバッファリング完了直後に `clear_buffer` を呼び出します。これはバッファ返却通知であり再生キャンセルではないため、音源の所有権は破棄しません（破棄は `close` または `destroy` で行います）。
 3. **ファイナライザと世代番号（`javacall_media_destroy`）**: `javacall_media_destroy` は Java のファイナライザからのみ呼び出されます（`KNIDirectPlayer.c:551`）。一方 `Player.close()` は `javacall_media_close` までしか到達しません。リソース枯渇を防ぐため `close` でデバイスを解放し、遅延したファイナライザが再利用後の別プレイヤーを誤破棄しないよう、ハンドルに「配列インデックス＋世代番号」をエンコードして検証します。
-4. **ループ再生（`setLoopCount(-1)`）**: MIDP の実装（`HighLevelPlayer.java:1790-1831`）は、楽曲終了時に `END_OF_MEDIA` を受信してリスナー通知したあと Java 側から自律的に `doLoop()` を呼び出します。ネイティブ側でもループすると二重ループになるため、ネイティブ層は 1 回の演奏終了ごとに停止して `END_OF_MEDIA` を通知します。
+4. **ループ再生（`setLoopCount(-1)`）**: 繰り返しは合成器が行うので、曲の継ぎ目に間が空きません。MIDP（`HighLevelPlayer.java`）は `start()` の直前に残りの回数を `javacall_media_set_loop_count` で渡します。`END_OF_MEDIA` は 1 周ごとに届き、MIDP はリスナーへの通知のあと `doLoop()` で `javacall_media_continue_loop` を呼んで、次の周がもう鳴っているかを確かめます。リスナーが `stop()` や `setLoopCount()` で続きを変えたときは、この呼び出しが鳴り始めた次の周を止めます。`StopTimeControl` で停止時刻を決めているときは、以前と同じく 1 周ごとに `start()` し直します。
 5. **ポーリングの位置（`vkvm_media_poll`）**: Core 0 のメイン VM スライスループ内で毎スライス呼び出します。初期化・インストール画面のループ内にだけ置くと、アプリ実行中にイベントが配送されません。
 
 ## 6. メモリ・フラッシュ資源と実測データ

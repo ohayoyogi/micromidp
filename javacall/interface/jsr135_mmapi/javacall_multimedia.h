@@ -720,6 +720,30 @@ javacall_result javacall_media_prefetch(javacall_handle handle);
 javacall_result javacall_media_start(javacall_handle handle);
 
 /**
+ * microMIDP: how many passes the next javacall_media_start() or _resume() should play
+ * without a gap, -1 for no end. The player may ignore it and play one.
+ * JAVACALL_EVENT_MEDIA_END_OF_MEDIA is posted after every pass either way, and
+ * javacall_media_continue_loop() answers it.
+ *
+ * @param handle    Handle to the library
+ * @param count     Passes left to play, the coming one included
+ */
+void javacall_media_set_loop_count(javacall_handle handle, int count);
+
+/**
+ * microMIDP: called after an END_OF_MEDIA has been delivered. No further END_OF_MEDIA is
+ * posted for a looping player until this is called.
+ *
+ * @param handle    Handle to the library
+ * @param count     Passes that should follow; 0 when the player must not go on
+ *
+ * @retval JAVACALL_TRUE    The next pass is playing already and count is what is left
+ * @retval JAVACALL_FALSE   It is not. A next pass that had begun has been stopped, and the
+ *                          caller starts the player itself if it wants another one
+ */
+javacall_bool javacall_media_continue_loop(javacall_handle handle, int count);
+
+/**
  * Stop media playing.
  * If this API return JAVACALL_FAIL, MMAPI will raise the media exception.<br>
  * If this API return JAVACALL_OK, MMAPI will return from stop method.
