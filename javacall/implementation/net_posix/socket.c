@@ -300,7 +300,7 @@ javacall_result javacall_socket_shutdown_output(javacall_handle handle) {
 /*
  * Server sockets are implemented because the file has to define these symbols anyway and
  * the work is small. MIDP reaches them through the serversocket:// protocol, which is not
- * what #78 is about; they are untested beyond compiling.
+ * what this file was written for; they are untested beyond compiling.
  */
 
 javacall_result javacall_server_socket_open_start(int port, void **pHandle,

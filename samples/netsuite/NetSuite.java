@@ -1,5 +1,5 @@
 /*
- * The rest of what #78 asks to be checked, past "a GET works".
+ * The rest of what HTTP support needs checked, past "a GET works".
  *
  * NetTest answers "does anything happen at all" and is the one to run first on a new
  * target. This one assumes that much and goes through the matrix: the other methods, the

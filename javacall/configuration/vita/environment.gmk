@@ -1,7 +1,7 @@
 # javacall configuration for the PS Vita.
 #
 # WAS CALLED hosted/ AND WAS SHARED WITH LINUX. Linux moved to configuration/linux/ so that
-# networking could be implemented there and left stubbed here (#78); this directory then held
+# networking could be implemented there and left stubbed here; this directory then held
 # one target while still being named for a property, which is the one naming in the set that
 # did not say which target it was for. Renamed so that every directory under configuration/
 # is exactly one target and the build script that uses it can be found by its name.
@@ -82,7 +82,7 @@ JAVACALL_PLATFORM_DEFS_DIR=$(JAVACALL_DIR)/implementation/linux_x86
 # Compiling it out leaves vkvm_fb_present defined as a no-op, so lcd.c needs no
 # target-specific branch of its own.
 #
-# THIS IS THE BUILD THAT COMPILES THAT FILE (#77). targets/libretro/Makefile also defines
+# THIS IS THE BUILD THAT COMPILES THAT FILE. targets/libretro/Makefile also defines
 # this flag for platform=vita, which looks like the same thing and is not: the core builds
 # only its own sources and links the javacall library built HERE, so its define never
 # reached present_fb.c. The Vita build had been broken since __vita__ was removed from the

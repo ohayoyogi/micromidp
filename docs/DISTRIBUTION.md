@@ -51,7 +51,7 @@
 
 | 構成 | 制限 | 関連 |
 |---|---|---|
-| 全体 | MIDP 2.0 のサブセット。JIT は使わない（Windows 版の VM は動的コンパイラを含むが、起動スクリプトが `-int` を指定する。[JIT.md](JIT.md)）。KDDI / DoJa、日本語の追加フォントは含まない。通信は Linux HTTP を検証済み、Windows は実装あり・未検証、RP2350・ESP32-S3・PS Vita はスタブ | [STATUS.md](STATUS.md) |
+| 全体 | MIDP 2.0 のサブセット。JIT は使わない（Windows 版の VM は動的コンパイラを含むが、起動スクリプトが `-int` を指定する。[JIT.md](JIT.md)）。KDDI の機能（KDDIP）と日本語フォントは、ソースからのビルドで有効にできる。配布から外す方針ではないが、現在の配布パッケージのビルド設定では有効にしておらず、入っていない（[プロファイル](../profiles/README.md)、[フォント](FONT.md)）。DoJa は未対応。通信は Linux HTTP を検証済み、Windows は実装あり・未検証、RP2350・ESP32-S3・PS Vita はスタブ | [STATUS.md](STATUS.md) |
 | pico2 | 音声なし。PSRAM がないため、ヒープの大きいアプリは動かない | [MEMORY.md](MEMORY.md) |
 | pico2 | 書き込むたびにセーブデータも初期化される | [SETUP-PICO2.md](SETUP-PICO2.md) |
 | esp32s3-nano | バイナリは再配布しない。GPLv2 と ESP-IDF の Apache License 2.0 が非互換のため。ソースから Docker でビルドし、成果物は `out/verify/` に出力する | [RELEASE.md](RELEASE.md) |

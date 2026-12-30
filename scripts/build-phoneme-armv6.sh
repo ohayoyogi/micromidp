@@ -22,7 +22,7 @@
 #
 # NOT A CLAIM THAT ARMv6 IS SUPPORTED. This produces binaries whose every part is ARMv6;
 # it says nothing about whether a 700 MHz single core with 256 MB is fast enough to be
-# worth using. That needs the hardware. See #62.
+# worth using. That needs the hardware.
 #
 set -euo pipefail
 

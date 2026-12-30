@@ -76,8 +76,8 @@ switch ($App) {
             exit 1
         }
         # -int: the interpreter. The i386 VM is built with the dynamic compiler, and has crashed
-        # natively with 0xC0000029 on diagnostics that pass under -int (#99). The compiler stays
-        # in the binary; #37 keeps the first release from using it, and -int is how.
+        # natively with 0xC0000029 on diagnostics that pass under -int. The compiler stays
+        # in the binary; the first release does not use it, and -int is how.
         $arguments = @('-int', $apps[$App][0], $apps[$App][1])
     }
 }

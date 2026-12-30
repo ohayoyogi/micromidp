@@ -36,7 +36,7 @@
  * by the flag -- but the flag was added to targets/libretro/Makefile, which does not
  * compile this file. It compiles the core's own sources and links a javacall library built
  * elsewhere. So nothing defined the flag where it was read, and the Vita build failed here
- * on <linux/fb.h> until javacall/configuration/vita/environment.gmk set it (#77).
+ * on <linux/fb.h> until javacall/configuration/vita/environment.gmk set it.
  *
  * The lesson is about this directory rather than about the Vita: implementation/common is
  * compiled by the javacall build of every target, so a flag that guards a file here has to

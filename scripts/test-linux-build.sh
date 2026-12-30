@@ -41,7 +41,7 @@ for host in armv7l armv8l; do
     expect "$arm" CROSS_PREFIX ''
     expect "$arm" LINUX_OUT "$ROOT/build/linux/armhf"
 done
-# The CPU floor is left to the compiler unless the caller sets one (#93 builds ARMv6 this way).
+# The CPU floor is left to the compiler unless the caller sets one (the ARMv6 container builds this way).
 v7='-march=armv7-a -mfpu=vfpv3-d16 -mfloat-abi=hard'
 expect "$(config LINUX_HOST_ARCH=aarch64 LINUX_ARMHF_CFLAGS="$v7")" RUNNER_CFLAGS "$v7"
 expect "$(env LINUX_ARMHF_CFLAGS="$v7" make --no-print-directory -s -f "$ROOT/scripts/lib/linux-config.mk" \

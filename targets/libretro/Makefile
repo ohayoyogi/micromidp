@@ -14,7 +14,7 @@ ifeq ($(platform),vita)
   # No -DVKVM_NO_FRAMEBUFFER here. It was added believing it replaced the __vita__ test in
   # present_fb.c, but this Makefile does not compile that file -- it compiles its own
   # sources and links the javacall library built by scripts/build-phoneme-vita.sh. The
-  # define sat here doing nothing while the Vita build failed on <linux/fb.h> (#77). It
+  # define sat here doing nothing while the Vita build failed on <linux/fb.h>. It
   # now lives in javacall/configuration/vita/environment.gmk, which is the build that
   # reads it. No source under targets/libretro/ tests this flag.
   TARGET    := micromidp_libretro_vita.a
