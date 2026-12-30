@@ -136,7 +136,7 @@ powershell.exe -NoProfile -File .\scripts\package-release-windows.ps1 `
 
 描画バッファとログは CI の Artifact `windows-x86-logs` に保存されます（見た目そのものの正否までは自動判定しません）。
 
-Windows 版 VM は動的コンパイラを含みますが、`-int` なしの起動で診断 MIDlet が `0xC0000029` で異常終了した事例があるため（[#99](https://github.com/ohayoyogi/micromidp/issues/99)、未解決）、ランチャーはインタプリタ（`-int`）で起動します。
+Windows 版 VM は動的コンパイラを含みますが、`-int` なしの起動で診断 MIDlet が `0xC0000029`（`STATUS_INVALID_UNWIND_TARGET`）で異常終了した事例があるため（2026-09 に Text と Size で各 1 回。再現率は未測定、原因は未特定）、ランチャーはインタプリタ（`-int`）で起動します。
 
 ### 配布物の中身
 

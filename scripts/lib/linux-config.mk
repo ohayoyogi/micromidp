@@ -36,7 +36,7 @@ else ifeq ($(LINUX_ARCH),armhf)
   RUNNER_CPU := arm
   # The CPU floor is the caller's, not this file's. Empty keeps the compiler's own default:
   # Debian/Ubuntu's arm-linux-gnueabihf is ARMv7 + VFPv3-D16 already, and the ARMv6
-  # container build (#93) relies on Raspberry Pi OS's compiler defaulting to ARMv6 + VFP --
+  # container build relies on Raspberry Pi OS's compiler defaulting to ARMv6 + VFP --
   # forcing ARMv7 here overrode that and failed its v6 check. The linux-sbc package, which
   # promises ARMv7 hard-float, passes LINUX_ARMHF_CFLAGS itself (scripts/package-release.sh).
   LINUX_ARMHF_CFLAGS ?=

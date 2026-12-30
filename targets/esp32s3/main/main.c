@@ -110,9 +110,9 @@ static void load_compiled_font(void) {
  *
  * microMIDP: 240x320 is the default. It used to be 176x220, the RP2350's number, which there
  * is set by 520KB of SRAM; every board here has PSRAM, so nothing forced it, and the
- * maximum distribution configuration (#63) asked for 240x320 on every
+ * maximum distribution configuration (docs/DISTRIBUTION.md) asked for 240x320 on every
  * build. A default that the shipped configuration overrides is how the standard procedure
- * and the package came apart on Pico 2 (#64).
+ * and the package came apart on Pico 2.
  */
 #ifndef SCREEN_W
 #define SCREEN_W 240

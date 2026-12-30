@@ -6,7 +6,7 @@
 # upstream's own javacall, built with MSVC, and it is what runMidlet.exe runs on. This
 # directory is THIS project's javacall/implementation -- the same layer the MCU targets
 # use -- built for Windows, so that the libretro core can be the same code on every
-# target it claims to support. That distinction is the whole point of issue #23.
+# target it claims to support. That distinction is the whole point of this port.
 #
 # WHY THE COMPONENT LIST IS THE LINUX ONE, LINE FOR LINE
 #
@@ -44,7 +44,7 @@ USE_VKVM_MIDP=true
 VKVM_MIDP_JC_DIR := midp
 VKVM_MIDP_JC_IMPL_PATH = $(MICROMIDP_JAVACALL_DIR)/implementation
 
-# Sockets, for Linux only (#78).
+# Sockets, for Linux only.
 #
 # A capability directory rather than a target one: net_posix is POSIX, not Linux, so the
 # Vita can list this same component if VitaSDK's BSD sockets turn out to be enough. What

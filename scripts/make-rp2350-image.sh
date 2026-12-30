@@ -58,7 +58,7 @@ XIP_BASE=$((0x10000000))
 #
 # It used to be StarRaid, and the two disagreed: docs/SETUP.md records Pico 2's hardware
 # result for PlanetJump at 176x220, while typing nothing produced a StarRaid image. The
-# standard procedure and the evidence now name the same thing (#64).
+# standard procedure and the evidence now name the same thing.
 #
 CONTENT="${1:-$HERE/out/planetjump.jar}"
 APP_NAME=app.jar

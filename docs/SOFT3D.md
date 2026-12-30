@@ -16,7 +16,7 @@ J2ME の 3D は MIDP には含まれず、互いに互換性の無い複数の A
 | API | データの形式 | 共通層との関係 |
 |---|---|---|
 | JSR-184（M3G、`javax.microedition.m3g`） | `.m3g`、float、シーングラフ | ローダーと描画は `m3g.c`、API は別に作る |
-| au EZplus の `com.jblend.graphics.m3d` | 未確認（[#45](https://github.com/ohayoyogi/micromidp/issues/45)） | ローダーと描画は `micro3d.c`、API は別に作る |
+| au EZplus の `com.jblend.graphics.m3d` | MBAC / MTRA / 8 bit BMP（[根拠](#mascot-capsule-の形式と判断した根拠)） | ローダーと描画は `micro3d.c`、API は別に作る |
 | Mascot Capsule V3（`com.mascotcapsule.micro3d.v3`） | MBAC / MTRA、固定小数点 | 同上 |
 
 上の API の層は、自分のオブジェクトをクリップ空間の三角形に変換し、照明を計算した頂点色とテクスチャ座標を付けて共通層に渡します。
@@ -60,7 +60,7 @@ J2ME の 3D は MIDP には含まれず、互いに互換性の無い複数の A
 
 `javacall/implementation/soft3d/micro3d.c`（`vkvm_micro3d.h`）は、Mascot Capsule V3 のエンジンが読むデータを扱います。
 au の `com.jblend.graphics.m3d` も、Sony Ericsson などの `com.mascotcapsule.micro3d.v3` も、このエンジンの上の API なので、データの読み込みと描画は共通です。
-根拠は [#45](https://github.com/ohayoyogi/micromidp/issues/45) に記録しています。
+根拠は[下記](#mascot-capsule-の形式と判断した根拠)にまとめています。
 
 | データ | 読めるもの |
 |---|---|
@@ -93,6 +93,22 @@ MBAC と MTRA には HI 社の公式の仕様書がありません。
 make -C tools/soft3d m3dview
 tools/soft3d/m3dview -t TEX.bmp -a ACT.mtra -f 10 out.ppm FIGURE.mbac
 ```
+
+### Mascot Capsule の形式と判断した根拠
+
+`com.jblend.graphics.m3d` の Javadoc には、データ形式の名前もエンジンの名前も書かれていません。
+次の調査（2026-10-22）から、エンジンは MascotCapsule V3、データは MBAC / MTRA / BMP と判断しました。
+
+| 分かったこと | 根拠 |
+|---|---|
+| au の Phase 3 の 3D エンジンは「エイチアイ製 Ver.3」 | [ITmedia の記事（2004-01-30）](https://www.itmedia.co.jp/mobile/articles/0401/30/news064.html) |
+| MascotCapsule のアプリが読むのは `.mbac`、`.mtra`、`.bmp`。機能を呼ぶ API はキャリアごとに異なる | HI 社の資料（[MascotCapsule の資料の保存先](https://github.com/j2me-preservation/MascotCapsule)） |
+| 固定小数点（1.0 = 4096）、角度（4096 で 1 周）、描画命令の種類が m3d と V3 で対応する | [EZplus 3 と MascotCapsule V3 の Javadoc](https://github.com/nikita36078/J2ME_Docs) の比較 |
+| m3d の `Figure`、`ActionTable`、`Texture` に、MBAC 版 5、MTRA 版 5、8 bit BMP が渡される | 実際の Phase 3 のアプリ 1 本の確認（再配布できないため、名前とデータは載せない） |
+
+- m3d と V3 の API は別のものです。定数の値も異なるため、V3 の値は流用できません。
+- m3d が MBAC / MTRA の版 2〜4 を受け付けるかは、実物では確認していません。
+- MBAC / MTRA には HI 社の公式の仕様書が無く、版ごとの構造は公開されている解析を参考にしました。上の資料やコードはリポジトリに取り込んでいません。
 
 ## M3G のファイル（`m3g.c`）
 

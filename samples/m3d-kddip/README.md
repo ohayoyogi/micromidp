@@ -20,7 +20,7 @@ Wrenは図形ファイルをMIDletのクラスローダで読み、本体の `Fi
 `Graphics.drawRGB` を経由したアプリ側3Dラスタライズではありません。
 
 現行 `main`（`73a3a4c7e5b2ab986745c1c10ce94f52a1faf6a3`）に、
-本体側のJBlend実装は[PR #134](https://github.com/ohayoyogi/micromidp/pull/134)で取り込まれています。
+本体側のJBlend実装は取り込まれています。
 今回のパッチは既存実装を複製せず、KDDIPのときだけこのサンプルを登録します。
 他のプロファイルや標準ビルドは変更しません。
 

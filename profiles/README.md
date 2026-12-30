@@ -50,7 +50,7 @@ Linux では `USE_KDDIP=true scripts/build-phoneme-linux.sh` で有効にしま�
 
 EZplus Phase 3 の 3D API です。
 中のエンジンは HI 社の MascotCapsule V3 で、データ（MBAC / MTRA / 8 bit BMP）の読み込みと描画は、ほかの 3D API と共通の `javacall/implementation/soft3d/` を使います（[3D 描画の共通層](../docs/SOFT3D.md)）。
-根拠と調査の経緯は [#45](https://github.com/ohayoyogi/micromidp/issues/45) にあります。
+そう判断した根拠は [3D 描画の共通層](../docs/SOFT3D.md#mascot-capsule-の形式と判断した根拠) にあります。
 
 公開クラスのシグネチャと定数は、Phase 3 のクラスライブラリと一致します（`javap` で照合）。
 `javax.microedition.lcdui.Graphics` は、KDDIP を有効にしたビルドでだけ `Graphics3D` を実装します（`Graphics.jpp` の `ENABLE_KDDIP`）。

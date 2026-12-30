@@ -108,7 +108,7 @@ cd "$BUILD"
 # Which board; see targets/rp2350/boards/README.md.
 #
 # pico2 is the default because it is what the release ships and what the documented
-# procedure is written against (#63, #64). It is also the most available board, has 4 MB
+# procedure is written against. It is also the most available board, has 4 MB
 # rather than 2, and defines soft keys -- so VKVM_BOOT_MODE=ams works on it, which the
 # 2 MB rp2350-usb-a cannot do at all.
 #

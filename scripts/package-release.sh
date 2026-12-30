@@ -69,7 +69,7 @@ done
 CONFIG="$1"
 
 #
-# THE DISTRIBUTION CONFIGURATIONS (#63).
+# THE DISTRIBUTION CONFIGURATIONS (docs/DISTRIBUTION.md).
 #
 # BUILD_ENV is what is passed to the build; EXPECT is what the firmware must turn out to
 # hold. They are written out even where they equal the defaults, because a default that
@@ -120,7 +120,7 @@ case "$CONFIG" in
         BOARD=linux-armv7
         APPS=(planetjump.jar starraid.jar manyballs.jar text.jar size.jar rms.jar audiotest.jar bench.jar)
         # The ARMv7 floor is this package's promise, so it is stated here rather than
-        # defaulted in scripts/lib/linux-config.mk (where it broke the ARMv6 build, #93).
+        # defaulted in scripts/lib/linux-config.mk (where it broke the ARMv6 build).
         BUILD_ENV=(RUNNER_ARCH=armhf LINUX_PIC=1 SHARED=1
                    "LINUX_ARMHF_CFLAGS=-march=armv7-a -mfpu=vfpv3-d16 -mfloat-abi=hard"
                    "VKVM_CONTENT_INCLUDE=text.jar size.jar rms.jar audiotest.jar")

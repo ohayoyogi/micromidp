@@ -6,7 +6,7 @@
 # it to the Vita.
 #
 # WHY THAT NEEDED A WHOLE DIRECTORY. Linux and the Vita shared hosted/, so "implement
-# networking on Linux and leave the Vita stubbed" (#78) had nowhere to put the difference.
+# networking on Linux and leave the Vita stubbed" had nowhere to put the difference.
 # The RP2350 and the ESP32-S3 already have their own directories; this makes Linux the
 # same shape, and which target uses what is then readable from the directory name instead
 # of from a variable somewhere inside a makefile.
@@ -88,7 +88,7 @@ USE_VKVM_MIDP=true
 VKVM_MIDP_JC_DIR := midp
 VKVM_MIDP_JC_IMPL_PATH = $(MICROMIDP_JAVACALL_DIR)/implementation
 
-# Sockets, for Linux only (#78).
+# Sockets, for Linux only.
 #
 # A capability directory rather than a target one: net_posix is POSIX, not Linux, so the
 # Vita can list this same component if VitaSDK's BSD sockets turn out to be enough. What
